@@ -1,11 +1,12 @@
 import type { EqualsFn, OwnerNode, SourceNode } from './api.js';
 
 /**
- * The linked engine: the same three-state push-pull algorithm as the array
- * engine (a write marks direct observers DIRTY and everything downstream of a
- * memo CHECK; a stale computation re-checks its memo sources in order before
- * deciding to re-run, so no computation sees a mix of old and new values),
- * with a different graph representation:
+ * The linked engine (chosen by benchmark over an array-based design; see
+ * docs/decisions/reactive-core-algorithm.md). It uses the three-state
+ * push-pull algorithm: a write marks direct observers DIRTY and everything
+ * downstream of a memo CHECK; a stale computation re-checks its memo sources
+ * in order before deciding to re-run, so no computation sees a mix of old and
+ * new values (glitch-free). The graph representation:
  *
  * - Each source→computation edge is one `Link` object that sits in two
  *   doubly linked lists: the source's observers and the computation's

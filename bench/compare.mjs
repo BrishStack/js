@@ -11,9 +11,6 @@
 // median of the rounds is reported.
 //
 // Environment:
-//   BENCH_LIBS       comma-separated libraries (default "brishstack,solid"):
-//                    "brishstack" is ./dist, "solid" is solid-js, any other
-//                    name X is ./dist-X (see scripts/select-engine.mjs).
 //   BENCH_ROUNDS     rounds per pair (default 3).
 //   BENCH_SCENARIOS  comma-separated scenario ids to run (default: all).
 import { execFileSync } from 'node:child_process';
@@ -47,9 +44,8 @@ async function loadLibrary(name) {
       flush: S.flush,
     };
   }
-  const dir = name === 'brishstack' ? 'dist' : `dist-${name}`;
-  const s = await import(pathToFileURL(`${root}${dir}/reactive/signal.js`).href);
-  const o = await import(pathToFileURL(`${root}${dir}/reactive/owner.js`).href);
+  const s = await import(pathToFileURL(`${root}dist/reactive/signal.js`).href);
+  const o = await import(pathToFileURL(`${root}dist/reactive/owner.js`).href);
   return {
     signal: (value) => s.signal(value),
     memo: (fn) => s.memo(fn),
@@ -361,8 +357,7 @@ function format(ms) {
 }
 
 function main() {
-  const libs = (process.env.BENCH_LIBS ?? 'brishstack,solid').split(',').map((s) => s.trim());
-  if (!libs.includes('solid')) libs.push('solid');
+  const libs = ['brishstack', 'solid'];
   const ours = libs.filter((l) => l !== 'solid');
   const rounds = Number(process.env.BENCH_ROUNDS ?? 3);
   const wanted = process.env.BENCH_SCENARIOS?.split(',').map((s) => s.trim());
