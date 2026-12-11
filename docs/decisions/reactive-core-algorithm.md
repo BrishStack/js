@@ -113,6 +113,24 @@ The linked engine is 2–4× faster than the array engine in every scenario.
   each of the 10,000 effects to its root's `children` `Set`), GC 12%,
   `runComputation` 10%, `createComputation` 6%, `cleanInner` 5%.
 
+After the decision two fixes went in for that profile (commit "perf: keep
+child owners in an intrusive list"):
+
+- Child owners are a doubly linked list threaded through sibling fields on
+  each owner, with a small `{ size, first, last }` header allocated on a
+  parent's first child, instead of a `Set` per parent. `engines/api.ts` now
+  types `children` as `ChildOwners` (`{ readonly size: number }`); only the
+  count was ever engine-neutral.
+- `cleanups` is `null` until the first cleanup is registered (`onCleanup`
+  in `owner.ts` creates the array), so a computation without cleanups
+  allocates no array.
+
+Create/dispose went from 906 us to 656 us (0.50 → 0.37 of Solid). The
+profile of that scenario is now spread out (`runComputation` 18%,
+`cleanInner` 15%, GC 11%, `createComputation` 7%); the update scenarios are
+dominated by `markObservers`, `updateIfStale`, `track` and
+`runComputation`, as expected, with nothing pathological.
+
 `node --trace-deopt` on every linked scenario shows only warm-up deopts
 (on-stack replacement, insufficient feedback, field representation and
 allocation-site tenuring changes) and a few "wrong map" deopts in
@@ -125,6 +143,22 @@ Keep the **linked** engine. `src/reactive/graph.ts` re-exports
 `engines/linked.ts`; `engines/array.ts`, the `BS_ENGINE` vitest alias and
 `scripts/select-engine.mjs` (only needed to build two engines side by side)
 are deleted. `bench/compare.mjs` now benchmarks `dist/` against Solid.
+
+### Linked engine after the profile fixes
+
+| scenario                                     | brishstack |    solid | brishstack/solid |
+|----------------------------------------------|-----------:|---------:|-----------------:|
+| 1 signal -> 1 effect (write loop)            |    0.06 us |  0.36 us |             0.17 |
+| fan-out: 1 signal -> 1,000 effects           |   23.91 us |   144 us |             0.17 |
+| diamond: 1 -> 2 -> 1                         |    0.16 us |  0.97 us |             0.16 |
+| memo chain of 1,000                          |   46.35 us |   181 us |             0.26 |
+| create and dispose 10,000 computations       |     656 us |  1790 us |             0.37 |
+| dynamic graph: 1,000 memos switching sources |   60.20 us |   265 us |             0.23 |
+| layered grid: 10 x 100 memos, 3 reads each   |   10.43 us | 44.33 us |             0.24 |
+| geometric mean                               |            |          |             0.22 |
+
+Speed gate: geometric mean 0.22 (≤ 1.00), worst scenario 0.37 (≤ 1.25):
+**passes**.
 
 ## Notes on behaviour
 

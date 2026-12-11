@@ -1,10 +1,16 @@
 import type { Owner } from '../types.js';
 
+/** A node's live child owners. Only the count is engine-neutral; the engine owns the container. */
+export interface ChildOwners {
+  readonly size: number;
+}
+
 /** An ownership scope. Every engine stores owners with these fields; `owner.ts` reads them directly. */
 export interface OwnerNode extends Owner {
   parent: OwnerNode | null;
-  cleanups: (() => void)[];
-  children: Set<OwnerNode>;
+  /** Null until the first cleanup is registered. */
+  cleanups: (() => void)[] | null;
+  children: ChildOwners;
   disposed: boolean;
   contexts: Map<symbol, unknown> | null;
   errorHandler: ((err: unknown) => void) | null;

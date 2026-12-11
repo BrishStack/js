@@ -1,4 +1,4 @@
-import type { EqualsFn, OwnerNode, SourceNode } from './api.js';
+import type { ChildOwners, EqualsFn, OwnerNode, SourceNode } from './api.js';
 
 /**
  * The linked engine (chosen by benchmark over an array-based design; see
@@ -16,6 +16,9 @@ import type { EqualsFn, OwnerNode, SourceNode } from './api.js';
  * - State and kind live in one `flags` integer.
  * - Marking and the CHECK walk are iterative (explicit stacks), so long memo
  *   chains do not grow the JS stack.
+ * - Child owners form an intrusive doubly linked list and cleanups are
+ *   allocated on first use, so a computation without children or cleanups
+ *   allocates neither and skips owner cleanup when it re-runs.
  * - Every node kind is created by one object literal with a fixed field order.
  */
 
@@ -36,11 +39,24 @@ const RUNNING = 1 << 5;
 const HAS_VALUE = 1 << 6;
 /** Marks a queued mount callback (shares the user queue with effects). */
 const MOUNT = 1 << 7;
+/** The owner is in its parent's current child list. */
+const LISTED = 1 << 8;
 
-/** An owner. `flags` is 0 for plain owners and carries the kind and state for computations. */
+/** An owner. `flags` carries LISTED, and for computations the kind and state. */
 interface Owner extends OwnerNode {
   parent: Owner | null;
+  children: Children;
   flags: number;
+  /** Siblings in the parent's child list. */
+  prevSibling: Owner | null;
+  nextSibling: Owner | null;
+}
+
+/** A doubly linked list of child owners (threaded through their sibling fields). */
+interface Children extends ChildOwners {
+  size: number;
+  first: Owner | null;
+  last: Owner | null;
 }
 
 /** A signal or (as part of `Computation`) a memo. */
@@ -85,11 +101,8 @@ interface MountEntry {
 type QueueEntry = Computation | MountEntry;
 type Failure = { err: unknown };
 
-/**
- * Shared by computations that have never had a child; replaced by a real Set on
- * the first child, so childless computations allocate no Set. Never mutated.
- */
-const NO_CHILDREN: Set<OwnerNode> = new Set();
+/** Shared by owners that have never had a child; replaced by a real list on the first child. */
+const NO_CHILDREN: Children = Object.freeze({ size: 0, first: null, last: null }) as Children;
 
 let currentOwner: Owner | null = null;
 let currentObserver: Computation | null = null;
@@ -124,21 +137,31 @@ export function setOwnerNode(node: OwnerNode | null): void {
   currentOwner = node as Owner | null;
 }
 
+/** Append `node` to `parent`'s child list. */
 function adopt(parent: Owner, node: Owner): void {
-  if (parent.children === NO_CHILDREN) parent.children = new Set();
-  parent.children.add(node);
+  let children = parent.children;
+  if (children === NO_CHILDREN) children = parent.children = { size: 0, first: null, last: null };
+  const last = children.last;
+  node.prevSibling = last;
+  if (last !== null) last.nextSibling = node;
+  else children.first = node;
+  children.last = node;
+  children.size++;
+  node.flags |= LISTED;
 }
 
 export function createOwnerNode(parent: OwnerNode | null): OwnerNode {
   const node: Owner = {
     parent: parent as Owner | null,
-    cleanups: [],
+    cleanups: null,
     children: NO_CHILDREN,
     disposed: false,
     contexts: null,
     errorHandler: null,
     root: null,
     flags: 0,
+    prevSibling: null,
+    nextSibling: null,
   };
   if (parent !== null && !parent.disposed) adopt(parent as Owner, node);
   return node;
@@ -150,19 +173,28 @@ function cleanInner(node: Owner): Failure | null {
   let failure: Failure | null = null;
   const children = node.children;
   if (children.size > 0) {
-    // Detach the set while disposing, so each child's detach does not delete from it;
-    // children created meanwhile go to a fresh set.
+    // Take the whole list first: unlisted children leave it untouched when they detach,
+    // so the walk stays valid even if a cleanup disposes a sibling. Children created
+    // meanwhile go to a fresh list.
     node.children = NO_CHILDREN;
-    for (const child of children) {
-      const childFailure = disposeChild(child as Owner);
+    for (let child = children.first; child !== null; child = child.nextSibling) child.flags &= ~LISTED;
+    let child = children.first;
+    while (child !== null) {
+      const next: Owner | null = child.nextSibling;
+      child.prevSibling = null;
+      child.nextSibling = null;
+      const childFailure = disposeChild(child);
       failure ??= childFailure;
+      child = next;
     }
-    children.clear();
+    children.first = null;
+    children.last = null;
+    children.size = 0;
     if (node.children === NO_CHILDREN) node.children = children;
   }
   const cleanups = node.cleanups;
-  if (cleanups.length > 0) {
-    node.cleanups = [];
+  if (cleanups !== null) {
+    node.cleanups = null;
     for (let i = cleanups.length - 1; i >= 0; i--) {
       try {
         cleanups[i]!();
@@ -176,10 +208,20 @@ function cleanInner(node: Owner): Failure | null {
 
 function detach(node: Owner): void {
   const parent = node.parent;
-  if (parent !== null) {
-    if (parent.children !== NO_CHILDREN) parent.children.delete(node);
-    node.parent = null;
-  }
+  if (parent === null) return;
+  node.parent = null;
+  if ((node.flags & LISTED) === 0) return;
+  node.flags &= ~LISTED;
+  const children = parent.children;
+  const prev = node.prevSibling;
+  const next = node.nextSibling;
+  if (prev !== null) prev.nextSibling = next;
+  else children.first = next;
+  if (next !== null) next.prevSibling = prev;
+  else children.last = prev;
+  children.size--;
+  node.prevSibling = null;
+  node.nextSibling = null;
 }
 
 function disposeChild(node: Owner): Failure | null {
@@ -281,7 +323,7 @@ function runMount(entry: MountEntry): void {
   currentOwner = node as Owner | null;
   try {
     const cleanup = entry.fn();
-    if (typeof cleanup === 'function' && node && !node.disposed) node.cleanups.push(cleanup);
+    if (typeof cleanup === 'function' && node && !node.disposed) (node.cleanups ??= []).push(cleanup);
   } catch (err) {
     if (!dispatchError(node, err)) throw err;
   } finally {
@@ -316,13 +358,15 @@ function createComputation(fn: () => unknown, kind: number, equals: EqualsFn<unk
   const parent = currentOwner;
   const node: Computation = {
     parent,
-    cleanups: [],
+    cleanups: null,
     children: NO_CHILDREN,
     disposed: false,
     contexts: null,
     errorHandler: null,
     root: null,
     flags: kind | DIRTY,
+    prevSibling: null,
+    nextSibling: null,
     value: undefined,
     equals,
     subsHead: null,
@@ -654,10 +698,10 @@ function updateIfStale(node: Computation): void {
 
 function runComputation(node: Computation): void {
   // CLEAN before running, so a write made by this run re-marks it.
-  let flags = node.flags & ~STATE;
-  node.flags = flags;
+  node.flags &= ~STATE;
   // Owner bookkeeping only for computations that have children or cleanups.
-  if (node.cleanups.length > 0 || node.children.size > 0) cleanNode(node);
+  if (node.cleanups !== null || node.children.size > 0) cleanNode(node);
+  let flags = node.flags;
   const previousOwner = currentOwner;
   const previousObserver = currentObserver;
   currentOwner = node;

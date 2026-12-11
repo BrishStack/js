@@ -169,6 +169,58 @@ describe('disposal with throwing cleanups', () => {
   });
 });
 
+describe('child bookkeeping', () => {
+  test('a child cleanup that disposes a later sibling during the parent dispose: every cleanup runs once', () => {
+    const log: string[] = [];
+    let parentNode: OwnerNode | null = null;
+    const dispose = createRoot((d) => {
+      parentNode = getOwner() as OwnerNode;
+      let disposeThird = (): void => {};
+      createRoot(() => {
+        onCleanup(() => {
+          log.push('first');
+          disposeThird();
+        });
+      });
+      createRoot(() => {
+        onCleanup(() => log.push('second'));
+      });
+      createRoot((d3) => {
+        disposeThird = d3;
+        onCleanup(() => log.push('third'));
+      });
+      return d;
+    });
+    expect(parentNode!.children.size).toBe(3);
+    dispose();
+    expect(log).toEqual(['first', 'third', 'second']);
+    expect(parentNode!.children.size).toBe(0);
+  });
+
+  test('children disposed directly leave the count; the rest are still disposed with the parent', () => {
+    const log: string[] = [];
+    let parentNode: OwnerNode | null = null;
+    const disposers: (() => void)[] = [];
+    const dispose = createRoot((d) => {
+      parentNode = getOwner() as OwnerNode;
+      for (const name of ['a', 'b', 'c']) {
+        createRoot((dc) => {
+          disposers.push(dc);
+          onCleanup(() => log.push(name));
+        });
+      }
+      return d;
+    });
+    disposers[1]!();
+    expect(parentNode!.children.size).toBe(2);
+    disposers[0]!();
+    expect(parentNode!.children.size).toBe(1);
+    dispose();
+    expect(log).toEqual(['b', 'a', 'c']);
+    expect(parentNode!.children.size).toBe(0);
+  });
+});
+
 describe('onMount', () => {
   test("onMount runs after createRoot's fn returns, not during", () => {
     const log: string[] = [];

@@ -34,7 +34,7 @@ export function runWithOwner<T>(owner: Owner | null, fn: () => T): T {
 
 export function onCleanup(fn: () => void): void {
   const owner = getOwnerNode();
-  if (owner && !owner.disposed) owner.cleanups.push(fn);
+  if (owner && !owner.disposed) (owner.cleanups ??= []).push(fn);
 }
 
 export function onMount(fn: () => void | (() => void)): void {
