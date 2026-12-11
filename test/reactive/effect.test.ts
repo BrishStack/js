@@ -305,6 +305,98 @@ describe('errors and cycles', () => {
     expect(log.slice(2).map((entry) => entry.split(',')[1])).toEqual(['6', '7']);
   });
 
+  test('a child queued ahead of a parent whose memo source throws unhandled still runs, keeps reacting, and the error surfaces from the flush', () => {
+    const [s, setS] = signal(0);
+    const [t, setT] = signal(0);
+    const m = memo(() => {
+      if (s() === 1) throw new Error('bad');
+      return s();
+    });
+    const log: string[] = [];
+    effect(() => {
+      log.push(`parent ${m()}`);
+      effect(() => {
+        log.push(`child ${t()}`);
+      });
+    });
+    try {
+      batch(() => {
+        setT(1); // queues the child ahead of the parent
+        setS(1);
+      });
+    } catch (err) {
+      log.push(`threw ${(err as Error).message}`);
+    }
+    setT(2);
+    setS(2); // the memo recovers: the parent re-runs and replaces its child
+    setT(3);
+    expect(log).toEqual([
+      'parent 0',
+      'child 0',
+      'child 1',
+      'threw bad',
+      'child 2',
+      'parent 2',
+      'child 2',
+      'child 3',
+    ]);
+  });
+
+  test('a child queued ahead of a parent whose memo source throws into catchError: the handler runs once and the child still runs', () => {
+    const [s, setS] = signal(0);
+    const [t, setT] = signal(0);
+    const m = memo(() => {
+      if (s() === 1) throw new Error('bad');
+      return s();
+    });
+    const log: string[] = [];
+    catchError(
+      () => {
+        effect(() => {
+          m();
+          effect(() => {
+            log.push(`child ${t()}`);
+          });
+        });
+      },
+      (err) => log.push(`handled ${(err as Error).message}`),
+    );
+    batch(() => {
+      setT(1);
+      setS(1);
+    });
+    setT(2);
+    expect(log).toEqual(['child 0', 'handled bad', 'child 1', 'child 2']);
+  });
+
+  test('an effect created inside a memo, queued ahead of that memo whose source throws unhandled, still runs and keeps reacting', () => {
+    const [s, setS] = signal(0);
+    const [t, setT] = signal(0);
+    const m = memo(() => {
+      if (s() === 1) throw new Error('bad');
+      return s();
+    });
+    const log: string[] = [];
+    const owner = memo(() => {
+      const value = m();
+      effect(() => {
+        log.push(`child ${t()}`);
+      });
+      return value;
+    });
+    effect(() => {
+      owner();
+    });
+    expect(() =>
+      batch(() => {
+        setT(1);
+        setS(1);
+      }),
+    ).toThrow('bad');
+    setT(2);
+    expect(log).toEqual(['child 0', 'child 1', 'child 2']);
+  });
+
   test('a memo reading itself throws an error matching /Cycle detected/', () => {
     const self: Accessor<number> = memo(() => self() + 1);
     expect(() => self()).toThrow(/Cycle detected/);

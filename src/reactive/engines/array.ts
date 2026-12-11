@@ -534,20 +534,39 @@ function runEntry(entry: QueueEntry): Failure | null {
 /**
  * Update a queued computation after its stale computation ancestors, top down,
  * so a parent re-runs (possibly disposing it) before the child runs.
+ * A stale user-effect parent of a stale render effect therefore re-runs inside the
+ * render round, ahead of mounts/effects queued earlier (as Solid's runTop does; the
+ * creation-order rule R2 concerns new nodes only).
+ * If an ancestor fails without a handler, the node still runs (it was dequeued and
+ * would otherwise stay stale and never be queued again); the first error is rethrown after.
  */
 function runTop(node: Computation): void {
   let ancestors: Computation[] | null = null;
   for (let owner = node.parent; owner !== null; owner = owner.parent) {
     if (isComputation(owner) && owner.state !== CLEAN) (ancestors ??= []).push(owner);
   }
-  if (ancestors !== null) {
-    for (let i = ancestors.length - 1; i >= 0; i--) {
-      const ancestor = ancestors[i]!;
-      if (!ancestor.disposed && ancestor.state !== CLEAN) updateIfStale(ancestor);
-    }
-    if (node.disposed || node.state === CLEAN) return;
+  if (ancestors === null) {
+    updateIfStale(node);
+    return;
   }
-  updateIfStale(node);
+  let failure: Failure | null = null;
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const ancestor = ancestors[i]!;
+    if (ancestor.disposed || ancestor.state === CLEAN) continue;
+    try {
+      updateIfStale(ancestor);
+    } catch (err) {
+      failure ??= { err };
+    }
+  }
+  if (!node.disposed && node.state !== CLEAN) {
+    try {
+      updateIfStale(node);
+    } catch (err) {
+      failure ??= { err };
+    }
+  }
+  if (failure !== null) throw failure.err;
 }
 
 /**
