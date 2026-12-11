@@ -45,25 +45,62 @@ export function createOwnerNode(parent: OwnerNode | null): OwnerNode {
   return node;
 }
 
-export function cleanNode(node: OwnerNode): void {
+type Failure = { err: unknown };
+
+/** Dispose children, then run cleanups last-to-first; every step runs even if one throws. */
+function cleanInner(node: OwnerNode): Failure | null {
+  let failure: Failure | null = null;
   if (node.children.size > 0) {
-    for (const child of Array.from(node.children)) disposeNode(child);
+    for (const child of Array.from(node.children)) {
+      const childFailure = disposeChild(child);
+      failure ??= childFailure;
+    }
     node.children.clear();
   }
   if (node.cleanups.length > 0) {
     const cleanups = node.cleanups.slice();
     node.cleanups.length = 0;
-    for (let i = cleanups.length - 1; i >= 0; i--) cleanups[i]!();
+    for (let i = cleanups.length - 1; i >= 0; i--) {
+      try {
+        cleanups[i]!();
+      } catch (err) {
+        failure ??= { err };
+      }
+    }
   }
+  return failure;
+}
+
+function detach(node: OwnerNode): void {
+  if (node.parent) {
+    node.parent.children.delete(node);
+    node.parent = null;
+  }
+}
+
+function disposeChild(node: OwnerNode): Failure | null {
+  if (node.disposed) return null;
+  node.disposed = true;
+  try {
+    return cleanInner(node);
+  } finally {
+    detach(node);
+  }
+}
+
+export function cleanNode(node: OwnerNode): void {
+  const failure = cleanInner(node);
+  if (failure && !dispatchError(node, failure.err)) throw failure.err;
 }
 
 export function disposeNode(node: OwnerNode): void {
   if (node.disposed) return;
   node.disposed = true;
-  cleanNode(node);
-  if (node.parent) {
-    node.parent.children.delete(node);
-    node.parent = null;
+  try {
+    const failure = cleanInner(node);
+    if (failure && !dispatchError(node, failure.err)) throw failure.err;
+  } finally {
+    detach(node);
   }
 }
 

@@ -78,6 +78,108 @@ describe('ownership and disposal', () => {
   });
 });
 
+describe('disposal with throwing cleanups', () => {
+  test('a throwing cleanup does not stop the others; the error reaches catchError', () => {
+    const log: string[] = [];
+    const errors: unknown[] = [];
+    catchError(
+      () => {
+        const dispose = createRoot((d) => {
+          onCleanup(() => {
+            log.push('a');
+          });
+          onCleanup(() => {
+            throw new Error('mid');
+          });
+          onCleanup(() => {
+            log.push('c');
+          });
+          return d;
+        });
+        dispose();
+      },
+      (e) => {
+        errors.push(e);
+      },
+    );
+    expect(log).toEqual(['c', 'a']);
+    expect(errors).toHaveLength(1);
+    expect((errors[0] as Error).message).toBe('mid');
+  });
+
+  test('an unhandled cleanup error is thrown after the rest ran', () => {
+    const log: string[] = [];
+    const dispose = createRoot((d) => {
+      onCleanup(() => {
+        log.push('a');
+      });
+      onCleanup(() => {
+        throw new Error('mid');
+      });
+      onCleanup(() => {
+        log.push('c');
+      });
+      return d;
+    });
+    expect(() => dispose()).toThrow('mid');
+    expect(log).toEqual(['c', 'a']);
+  });
+
+  test("a child root whose cleanup throws does not stop siblings or the parent's cleanups", () => {
+    const log: string[] = [];
+    const dispose = createRoot((d) => {
+      onCleanup(() => {
+        log.push('parent');
+      });
+      createRoot(() => {
+        onCleanup(() => {
+          log.push('first');
+        });
+      });
+      createRoot(() => {
+        onCleanup(() => {
+          throw new Error('child');
+        });
+      });
+      createRoot(() => {
+        onCleanup(() => {
+          log.push('third');
+        });
+      });
+      return d;
+    });
+    expect(() => dispose()).toThrow('child');
+    expect(log).toEqual(['first', 'third', 'parent']);
+  });
+
+  test('after a throwing dispose the node is detached from its parent', () => {
+    const log: string[] = [];
+    let disposeChild = (): void => {};
+    createRoot((disposeParent) => {
+      createRoot((d) => {
+        disposeChild = d;
+        onCleanup(() => {
+          log.push('child');
+          throw new Error('x');
+        });
+      });
+      expect(disposeChild).toThrow('x');
+      disposeParent();
+    });
+    expect(log).toEqual(['child']);
+    const owner = createRoot((d) => {
+      const child = createRoot(() => getOwner());
+      const parent = getOwner() as OwnerNode;
+      onCleanup(() => {
+        throw new Error('y');
+      });
+      expect(() => d()).toThrow('y');
+      return { child, parent };
+    });
+    expect((owner.parent as OwnerNode).children.size).toBe(0);
+  });
+});
+
 describe('onMount', () => {
   test("onMount runs after createRoot's fn returns, not during", () => {
     const log: string[] = [];
