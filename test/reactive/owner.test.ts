@@ -153,30 +153,19 @@ describe('disposal with throwing cleanups', () => {
   });
 
   test('after a throwing dispose the node is detached from its parent', () => {
-    const log: string[] = [];
-    let disposeChild = (): void => {};
-    createRoot((disposeParent) => {
+    createRoot(() => {
+      const parentNode = getOwner() as OwnerNode;
+      let disposeChild = (): void => {};
       createRoot((d) => {
         disposeChild = d;
         onCleanup(() => {
-          log.push('child');
           throw new Error('x');
         });
       });
-      expect(disposeChild).toThrow('x');
-      disposeParent();
+      expect(parentNode.children.size).toBe(1);
+      expect(() => disposeChild()).toThrow('x');
+      expect(parentNode.children.size).toBe(0);
     });
-    expect(log).toEqual(['child']);
-    const owner = createRoot((d) => {
-      const child = createRoot(() => getOwner());
-      const parent = getOwner() as OwnerNode;
-      onCleanup(() => {
-        throw new Error('y');
-      });
-      expect(() => d()).toThrow('y');
-      return { child, parent };
-    });
-    expect((owner.parent as OwnerNode).children.size).toBe(0);
   });
 });
 

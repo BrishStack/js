@@ -49,6 +49,7 @@ type Failure = { err: unknown };
 
 /** Dispose children, then run cleanups last-to-first; every step runs even if one throws. */
 function cleanInner(node: OwnerNode): Failure | null {
+  // When several children or cleanups throw, only the first error is surfaced; the rest are dropped by design.
   let failure: Failure | null = null;
   if (node.children.size > 0) {
     for (const child of Array.from(node.children)) {
