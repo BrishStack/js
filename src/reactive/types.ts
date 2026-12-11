@@ -1,0 +1,15 @@
+export type Accessor<T> = () => T;
+
+export type Setter<T> = (next: T | ((prev: T) => T)) => T;
+
+/** Public handle to an ownership scope. Internals live in `graph.ts`. */
+export interface Owner {
+  parent: Owner | null;
+  name?: string;
+}
+
+export interface Context<T> {
+  id: symbol;
+  defaultValue: T;
+  Provider: (props: { value: T; children?: unknown }) => unknown;
+}
