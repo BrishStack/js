@@ -86,7 +86,7 @@ describe('effect scheduling', () => {
     expect(log).toEqual(['0,0', '1,1']);
   });
 
-  test('effect re-run runs its onCleanup first, then clears child roots', () => {
+  test('effect re-run disposes child roots first, then runs its own cleanups, then re-runs', () => {
     const [count, setCount] = signal(0);
     const log: string[] = [];
     effect(() => {
@@ -99,10 +99,7 @@ describe('effect scheduling', () => {
     });
     expect(log).toEqual(['run 0']);
     setCount(1);
-    // Both happen before the re-run; their relative order is cleanNode's
-    // (child owners are disposed before the node's own cleanups).
-    expect(log.slice(1, 3)).toEqual(expect.arrayContaining(['cleanup 0', 'child cleanup 0']));
-    expect(log.slice(3)).toEqual(['run 1']);
+    expect(log).toEqual(['run 0', 'child cleanup 0', 'cleanup 0', 'run 1']);
   });
 
   test('dispose stops an effect and runs its cleanup', () => {
@@ -131,6 +128,97 @@ describe('effect scheduling', () => {
     });
     setCount(1);
     expect(log).toEqual(['first 0', 'second 0', 'first 1']);
+  });
+
+  test('a stale parent effect re-runs (and disposes its child) before the child effect runs', () => {
+    const [show, setShow] = signal(true);
+    const [item, setItem] = signal<{ x: number } | null>({ x: 1 });
+    const seen: number[] = [];
+    effect(() => {
+      if (show()) {
+        effect(() => {
+          seen.push(item()!.x);
+        });
+      }
+    });
+    expect(seen).toEqual([1]);
+    expect(() =>
+      batch(() => {
+        setItem(null);
+        setShow(false);
+      }),
+    ).not.toThrow();
+    expect(seen).toEqual([1]);
+  });
+
+  test('a stale parent renderEffect re-runs (and disposes its child) before the child renderEffect runs', () => {
+    const [show, setShow] = signal(true);
+    const [item, setItem] = signal<{ x: number } | null>({ x: 1 });
+    const seen: number[] = [];
+    renderEffect(() => {
+      if (show()) {
+        renderEffect(() => {
+          seen.push(item()!.x);
+        });
+      }
+    });
+    expect(seen).toEqual([1]);
+    expect(() =>
+      batch(() => {
+        setItem(null);
+        setShow(false);
+      }),
+    ).not.toThrow();
+    expect(seen).toEqual([1]);
+  });
+
+  test("a root whose fn throws is disposed: its effects and mounts never run, effects queued outside still run, and the root's error is rethrown", () => {
+    const [outside, setOutside] = signal(0);
+    const [inner, setInner] = signal(0);
+    const log: string[] = [];
+    effect(() => {
+      log.push(`outside ${outside()}`);
+    });
+    let caught: unknown;
+    batch(() => {
+      setOutside(1);
+      try {
+        createRoot(() => {
+          effect(() => {
+            log.push(`inner effect ${inner()}`);
+            throw new Error('effect err');
+          });
+          onMount(() => {
+            log.push('inner mount');
+          });
+          throw new Error('root err');
+        });
+      } catch (err) {
+        caught = err;
+      }
+    });
+    expect((caught as Error).message).toBe('root err');
+    expect(log).toEqual(['outside 0', 'outside 1']);
+    setInner(1);
+    expect(log).toEqual(['outside 0', 'outside 1']);
+  });
+
+  test("a top-level root that throws flushes work queued outside it and rethrows the root's error, not a flush error", () => {
+    const [outside, setOutside] = signal(0);
+    const log: string[] = [];
+    effect(() => {
+      log.push(`outside ${outside()}`);
+    });
+    expect(() =>
+      createRoot(() => {
+        setOutside(1);
+        effect(() => {
+          throw new Error('effect err');
+        });
+        throw new Error('root err');
+      }),
+    ).toThrow('root err');
+    expect(log).toEqual(['outside 0', 'outside 1']);
   });
 });
 
@@ -189,6 +277,34 @@ describe('errors and cycles', () => {
     expect(log).toEqual([0, 'bad', 2]);
   });
 
+  test('when one memo source of an effect throws, its other memo sources are still brought up to date', () => {
+    const [s1, setS1] = signal(0);
+    const [s2, setS2] = signal(0);
+    const m1 = memo(() => {
+      if (s1() === 1) throw new Error('bad');
+      return s1();
+    });
+    const m2 = memo(() => s2());
+    const log: string[] = [];
+    catchError(
+      () => {
+        effect(() => {
+          log.push(`${m1()},${m2()}`);
+        });
+      },
+      () => log.push('err'),
+    );
+    batch(() => {
+      setS1(1);
+      setS2(5);
+    });
+    expect(log).toEqual(['0,0', 'err']);
+    setS2(6);
+    setS2(7);
+    // m2 keeps reaching the effect (what m1 reports after its failure is not pinned here).
+    expect(log.slice(2).map((entry) => entry.split(',')[1])).toEqual(['6', '7']);
+  });
+
   test('a memo reading itself throws an error matching /Cycle detected/', () => {
     const self: Accessor<number> = memo(() => self() + 1);
     expect(() => self()).toThrow(/Cycle detected/);
@@ -212,5 +328,32 @@ describe('errors and cycles', () => {
     });
     setOther(1);
     expect(seen).toEqual([0, 1]);
+  });
+
+  test('after a max-depth abort, an effect behind a memo left stale stays idle until the memo is read directly', () => {
+    const [count, setCount] = signal(0);
+    const [source, setSource] = signal(0);
+    const derived = memo(() => source());
+    const seen: number[] = [];
+    effect(() => {
+      seen.push(derived());
+    });
+    expect(() =>
+      effect(() => {
+        // Writing `source` first queues the innocent effect ahead of this one,
+        // so each round dirties `derived` after the innocent effect's turn.
+        setSource(count());
+        setCount(count() + 1);
+      }),
+    ).toThrow(/Maximum update depth exceeded/);
+    const before = seen.length;
+    // The abort left `derived` DIRTY, so later writes to its source do not reach the effect.
+    setSource(-1);
+    setSource(-2);
+    expect(seen.length).toBe(before);
+    // Reading the memo directly brings it up to date; the next write reaches the effect again.
+    expect(derived()).toBe(-2);
+    setSource(-3);
+    expect(seen.at(-1)).toBe(-3);
   });
 });

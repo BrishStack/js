@@ -187,14 +187,33 @@ export function runRoot<T>(fn: (dispose: () => void) => T, prefix: string | unde
   currentOwner = root;
   currentObserver = null;
   holdDepth++;
+  let result: T;
   try {
-    return fn(() => disposeNode(root));
-  } finally {
+    result = fn(() => disposeNode(root));
+  } catch (err) {
     currentOwner = previousOwner;
     currentObserver = previousObserver;
-    // Flush even when fn threw: writes made before the throw must still reach their effects.
-    if (--holdDepth === 0) flush();
+    holdDepth--;
+    // Dispose the failed root so its queued effects and mounts are skipped, then flush
+    // work queued outside it. The root's error takes precedence over any error from either.
+    try {
+      disposeNode(root);
+    } catch {
+      // Dropped: the root's error is the one reported.
+    }
+    if (holdDepth === 0) {
+      try {
+        flush();
+      } catch {
+        // Dropped: the root's error is the one reported.
+      }
+    }
+    throw err;
   }
+  currentOwner = previousOwner;
+  currentObserver = previousObserver;
+  if (--holdDepth === 0) flush();
+  return result;
 }
 
 export function queueMount(node: OwnerNode | null, fn: () => void | (() => void)): void {
@@ -388,6 +407,7 @@ function markObservers(source: Source, state: number): void {
 /** Bring a stale computation up to date: a CHECK node first updates its memo sources and re-runs only if one changed. */
 function updateIfStale(node: Computation): void {
   if (node.state === CHECK) {
+    let failure: Failure | null = null;
     const sources = node.sources;
     for (let i = 0; i < sources.length; i++) {
       const source = sources[i]!;
@@ -397,15 +417,20 @@ function updateIfStale(node: Computation): void {
           try {
             updateIfStale(memo);
           } catch (err) {
-            // A source failing to update is this node's error; it stays subscribed and retries on the next change.
-            node.state = CLEAN;
-            if (!dispatchError(node, err)) throw err;
-            return;
+            // Keep going: every other stale memo source must still be brought up to date,
+            // or later writes to its sources would find it DIRTY and stop there.
+            failure ??= { err };
           }
         }
-        // A changed memo marked this node DIRTY.
-        if (node.state === DIRTY) break;
+        // A changed memo marked this node DIRTY; re-running re-reads the rest.
+        if (failure === null && node.state === DIRTY) break;
       }
+    }
+    if (failure !== null) {
+      // A source failing to update is this node's error; it stays subscribed and retries on the next change.
+      node.state = CLEAN;
+      if (!dispatchError(node, failure.err)) throw failure.err;
+      return;
     }
   }
   if (node.state === DIRTY) runComputation(node);
@@ -498,7 +523,7 @@ function runEntry(entry: QueueEntry): Failure | null {
     if ('mount' in entry) {
       if (!entry.node?.disposed) runMount(entry);
     } else if (!entry.disposed && entry.state !== CLEAN) {
-      updateIfStale(entry);
+      runTop(entry);
     }
     return null;
   } catch (err) {
@@ -506,7 +531,31 @@ function runEntry(entry: QueueEntry): Failure | null {
   }
 }
 
-/** After an aborted flush, drop queued work; the dropped effects stay idle until a source changes again. */
+/**
+ * Update a queued computation after its stale computation ancestors, top down,
+ * so a parent re-runs (possibly disposing it) before the child runs.
+ */
+function runTop(node: Computation): void {
+  let ancestors: Computation[] | null = null;
+  for (let owner = node.parent; owner !== null; owner = owner.parent) {
+    if (isComputation(owner) && owner.state !== CLEAN) (ancestors ??= []).push(owner);
+  }
+  if (ancestors !== null) {
+    for (let i = ancestors.length - 1; i >= 0; i--) {
+      const ancestor = ancestors[i]!;
+      if (!ancestor.disposed && ancestor.state !== CLEAN) updateIfStale(ancestor);
+    }
+    if (node.disposed || node.state === CLEAN) return;
+  }
+  updateIfStale(node);
+}
+
+/**
+ * After an aborted flush, drop queued work: the dropped effects become CLEAN.
+ * Memos upstream of them can be left DIRTY; such a memo stays DIRTY until it is
+ * next read, and later writes to its sources do NOT repair it (marking stops at
+ * an already-DIRTY memo), so effects behind it stay idle until then.
+ */
 function discardQueues(): void {
   for (const node of renderQueue) node.state = CLEAN;
   for (const entry of userQueue) if (!('mount' in entry)) entry.state = CLEAN;
