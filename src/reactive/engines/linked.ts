@@ -1,0 +1,809 @@
+import type { EqualsFn, OwnerNode, SourceNode } from './api.js';
+
+/**
+ * The linked engine: the same three-state push-pull algorithm as the array
+ * engine (a write marks direct observers DIRTY and everything downstream of a
+ * memo CHECK; a stale computation re-checks its memo sources in order before
+ * deciding to re-run, so no computation sees a mix of old and new values),
+ * with a different graph representation:
+ *
+ * - Each source→computation edge is one `Link` object that sits in two
+ *   doubly linked lists: the source's observers and the computation's
+ *   dependencies. A re-run walks its dependency list with a cursor and reuses
+ *   links in place while the reads repeat, so only changed dependencies are
+ *   touched and steady-state updates allocate nothing.
+ * - State and kind live in one `flags` integer.
+ * - Marking and the CHECK walk are iterative (explicit stacks), so long memo
+ *   chains do not grow the JS stack.
+ * - Every node kind is created by one object literal with a fixed field order.
+ */
+
+const DEFAULT_PREFIX = 'bs-';
+const MAX_FLUSH_ROUNDS = 10000;
+
+// Flag bits. The low two bits are the state; CHECK is what alien-signals calls "pending".
+const CLEAN = 0;
+const CHECK = 1;
+const DIRTY = 2;
+const STATE = 3;
+const MEMO = 1 << 2;
+const RENDER = 1 << 3;
+const USER = 1 << 4;
+const COMPUTATION = MEMO | RENDER | USER;
+/** The computation's fn is running. Reading a running memo is a cycle. */
+const RUNNING = 1 << 5;
+const HAS_VALUE = 1 << 6;
+/** Marks a queued mount callback (shares the user queue with effects). */
+const MOUNT = 1 << 7;
+
+/** An owner. `flags` is 0 for plain owners and carries the kind and state for computations. */
+interface Owner extends OwnerNode {
+  parent: Owner | null;
+  flags: number;
+}
+
+/** A signal or (as part of `Computation`) a memo. */
+interface Source extends SourceNode<unknown> {
+  flags: number;
+  value: unknown;
+  equals: EqualsFn<unknown>;
+  subsHead: Link | null;
+  subsTail: Link | null;
+  /** `epoch` of the last computation run that subscribed to this source (de-duplicates repeated reads). */
+  stamp: number;
+}
+
+/** A memo or an effect. */
+interface Computation extends Owner, Source {
+  fn: () => unknown;
+  depsHead: Link | null;
+  /** While running: the last dependency confirmed by this run (the reuse cursor). Otherwise the list tail. */
+  depsTail: Link | null;
+  /** Identifies the current run for `Source.stamp`. */
+  epoch: number;
+}
+
+/** One dependency edge, in both the source's observer list and the observer's dependency list. */
+interface Link {
+  source: Source;
+  observer: Computation;
+  prevSub: Link | null;
+  nextSub: Link | null;
+  prevDep: Link | null;
+  nextDep: Link | null;
+  /** The observer's `epoch` when this run last read the source through this link. */
+  version: number;
+}
+
+interface MountEntry {
+  flags: number;
+  node: OwnerNode | null;
+  fn: () => void | (() => void);
+}
+
+type QueueEntry = Computation | MountEntry;
+type Failure = { err: unknown };
+
+/**
+ * Shared by computations that have never had a child; replaced by a real Set on
+ * the first child, so childless computations allocate no Set. Never mutated.
+ */
+const NO_CHILDREN: Set<OwnerNode> = new Set();
+
+let currentOwner: Owner | null = null;
+let currentObserver: Computation | null = null;
+let epochCounter = 0;
+/** Open roots, batches and lazy memo pulls; effects wait for the outermost to end. */
+let holdDepth = 0;
+let flushing = false;
+// Each queue has a spare array that it swaps with while draining, so a flush allocates nothing.
+let renderQueue: Computation[] = [];
+let spareRenderQueue: Computation[] = [];
+/** User effects and mount callbacks share one queue so they run in creation order. */
+let userQueue: QueueEntry[] = [];
+let spareUserQueue: QueueEntry[] = [];
+const fallbackRoot = { prefix: DEFAULT_PREFIX, counter: 0 };
+
+// Reused explicit stacks for marking and the CHECK walk.
+const markStack: (Link | null)[] = [];
+const checkNodes: (Computation | null)[] = [];
+const checkLinks: (Link | null)[] = [];
+const checkFailures: (Failure | null)[] = [];
+let checkTop = 0;
+
+/* ------------------------------------------------------------------------ */
+/* Ownership                                                                */
+/* ------------------------------------------------------------------------ */
+
+export function getOwnerNode(): OwnerNode | null {
+  return currentOwner;
+}
+
+export function setOwnerNode(node: OwnerNode | null): void {
+  currentOwner = node as Owner | null;
+}
+
+function adopt(parent: Owner, node: Owner): void {
+  if (parent.children === NO_CHILDREN) parent.children = new Set();
+  parent.children.add(node);
+}
+
+export function createOwnerNode(parent: OwnerNode | null): OwnerNode {
+  const node: Owner = {
+    parent: parent as Owner | null,
+    cleanups: [],
+    children: NO_CHILDREN,
+    disposed: false,
+    contexts: null,
+    errorHandler: null,
+    root: null,
+    flags: 0,
+  };
+  if (parent !== null && !parent.disposed) adopt(parent as Owner, node);
+  return node;
+}
+
+/** Dispose children, then run cleanups last-to-first; every step runs even if one throws. */
+function cleanInner(node: Owner): Failure | null {
+  // When several children or cleanups throw, only the first error is surfaced; the rest are dropped by design.
+  let failure: Failure | null = null;
+  const children = node.children;
+  if (children.size > 0) {
+    // Detach the set while disposing, so each child's detach does not delete from it;
+    // children created meanwhile go to a fresh set.
+    node.children = NO_CHILDREN;
+    for (const child of children) {
+      const childFailure = disposeChild(child as Owner);
+      failure ??= childFailure;
+    }
+    children.clear();
+    if (node.children === NO_CHILDREN) node.children = children;
+  }
+  const cleanups = node.cleanups;
+  if (cleanups.length > 0) {
+    node.cleanups = [];
+    for (let i = cleanups.length - 1; i >= 0; i--) {
+      try {
+        cleanups[i]!();
+      } catch (err) {
+        failure ??= { err };
+      }
+    }
+  }
+  return failure;
+}
+
+function detach(node: Owner): void {
+  const parent = node.parent;
+  if (parent !== null) {
+    if (parent.children !== NO_CHILDREN) parent.children.delete(node);
+    node.parent = null;
+  }
+}
+
+function disposeChild(node: Owner): Failure | null {
+  if (node.disposed) return null;
+  node.disposed = true;
+  if ((node.flags & COMPUTATION) !== 0) unsubscribeAll(node as Computation);
+  try {
+    return cleanInner(node);
+  } finally {
+    detach(node);
+  }
+}
+
+export function cleanNode(node: OwnerNode): void {
+  const failure = cleanInner(node as Owner);
+  if (failure && !dispatchError(node, failure.err)) throw failure.err;
+}
+
+export function disposeNode(node: OwnerNode): void {
+  if (node.disposed) return;
+  const owner = node as Owner;
+  owner.disposed = true;
+  if ((owner.flags & COMPUTATION) !== 0) unsubscribeAll(owner as Computation);
+  try {
+    const failure = cleanInner(owner);
+    if (failure && !dispatchError(owner, failure.err)) throw failure.err;
+  } finally {
+    detach(owner);
+  }
+}
+
+export function dispatchError(node: OwnerNode | null, err: unknown): boolean {
+  let current = node;
+  let thrown = false;
+  while (current) {
+    const handler = current.errorHandler;
+    if (handler) {
+      try {
+        handler(err);
+        return true;
+      } catch (next) {
+        // A rethrowing handler passes the error on to the next outer handler.
+        err = next;
+        thrown = true;
+      }
+    }
+    current = current.parent;
+  }
+  if (thrown) throw err;
+  return false;
+}
+
+export function runRoot<T>(fn: (dispose: () => void) => T, prefix: string | undefined): T {
+  const root = createOwnerNode(currentOwner);
+  root.root = { prefix: prefix ?? DEFAULT_PREFIX, counter: 0 };
+  const previousOwner = currentOwner;
+  const previousObserver = currentObserver;
+  currentOwner = root as Owner;
+  currentObserver = null;
+  holdDepth++;
+  let result: T;
+  try {
+    result = fn(() => disposeNode(root));
+  } catch (err) {
+    currentOwner = previousOwner;
+    currentObserver = previousObserver;
+    holdDepth--;
+    // Dispose the failed root so its queued effects and mounts are skipped, then flush
+    // work queued outside it. The root's error takes precedence over any error from either.
+    try {
+      disposeNode(root);
+    } catch {
+      // Dropped: the root's error is the one reported.
+    }
+    if (holdDepth === 0) {
+      try {
+        flush();
+      } catch {
+        // Dropped: the root's error is the one reported.
+      }
+    }
+    throw err;
+  }
+  currentOwner = previousOwner;
+  currentObserver = previousObserver;
+  if (--holdDepth === 0) flush();
+  return result;
+}
+
+export function queueMount(node: OwnerNode | null, fn: () => void | (() => void)): void {
+  const entry: MountEntry = { flags: MOUNT, node, fn };
+  userQueue.push(entry);
+  if (holdDepth === 0) flush();
+}
+
+function runMount(entry: MountEntry): void {
+  const node = entry.node;
+  const previous = currentOwner;
+  currentOwner = node as Owner | null;
+  try {
+    const cleanup = entry.fn();
+    if (typeof cleanup === 'function' && node && !node.disposed) node.cleanups.push(cleanup);
+  } catch (err) {
+    if (!dispatchError(node, err)) throw err;
+  } finally {
+    currentOwner = previous;
+  }
+}
+
+export function nextUniqueId(node: OwnerNode | null): string {
+  let current = node;
+  while (current && !current.root) current = current.parent;
+  const root = current?.root ?? fallbackRoot;
+  return root.prefix + root.counter++;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Sources and computations                                                 */
+/* ------------------------------------------------------------------------ */
+
+export function createSourceNode<T>(value: T, equals: EqualsFn<T>): SourceNode<T> {
+  const source: Source = {
+    flags: 0,
+    value,
+    equals: equals as EqualsFn<unknown>,
+    subsHead: null,
+    subsTail: null,
+    stamp: 0,
+  };
+  return source as SourceNode<T>;
+}
+
+function createComputation(fn: () => unknown, kind: number, equals: EqualsFn<unknown>): Computation {
+  const parent = currentOwner;
+  const node: Computation = {
+    parent,
+    cleanups: [],
+    children: NO_CHILDREN,
+    disposed: false,
+    contexts: null,
+    errorHandler: null,
+    root: null,
+    flags: kind | DIRTY,
+    value: undefined,
+    equals,
+    subsHead: null,
+    subsTail: null,
+    stamp: 0,
+    fn,
+    depsHead: null,
+    depsTail: null,
+    epoch: 0,
+  };
+  if (parent !== null && !parent.disposed) adopt(parent, node);
+  return node;
+}
+
+export function createMemoNode<T>(fn: () => T, equals: EqualsFn<T>): SourceNode<T> {
+  // Lazy: nothing runs until the first read.
+  return createComputation(fn, MEMO, equals as EqualsFn<unknown>) as SourceNode<T>;
+}
+
+export function createComputationNode(fn: () => void, render: boolean): OwnerNode {
+  const node = createComputation(fn, render ? RENDER : USER, false);
+  if (render) {
+    // Hold so writes made by the first run are flushed after it, not inside it.
+    holdDepth++;
+    try {
+      runComputation(node);
+    } finally {
+      if (--holdDepth === 0) flush();
+    }
+  } else {
+    userQueue.push(node);
+    if (holdDepth === 0) flush();
+  }
+  return node;
+}
+
+export function readSource<T>(node: SourceNode<T>): T {
+  const source = node as Source;
+  if ((source.flags & MEMO) !== 0) {
+    const memo = source as Computation;
+    if ((memo.flags & RUNNING) !== 0) throw new Error('Cycle detected: a memo read itself while computing');
+    if ((memo.flags & STATE) !== CLEAN && !memo.disposed) pull(memo);
+  }
+  const observer = currentObserver;
+  if (observer !== null && !observer.disposed) track(source, observer);
+  return source.value as T;
+}
+
+/**
+ * Bring a stale memo up to date for a read. Effects queued by writes made while it
+ * computes run after the read, not in the middle of the memo's fn.
+ */
+function pull(memo: Computation): void {
+  holdDepth++;
+  let failure: Failure | null = null;
+  try {
+    updateIfStale(memo);
+  } catch (err) {
+    failure = { err };
+  }
+  if (--holdDepth === 0 && !flushing && (renderQueue.length > 0 || userQueue.length > 0)) {
+    if (failure === null) flush();
+    else {
+      try {
+        flush();
+      } catch {
+        // Dropped: the memo's error is the one reported.
+      }
+    }
+  }
+  if (failure !== null) {
+    // Stay subscribed to a failing memo so the reader re-runs once it recovers.
+    const observer = currentObserver;
+    if (observer !== null && !observer.disposed) track(memo, observer);
+    throw failure.err;
+  }
+}
+
+export function writeSource<T>(node: SourceNode<T>, next: T | ((prev: T) => T)): T {
+  const source = node as Source;
+  const value = typeof next === 'function' ? (next as (prev: T) => T)(source.value as T) : next;
+  const equals = source.equals;
+  if (equals === false || !equals(source.value, value)) {
+    source.value = value;
+    if (source.subsHead !== null) {
+      markObservers(source, DIRTY);
+      if (holdDepth === 0) flush();
+    }
+  }
+  return source.value as T;
+}
+
+export function runUpdates<T>(fn: () => T): T {
+  holdDepth++;
+  try {
+    return fn();
+  } finally {
+    if (--holdDepth === 0) flush();
+  }
+}
+
+export function untrack<T>(fn: () => T): T {
+  const previous = currentObserver;
+  currentObserver = null;
+  try {
+    return fn();
+  } finally {
+    currentObserver = previous;
+  }
+}
+
+/**
+ * Subscribe the running `observer` to `source`. Reads that repeat the previous run's
+ * order reuse its links in place; a source already read in this run is skipped.
+ */
+function track(source: Source, observer: Computation): void {
+  const prev = observer.depsTail;
+  if (prev !== null && prev.source === source) return;
+  const epoch = observer.epoch;
+  if (source.stamp === epoch) return;
+  source.stamp = epoch;
+  const next = prev !== null ? prev.nextDep : observer.depsHead;
+  if (next !== null && next.source === source) {
+    next.version = epoch;
+    observer.depsTail = next;
+    return;
+  }
+  // A new dependency: insert it after the cursor (before the not yet confirmed links).
+  const tail = source.subsTail;
+  const link: Link = {
+    source,
+    observer,
+    prevSub: tail,
+    nextSub: null,
+    prevDep: prev,
+    nextDep: next,
+    version: epoch,
+  };
+  if (tail !== null) tail.nextSub = link;
+  else source.subsHead = link;
+  source.subsTail = link;
+  if (prev !== null) prev.nextDep = link;
+  else observer.depsHead = link;
+  if (next !== null) next.prevDep = link;
+  observer.depsTail = link;
+}
+
+/** Remove `link` from its source's observer list. */
+function unlinkSub(link: Link): void {
+  const source = link.source;
+  const prevSub = link.prevSub;
+  const nextSub = link.nextSub;
+  if (prevSub !== null) prevSub.nextSub = nextSub;
+  else source.subsHead = nextSub;
+  if (nextSub !== null) nextSub.prevSub = prevSub;
+  else source.subsTail = prevSub;
+}
+
+/** After a run, drop the dependencies it did not read again (every link after the cursor). */
+function trimDeps(node: Computation): void {
+  const tail = node.depsTail;
+  let link = tail !== null ? tail.nextDep : node.depsHead;
+  if (link === null) return;
+  if (tail !== null) tail.nextDep = null;
+  else node.depsHead = null;
+  while (link !== null) {
+    const next: Link | null = link.nextDep;
+    unlinkSub(link);
+    link.nextDep = null;
+    link = next;
+  }
+}
+
+/** Remove `node` from every source it reads. */
+function unsubscribeAll(node: Computation): void {
+  let link = node.depsHead;
+  node.depsHead = null;
+  node.depsTail = null;
+  while (link !== null) {
+    const next: Link | null = link.nextDep;
+    unlinkSub(link);
+    link.nextDep = null;
+    link = next;
+  }
+}
+
+/**
+ * Raise the observers of `source` to `state`; a memo leaving CLEAN marks its own
+ * observers CHECK (depth first, in list order), an effect leaving CLEAN is queued.
+ */
+function markObservers(source: Source, state: number): void {
+  const base = markStack.length;
+  let link = source.subsHead;
+  let level = state;
+  for (;;) {
+    while (link !== null) {
+      const observer = link.observer;
+      const flags = observer.flags;
+      // A running computation hears only from sources its current run has already read
+      // (the rest of its links are from the previous run and may not be read again).
+      if ((flags & RUNNING) !== 0 && link.version !== observer.epoch) {
+        link = link.nextSub;
+        continue;
+      }
+      link = link.nextSub;
+      const current = flags & STATE;
+      if (current >= level) continue;
+      observer.flags = (flags & ~STATE) | level;
+      if (current !== CLEAN) continue;
+      if ((flags & MEMO) !== 0) {
+        if (observer.subsHead !== null) {
+          markStack.push(link);
+          link = observer.subsHead;
+          level = CHECK;
+        }
+      } else if ((flags & RENDER) !== 0) {
+        renderQueue.push(observer);
+      } else {
+        userQueue.push(observer);
+      }
+    }
+    if (markStack.length === base) return;
+    link = markStack.pop()!;
+    level = markStack.length === base ? state : CHECK;
+  }
+}
+
+/**
+ * Bring a stale computation up to date. A DIRTY node re-runs. A CHECK node first
+ * brings its memo sources up to date, in order, and re-runs only if one of them
+ * changed (which marks it DIRTY). The walk over CHECK memos uses an explicit stack.
+ * A memo source that fails is the node's error: every other stale memo source is
+ * still brought up to date, then the node becomes CLEAN (it stays subscribed, so it
+ * retries on the next change) and the error goes to its handler or is thrown.
+ */
+function updateIfStale(node: Computation): void {
+  const state = node.flags & STATE;
+  if (state === DIRTY) {
+    runComputation(node);
+    return;
+  }
+  if (state === CLEAN) return;
+  const base = checkTop;
+  let current = node;
+  let link = node.depsHead;
+  let failure: Failure | null = null;
+  try {
+    for (;;) {
+      let descended = false;
+      while (link !== null) {
+        const source = link.source;
+        link = link.nextDep;
+        if ((source.flags & MEMO) === 0) continue;
+        const memo = source as Computation;
+        const memoState = memo.flags & STATE;
+        if (memoState !== CLEAN && !memo.disposed) {
+          if (memoState === CHECK) {
+            checkNodes[checkTop] = current;
+            checkLinks[checkTop] = link;
+            checkFailures[checkTop] = failure;
+            checkTop++;
+            current = memo;
+            link = memo.depsHead;
+            failure = null;
+            descended = true;
+            break;
+          }
+          try {
+            runComputation(memo);
+          } catch (err) {
+            // Keep going: every other stale memo source must still be brought up to date,
+            // or later writes to its sources would find it DIRTY and stop there.
+            failure ??= { err };
+          }
+        }
+        // A changed memo marked this node DIRTY; re-running re-reads the rest.
+        if (failure === null && (current.flags & STATE) === DIRTY) break;
+      }
+      if (descended) continue;
+
+      // `current` has been checked: settle it.
+      let threw = false;
+      let error: unknown;
+      if (failure !== null) {
+        current.flags &= ~STATE;
+        try {
+          if (!dispatchError(current, failure.err)) {
+            threw = true;
+            error = failure.err;
+          }
+        } catch (err) {
+          threw = true;
+          error = err;
+        }
+      } else if ((current.flags & STATE) === DIRTY) {
+        try {
+          runComputation(current);
+        } catch (err) {
+          threw = true;
+          error = err;
+        }
+      } else {
+        current.flags &= ~STATE;
+      }
+      if (checkTop === base) {
+        if (threw) throw error;
+        return;
+      }
+      // Resume the node that descended into `current`.
+      checkTop--;
+      current = checkNodes[checkTop]!;
+      link = checkLinks[checkTop]!;
+      failure = checkFailures[checkTop]!;
+      checkNodes[checkTop] = null;
+      checkLinks[checkTop] = null;
+      checkFailures[checkTop] = null;
+      if (threw) failure ??= { err: error };
+      if (failure === null && (current.flags & STATE) === DIRTY) link = null;
+    }
+  } finally {
+    while (checkTop > base) {
+      checkTop--;
+      checkNodes[checkTop] = null;
+      checkLinks[checkTop] = null;
+      checkFailures[checkTop] = null;
+    }
+  }
+}
+
+function runComputation(node: Computation): void {
+  // CLEAN before running, so a write made by this run re-marks it.
+  let flags = node.flags & ~STATE;
+  node.flags = flags;
+  // Owner bookkeeping only for computations that have children or cleanups.
+  if (node.cleanups.length > 0 || node.children.size > 0) cleanNode(node);
+  const previousOwner = currentOwner;
+  const previousObserver = currentObserver;
+  currentOwner = node;
+  currentObserver = node;
+  node.depsTail = null;
+  node.epoch = ++epochCounter;
+  node.flags = flags | RUNNING;
+  let value: unknown;
+  try {
+    value = node.fn();
+  } catch (err) {
+    finishRun(node, previousOwner, previousObserver);
+    if (!dispatchError(node, err)) throw err;
+    return;
+  }
+  finishRun(node, previousOwner, previousObserver);
+  if ((flags & MEMO) === 0) return;
+  flags = node.flags;
+  if ((flags & HAS_VALUE) === 0 || node.equals === false || !node.equals(node.value, value)) {
+    node.value = value;
+    node.flags = flags | HAS_VALUE;
+    if (node.subsHead !== null) markObservers(node, DIRTY);
+  }
+}
+
+function finishRun(node: Computation, previousOwner: Owner | null, previousObserver: Computation | null): void {
+  currentOwner = previousOwner;
+  currentObserver = previousObserver;
+  node.flags &= ~RUNNING;
+  // A node disposed by its own run already dropped every dependency.
+  if (!node.disposed) trimDeps(node);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Scheduler                                                                */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Drain the queues: each round runs every queued render effect, or, when
+ * none are queued, every queued user effect and mount callback. An error
+ * without a handler does not stop the flush; the first one is rethrown at
+ * the end.
+ */
+function flush(): void {
+  if (flushing) return;
+  flushing = true;
+  const previousObserver = currentObserver;
+  currentObserver = null;
+  let failure: Failure | null = null;
+  let rounds = 0;
+  try {
+    while (renderQueue.length > 0 || userQueue.length > 0) {
+      if (++rounds > MAX_FLUSH_ROUNDS) {
+        discardQueues();
+        throw new Error(
+          `Maximum update depth exceeded: effects kept writing to signals they read for ${MAX_FLUSH_ROUNDS} flush rounds`,
+        );
+      }
+      if (renderQueue.length > 0) {
+        const queue = renderQueue;
+        renderQueue = spareRenderQueue;
+        spareRenderQueue = queue;
+        for (let i = 0; i < queue.length; i++) {
+          const entryFailure = runEntry(queue[i]!);
+          failure ??= entryFailure;
+        }
+        queue.length = 0;
+      } else {
+        const queue = userQueue;
+        userQueue = spareUserQueue;
+        spareUserQueue = queue;
+        for (let i = 0; i < queue.length; i++) {
+          const entryFailure = runEntry(queue[i]!);
+          failure ??= entryFailure;
+        }
+        queue.length = 0;
+      }
+    }
+  } finally {
+    flushing = false;
+    currentObserver = previousObserver;
+  }
+  if (failure) throw failure.err;
+}
+
+function runEntry(entry: QueueEntry): Failure | null {
+  try {
+    if ((entry.flags & MOUNT) !== 0) {
+      const mount = entry as MountEntry;
+      if (!mount.node?.disposed) runMount(mount);
+    } else {
+      const node = entry as Computation;
+      if (!node.disposed && (node.flags & STATE) !== CLEAN) runTop(node);
+    }
+    return null;
+  } catch (err) {
+    return { err };
+  }
+}
+
+/**
+ * Update a queued computation after its stale computation ancestors, top down,
+ * so a parent re-runs (possibly disposing it) before the child runs.
+ * A stale user-effect parent of a stale render effect therefore re-runs inside the
+ * render round, ahead of mounts/effects queued earlier (as Solid's runTop does; the
+ * creation-order rule R2 concerns new nodes only).
+ * If an ancestor fails without a handler, the node still runs (it was dequeued and
+ * would otherwise stay stale and never be queued again); the first error is rethrown after.
+ */
+function runTop(node: Computation): void {
+  let ancestors: Computation[] | null = null;
+  for (let owner = node.parent; owner !== null; owner = owner.parent) {
+    if ((owner.flags & COMPUTATION) !== 0 && (owner.flags & STATE) !== CLEAN) (ancestors ??= []).push(owner as Computation);
+  }
+  if (ancestors === null) {
+    updateIfStale(node);
+    return;
+  }
+  let failure: Failure | null = null;
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const ancestor = ancestors[i]!;
+    if (ancestor.disposed || (ancestor.flags & STATE) === CLEAN) continue;
+    try {
+      updateIfStale(ancestor);
+    } catch (err) {
+      failure ??= { err };
+    }
+  }
+  if (!node.disposed && (node.flags & STATE) !== CLEAN) {
+    try {
+      updateIfStale(node);
+    } catch (err) {
+      failure ??= { err };
+    }
+  }
+  if (failure !== null) throw failure.err;
+}
+
+/**
+ * After an aborted flush, drop queued work: the dropped effects become CLEAN.
+ * Memos upstream of them can be left DIRTY; such a memo stays DIRTY until it is
+ * next read, and later writes to its sources do NOT repair it (marking stops at
+ * an already-DIRTY memo), so effects behind it stay idle until then.
+ */
+function discardQueues(): void {
+  for (const node of renderQueue) node.flags &= ~STATE;
+  for (const entry of userQueue) if ((entry.flags & MOUNT) === 0) entry.flags &= ~STATE;
+  renderQueue.length = 0;
+  userQueue.length = 0;
+}
