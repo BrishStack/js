@@ -81,4 +81,4 @@ gate(
 );
 
 console.log('');
-console.log(`headroom to the spec's ${SPEC_TOTAL} B total (store not included): ${SPEC_TOTAL - main.bytes} B`);
+console.log(`headroom to the ${SPEC_TOTAL} B total (store not included): ${SPEC_TOTAL - main.bytes} B`);

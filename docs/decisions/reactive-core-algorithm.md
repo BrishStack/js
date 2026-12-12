@@ -10,9 +10,9 @@ Date: 2026-12-12. Status: decided, the **linked** engine.
 
 ## Question
 
-The plan (call 6, Task 3b) builds the reactive core twice behind one internal
-seam (`src/reactive/engines/api.ts`) and keeps whichever is faster against
-`solid-js`, subject to the speed gate in the plan's Global Constraints: across
+The reactive core was built twice behind one internal
+seam (`src/reactive/engines/api.ts`) and the faster one was kept, measured against
+`solid-js`, subject to this speed gate: across
 the benchmark scenarios, the geometric mean of (our time / Solid time) is at
 most 1.0 and no scenario is above 1.25.
 
