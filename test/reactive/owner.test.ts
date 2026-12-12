@@ -10,6 +10,9 @@ import {
   useContext,
 } from '../../src/reactive/owner.js';
 import { nextUniqueId, type OwnerNode } from '../../src/reactive/graph.js';
+import { mapArray } from '../../src/reactive/arrays.js';
+import { effect, memo, renderEffect, signal } from '../../src/reactive/signal.js';
+import type { Owner } from '../../src/reactive/types.js';
 
 describe('ownership and disposal', () => {
   test('cleanups run in reverse registration order on dispose', () => {
@@ -261,6 +264,18 @@ describe('onMount', () => {
     expect(log).toEqual(['cleanup']);
   });
 
+  test('a cleanup returned by onMount after the callback disposed its own owner runs at once', () => {
+    const log: string[] = [];
+    createRoot((dispose) => {
+      onMount(() => {
+        dispose();
+        log.push('mount');
+        return () => log.push('cleanup');
+      });
+    });
+    expect(log).toEqual(['mount', 'cleanup']);
+  });
+
   test('work scheduled in a root that is disposed earlier in the same flush does not run', () => {
     const log: string[] = [];
     createRoot(() => {
@@ -412,5 +427,115 @@ describe('nextUniqueId', () => {
     expect(run('a-')).toEqual(run('a-'));
     expect(run('a-')).not.toEqual(run('b-'));
     expect(run()).toEqual(['bs-0', 'bs-1']);
+  });
+});
+
+describe('a disposed owner', () => {
+  /** An owner whose root has already been disposed (as after an `await` in a gone component). */
+  function disposedOwner(): Owner {
+    let owner: Owner | null = null;
+    createRoot((dispose) => {
+      owner = getOwner();
+      dispose();
+    });
+    return owner!;
+  }
+
+  test('an effect or renderEffect created under it never runs and holds nothing', () => {
+    const [s, setS] = signal(0);
+    const owner = disposedOwner();
+    const runs: string[] = [];
+    let cleanups = 0;
+    const disposers = runWithOwner(owner, () => [
+      effect(() => {
+        runs.push(`effect ${s()}`);
+        onCleanup(() => cleanups++);
+      }),
+      renderEffect(() => {
+        runs.push(`render ${s()}`);
+      }),
+    ]);
+    setS(1);
+    setS(2);
+    expect(runs).toEqual([]);
+    expect(cleanups).toBe(0);
+    for (const dispose of disposers) dispose();
+  });
+
+  test('a memo created under it is computed once, when first read, and never re-runs', () => {
+    const [s, setS] = signal(1);
+    const owner = disposedOwner();
+    let runs = 0;
+    const m = runWithOwner(owner, () =>
+      memo(() => {
+        runs++;
+        return s() * 10;
+      }),
+    );
+    expect(runs).toBe(0);
+    setS(2);
+    expect(m()).toBe(20);
+    setS(3);
+    expect(m()).toBe(20);
+    expect(runs).toBe(1);
+    // A live effect reading it does not re-run either: the memo never changes.
+    const seen: number[] = [];
+    const stop = effect(() => { seen.push(m()); });
+    setS(4);
+    expect(seen).toEqual([20]);
+    stop();
+  });
+
+  test('createRoot under it still runs fn, but nothing created inside stays live', () => {
+    const [s, setS] = signal(0);
+    const owner = disposedOwner();
+    const log: string[] = [];
+    const result = runWithOwner(owner, () =>
+      createRoot((dispose) => {
+        effect(() => { log.push(`effect ${s()}`); });
+        renderEffect(() => { log.push(`render ${s()}`); });
+        onMount(() => { log.push('mount'); });
+        const rows = mapArray(() => [s()], (x) => {
+          renderEffect(() => { log.push(`row ${x}`); });
+          return x;
+        });
+        log.push('body');
+        return { dispose, rows };
+      }),
+    );
+    expect(log).toEqual(['body']);
+    setS(1);
+    expect(log).toEqual(['body']);
+    expect(result.rows()).toEqual([1]);
+    setS(2);
+    expect(result.rows()).toEqual([1]);
+    expect(log).toEqual(['body']);
+    result.dispose();
+  });
+
+  test('an effect created by an effect run that disposed its own root does not run', () => {
+    const [s, setS] = signal(0);
+    const log: string[] = [];
+    createRoot((dispose) => {
+      effect(() => {
+        if (s() === 1) {
+          dispose();
+          effect(() => { log.push(`orphan ${s()}`); });
+        }
+      });
+    });
+    setS(1);
+    setS(2);
+    expect(log).toEqual([]);
+  });
+
+  test('catchError inside a root under it still handles errors thrown in its scope', () => {
+    const owner = disposedOwner();
+    const errors: string[] = [];
+    const value = runWithOwner(owner, () =>
+      createRoot(() => catchError(() => { throw new Error('inner'); }, (err) => errors.push((err as Error).message))),
+    );
+    expect(value).toBeUndefined();
+    expect(errors).toEqual(['inner']);
   });
 });

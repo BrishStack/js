@@ -161,12 +161,17 @@ function adopt(parent: Owner, node: Owner): void {
   node.flags |= LISTED;
 }
 
+/**
+ * A new owner. Under a disposed parent it is created disposed: nothing created in it
+ * stays live (see `createComputation`). It keeps its parent for handlers and context.
+ */
 export function createOwnerNode(parent: OwnerNode | null): OwnerNode {
+  const disposed = parent !== null && parent.disposed;
   const node: Owner = {
     parent: parent as Owner | null,
     cleanups: null,
     children: NO_CHILDREN,
-    disposed: false,
+    disposed,
     contexts: null,
     errorHandler: null,
     root: null,
@@ -174,7 +179,7 @@ export function createOwnerNode(parent: OwnerNode | null): OwnerNode {
     prevSibling: null,
     nextSibling: null,
   };
-  if (parent !== null && !parent.disposed) adopt(parent as Owner, node);
+  if (parent !== null && !disposed) adopt(parent as Owner, node);
   return node;
 }
 
@@ -334,7 +339,11 @@ function runMount(entry: MountEntry): void {
   currentOwner = node as Owner | null;
   try {
     const cleanup = entry.fn();
-    if (typeof cleanup === 'function' && node && !node.disposed) (node.cleanups ??= []).push(cleanup);
+    if (typeof cleanup === 'function' && node) {
+      // The callback may have disposed its owner: then the cleanup is due at once.
+      if (node.disposed) cleanup();
+      else (node.cleanups ??= []).push(cleanup);
+    }
   } catch (err) {
     if (!dispatchError(node, err)) throw err;
   } finally {
@@ -365,13 +374,20 @@ export function createSourceNode<T>(value: T, equals: EqualsFn<T>): SourceNode<T
   return source as SourceNode<T>;
 }
 
+/**
+ * A new computation owned by the current owner. Under a disposed owner (reached with
+ * `runWithOwner` after its scope ended, or created by a run that disposed its own scope)
+ * it is created disposed: an effect never runs, and a memo is computed once, untracked,
+ * when first read (see `readSource`), so nothing is left running without a handle.
+ */
 function createComputation(fn: () => unknown, kind: number, equals: EqualsFn<unknown>): Computation {
   const parent = currentOwner;
+  const disposed = parent !== null && parent.disposed;
   const node: Computation = {
     parent,
     cleanups: null,
     children: NO_CHILDREN,
-    disposed: false,
+    disposed,
     contexts: null,
     errorHandler: null,
     root: null,
@@ -388,7 +404,7 @@ function createComputation(fn: () => unknown, kind: number, equals: EqualsFn<unk
     depsTail: null,
     epoch: 0,
   };
-  if (parent !== null && !parent.disposed) adopt(parent, node);
+  if (parent !== null && !disposed) adopt(parent, node);
   return node;
 }
 
@@ -399,6 +415,7 @@ export function createMemoNode<T>(fn: () => T, equals: EqualsFn<T>): SourceNode<
 
 export function createComputationNode(fn: () => void, render: boolean): OwnerNode {
   const node = createComputation(fn, render ? RENDER : USER, false);
+  if (node.disposed) return node;
   if (render) {
     // Hold so writes made by the first run are flushed after it, not inside it.
     holdDepth++;
@@ -419,7 +436,9 @@ export function readSource<T>(node: SourceNode<T>): T {
   if ((source.flags & MEMO) !== 0) {
     const memo = source as Computation;
     if ((memo.flags & RUNNING) !== 0) throw new Error('Cycle detected: a memo read itself while computing');
-    if ((memo.flags & STATE) !== CLEAN && !memo.disposed) pull(memo);
+    // A disposed memo keeps its last value; one that never ran (created disposed, or
+    // disposed before its first read) runs once, and being disposed it tracks nothing.
+    if ((memo.flags & STATE) !== CLEAN && (!memo.disposed || (memo.flags & HAS_VALUE) === 0)) pull(memo);
   }
   const observer = currentObserver;
   if (observer !== null && !observer.disposed) track(source, observer);

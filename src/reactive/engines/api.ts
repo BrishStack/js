@@ -36,6 +36,7 @@ export type EqualsFn<T> = false | ((prev: T, next: T) => boolean);
 export interface EngineApi {
   getOwnerNode(): OwnerNode | null;
   setOwnerNode(node: OwnerNode | null): void;
+  /** A child owner of `parent`; created already disposed when `parent` is disposed. */
   createOwnerNode(parent: OwnerNode | null): OwnerNode;
   /** Dispose children, then run cleanups last-to-first; keeps the node attached. */
   cleanNode(node: OwnerNode): void;
@@ -43,7 +44,7 @@ export interface EngineApi {
   disposeNode(node: OwnerNode): void;
   /** Invoke the nearest handler; false when none handled it. */
   dispatchError(node: OwnerNode | null, err: unknown): boolean;
-  /** Run `fn` untracked in a new root owned by the current owner; queued effects flush after the outermost root/batch. */
+  /** Run `fn` untracked in a new root owned by the current owner (created disposed under a disposed owner); queued effects flush after the outermost root/batch. */
   runRoot<T>(fn: (dispose: () => void) => T, prefix: string | undefined): T;
   /** Queue `fn` with user effects for the end of the outermost root/batch, or run it now when none is active. */
   queueMount(node: OwnerNode | null, fn: () => void | (() => void)): void;
@@ -51,13 +52,13 @@ export interface EngineApi {
   nextUniqueId(node: OwnerNode | null): string;
   /** A writable source holding `value` (a signal). */
   createSourceNode<T>(value: T, equals: EqualsFn<T>): SourceNode<T>;
-  /** A lazy derived source owned by the current owner: computed on first read, recomputed when read while stale. */
+  /** A lazy derived source owned by the current owner: computed on first read, recomputed when read while stale. Under a disposed owner it is computed once, untracked. */
   createMemoNode<T>(fn: () => T, equals: EqualsFn<T>): SourceNode<T>;
   /** Current value; subscribes the running computation; brings a stale memo up to date first. */
   readSource<T>(node: SourceNode<T>): T;
   /** Write a signal node (a function argument is an updater); notifies observers and flushes unless held. Returns the stored value. */
   writeSource<T>(node: SourceNode<T>, next: T | ((prev: T) => T)): T;
-  /** An effect owned by the current owner: a render effect runs now, a user effect at the end of the outermost root/batch (now if none). */
+  /** An effect owned by the current owner: a render effect runs now, a user effect at the end of the outermost root/batch (now if none). Under a disposed owner it never runs. */
   createComputationNode(fn: () => void, render: boolean): OwnerNode;
   /** Run `fn` holding the scheduler; queued effects flush after the outermost root/batch. */
   runUpdates<T>(fn: () => T): T;
