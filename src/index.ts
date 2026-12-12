@@ -18,3 +18,5 @@ export { indexArray, mapArray } from './reactive/arrays.js';
 export { children, mergeProps, splitProps } from './reactive/props.js';
 export type { MergeProps, SplitResult } from './reactive/props.js';
 export type { Accessor, Context, Owner, Setter, Signal } from './reactive/types.js';
+export { render } from './web/render.js';
+export type { Component, Renderable } from './web/types.js';

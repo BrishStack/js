@@ -19,8 +19,9 @@ npm test
 
 | Script | What it does |
 | --- | --- |
-| `npm test` | Run the unit tests (Vitest). |
-| `npm run coverage` | Run the tests with V8 coverage; fails below the thresholds in `vitest.config.ts`. Reports go to `coverage/`. |
+| `npm test` | Run the unit tests (Vitest): the `node` project, and the `dom` project (`test/web/`, happy-dom). |
+| `npm run test:browser` | Run `test/web/` and `test/browser/` in Chromium, Firefox and WebKit (Vitest browser mode, Playwright). Install the browsers once with `npx playwright install chromium firefox webkit`. |
+| `npm run coverage` | Run the `node` and `dom` tests with V8 coverage; fails below the thresholds in `vitest.config.ts`. Reports go to `coverage/`. |
 | `npm run typecheck` | Type-check `src` and `test`. Set `TSC=/path/to/tsc` to check with another TypeScript (CI checks 5 and 7). |
 | `npm run build` | Compile `src` to `dist/`. |
 | `npm run lint` | Lint with Biome. |
@@ -34,6 +35,8 @@ Before you push, run:
 ```sh
 npm run check && npm test && npm run coverage && npm run typecheck && npm run build && npm run size && npm run bench
 ```
+
+and, when you change `src/web/`, `npm run test:browser`.
 
 ## Tests first
 

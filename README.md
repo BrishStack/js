@@ -4,8 +4,8 @@ A fine-grained reactive UI library for the BrishStack frontend stack.
 
 ## Status
 
-Milestone 1: the reactive core and the store. The package is **not released yet** (private, version 0.0.0).
-DOM rendering, the compiler, async resources, server rendering and hydration are later milestones.
+Milestone 1 (the reactive core and the store) is done; milestone 2 (the DOM layer) is in progress. The package is **not released yet** (private, version 0.0.0).
+The rest of the DOM layer, the compiler, async resources, server rendering and hydration are later milestones.
 
 On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about 4.5 times faster than solid-js 2.0.5 (geometric mean, Node 26, Apple M1).
 These are micro-benchmarks of signals, memos and effects, not a measure of page-level performance.
@@ -255,6 +255,18 @@ createRoot(() => {
 });
 ```
 
+## Rendering
+
+Milestone 2 (in progress): the DOM layer.
+
+| Export | What it does |
+|---|---|
+| `render` | Mount `code()` at the end of a container, in a new root. Returns a dispose function that stops the root's effects and empties the container. Exported by `@brishstack/js` and `@brishstack/js/web`. |
+
+The types `Component` and `Renderable` are exported too. A `Renderable` is a node, a string or number (always rendered as text, never as markup), `null`, `undefined` or a boolean (nothing), an array of these, or a function returning one of these, which stays live.
+
+`@brishstack/js/web` holds the low-level helpers that compiled code calls: `template(html, namespace?)` (parses once, on first use, through a Trusted Types policy named `bs` where the browser has Trusted Types, and clones per call) and `insert(parent, value, marker?)`. They are a contract for tools, not for app code.
+
 ## Store
 
 Everything here is exported by `@brishstack/js/store`.
@@ -352,7 +364,8 @@ Requires Node 22 or later.
 
 ```sh
 npm ci
-npm test            # unit tests
+npm test            # unit tests (Node, and the DOM layer under happy-dom)
+npm run test:browser  # DOM tests in Chromium, Firefox and WebKit (once: npx playwright install chromium firefox webkit)
 npm run typecheck   # set TSC=/path/to/tsc to check with another TypeScript
 npm run build       # compile to dist/
 npm run bench       # speed gate against solid-js (build first)

@@ -1,0 +1,6 @@
+import '../dev.js';
+
+export { template } from './template.js';
+export { insert } from './insert.js';
+export { render } from './render.js';
+export type { Component, Renderable } from './types.js';

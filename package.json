@@ -16,14 +16,19 @@
     "./store": {
       "types": "./dist/store/index.d.ts",
       "default": "./dist/store/index.js"
+    },
+    "./web": {
+      "types": "./dist/web/index.d.ts",
+      "default": "./dist/web/index.js"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "test": "vitest run",
-    "coverage": "vitest run --coverage",
+    "test": "vitest run --project node --project dom",
+    "test:browser": "vitest run --project browser",
+    "coverage": "vitest run --coverage --project node --project dom",
     "typecheck": "\"${TSC:-tsc}\" --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "bench": "node --conditions=browser bench/compare.mjs",
@@ -36,8 +41,11 @@
     "@biomejs/biome": "2.6.10",
     "@brishstack/tsconfig": "^0.1.1",
     "@changesets/cli": "^3.1.0",
+    "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "^0.28.2",
+    "happy-dom": "21.0.4",
+    "playwright": "1.66.0",
     "solid-js": "^2.0.5",
     "typescript": "^7.0.2",
     "vitest": "5.1.2"

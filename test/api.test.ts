@@ -2,10 +2,12 @@ import { afterEach, beforeEach, expect, expectTypeOf, test, vi, type MockInstanc
 import pkg from '../package.json' with { type: 'json' };
 import type {
   Accessor,
+  Component,
   Context,
   DepValues,
   MergeProps,
   Owner,
+  Renderable,
   Setter,
   Signal,
   SignalOptions,
@@ -54,6 +56,7 @@ test('the main entry exports exactly the documented names', async () => {
       'children',
       'mergeProps',
       'splitProps',
+      'render',
     ].sort(),
   );
 });
@@ -63,6 +66,12 @@ test('the main entry exports the documented types', () => {
   expectTypeOf<SignalOptions<number>>().toHaveProperty('equals');
   expectTypeOf<Owner>().toHaveProperty('parent');
   expectTypeOf<Context<number>>().toHaveProperty('defaultValue');
+});
+
+test('the main entry exports the Component and Renderable types', () => {
+  expectTypeOf<Component<{ a: number }>>().toEqualTypeOf<(props: { a: number }) => Renderable>();
+  expectTypeOf<string>().toExtend<Renderable>();
+  expectTypeOf<() => Node[]>().toExtend<Renderable>();
 });
 
 // Without these exports a library emitting declarations cannot name what the helpers return.
@@ -84,10 +93,22 @@ test('the store entry exports exactly store, produce, reconcile, unwrap', async 
   expect(Object.keys(entry).sort()).toEqual(['produce', 'reconcile', 'store', 'unwrap']);
 });
 
+test('the web entry exports exactly template, insert, render', async () => {
+  const entry = await import('../src/web/index.js');
+  expect(Object.keys(entry).sort()).toEqual(['insert', 'render', 'template']);
+});
+
+test('the main and web entries export the same render', async () => {
+  const main = await import('../src/index.js');
+  const web = await import('../src/web/index.js');
+  expect(main.render).toBe(web.render);
+});
+
 test('loading the module twice warns once, naming both copies', async () => {
   registry[KEY] = { version: '9.9.9' };
   await import('../src/index.js');
   await import('../src/store/index.js');
+  await import('../src/web/index.js');
   expect(warn).toHaveBeenCalledTimes(1);
   const message = String(warn.mock.calls[0]?.[0]);
   expect(message).toContain('@brishstack/js');
@@ -99,6 +120,7 @@ test('loading the module twice warns once, naming both copies', async () => {
 test('loading once does not warn', async () => {
   await import('../src/index.js');
   await import('../src/store/index.js');
+  await import('../src/web/index.js');
   expect(warn).not.toHaveBeenCalled();
   expect(registry[KEY]).toEqual({ version: pkg.version });
 });
@@ -114,6 +136,7 @@ test('loading only the store entry twice warns once', async () => {
 for (const [name, load] of [
   ['main', () => import('../src/index.js')],
   ['store', () => import('../src/store/index.js')],
+  ['web', () => import('../src/web/index.js')],
 ] as const) {
   test(`the ${name} entry alone registers its copy`, async () => {
     await load();
