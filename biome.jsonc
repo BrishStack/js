@@ -1,0 +1,66 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    // Markdown is written by hand: tables and wrapping are kept as authored.
+    "includes": ["**", "!!**/dist", "!!**/coverage", "!**/*.md"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always",
+      "trailingCommas": "all",
+      "arrowParentheses": "always"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        // The engine and list helpers index arrays and linked nodes whose presence the
+        // algorithm guarantees (noUncheckedIndexedAccess is on). A runtime check on each
+        // hot-path access would cost speed and bytes for no safety gain.
+        "noNonNullAssertion": "off"
+      },
+      "suspicious": {
+        // `(x ??= []).push(...)` and `return (cache[k] ??= create())` allocate lazily in one
+        // expression; the engine, store proxy and diff loops use this on hot, size-gated paths.
+        "noAssignInExpressions": "off",
+        // Public callback types such as onMount's `() => void | (() => void)` follow Solid's
+        // signatures; `undefined` instead of `void` would reject callbacks typed as returning
+        // void, which is an API change.
+        "noConfusingVoidType": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["test/store/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            // The store tests read and write `__proto__` on purpose, to prove that prototype
+            // pollution through a store, produce or reconcile is impossible.
+            "noProto": "off"
+          }
+        }
+      }
+    }
+  ],
+  // Import sorting is off: the entry files group exports by feature (in README order), and
+  // reordering `export ... from` lines would change module evaluation and bundle order.
+  "assist": {
+    "enabled": false
+  }
+}
