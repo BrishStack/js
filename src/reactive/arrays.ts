@@ -140,6 +140,8 @@ export function mapArray<T, U>(
   let nextKeys: unknown[] = [];
   let nextOwners: (OwnerNode | null)[] = [];
   let nextSetters: (Setter<number> | null)[] = [];
+  // With a key fn: the items of the update in progress (the keys go to `nextKeys`).
+  const nextItems: T[] = [];
   // Scratch for the middle section: key → first new position, the next position with the
   // same key, and for each new position the old position it takes (-1: a new row).
   const positions = new Map<unknown, number>();
@@ -171,7 +173,7 @@ export function mapArray<T, U>(
   }
 
   /** Make the spare buffers (filled up to `newLen`) current. */
-  function swapBuffers(newLen: number, swapKeys: boolean): void {
+  function swapBuffers(newLen: number): void {
     nextOwners.length = newLen;
     const spareOwners = owners;
     owners = nextOwners;
@@ -182,12 +184,10 @@ export function mapArray<T, U>(
       setters = nextSetters;
       nextSetters = spareSetters;
     }
-    if (swapKeys) {
-      nextKeys.length = newLen;
-      const spareKeys = keys;
-      keys = nextKeys;
-      nextKeys = spareKeys;
-    }
+    nextKeys.length = newLen;
+    const spareKeys = keys;
+    keys = nextKeys;
+    nextKeys = spareKeys;
   }
 
   /**
@@ -207,7 +207,7 @@ export function mapArray<T, U>(
       if (hasIndex) nextSetters[n] = setters[i]!;
       n++;
     }
-    swapBuffers(n, true);
+    swapBuffers(n);
     if (hasIndex) for (let p = 0; p < n; p++) setters[p]!(p);
     len = n;
     mapped = kept;
@@ -238,12 +238,18 @@ export function mapArray<T, U>(
       return failure === null ? mapped : fail(failure.err);
     }
 
-    let newKeys: readonly unknown[] = items;
+    // Snapshot the items (and keys) first: a mapFn may write the list it maps, and
+    // the rows must stay in step with the items they were created for.
+    let snapshot = nextKeys as T[];
     if (keyFn !== undefined) {
-      for (let j = 0; j < newLen; j++) nextKeys[j] = keyFn(items[j]!, j);
-      nextKeys.length = newLen;
-      newKeys = nextKeys;
+      snapshot = nextItems;
+      for (let j = 0; j < newLen; j++) nextKeys[j] = keyFn((nextItems[j] = items[j]!), j);
+      nextItems.length = newLen;
+    } else {
+      for (let j = 0; j < newLen; j++) nextKeys[j] = items[j];
     }
+    nextKeys.length = newLen;
+    const newKeys: readonly unknown[] = nextKeys;
 
     // Common prefix and suffix.
     const min = len < newLen ? len : newLen;
@@ -255,7 +261,10 @@ export function mapArray<T, U>(
       end--;
       newEnd--;
     }
-    if (start > end && start > newEnd) return mapped;
+    if (start > end && start > newEnd) {
+      nextItems.length = 0;
+      return mapped;
+    }
 
     // Match the middle: old [start, end] against new [start, newEnd].
     const middle = newEnd - start + 1;
@@ -330,11 +339,12 @@ export function mapArray<T, U>(
           nextOwners[j] = owners[i]!;
           if (hasIndex) nextSetters[j] = setters[i]!;
         } else {
-          next[j] = createRow(items[j]!, j);
+          next[j] = createRow(snapshot[j]!, j);
         }
       }
     } catch (err) {
       rowItem = undefined as T;
+      nextItems.length = 0;
       for (let k = start; k < j; k++) {
         if (start > end || sources[k - start] === -1) disposeQuietly(nextOwners[k]!);
       }
@@ -342,6 +352,7 @@ export function mapArray<T, U>(
       return fail(failure === null ? err : failure.err);
     }
     rowItem = undefined as T;
+    nextItems.length = 0;
 
     // Commit.
     if (hasIndex) {
@@ -353,11 +364,7 @@ export function mapArray<T, U>(
       }
       if (shift !== 0) for (let k = newEnd + 1; k < newLen; k++) nextSetters[k]!(k);
     }
-    if (keyFn === undefined) {
-      for (let k = start; k < newLen; k++) keys[k] = items[k];
-      keys.length = newLen;
-    }
-    swapBuffers(newLen, keyFn !== undefined);
+    swapBuffers(newLen);
     len = newLen;
     mapped = next;
     return failure === null ? mapped : fail(failure.err);
@@ -373,6 +380,7 @@ export function mapArray<T, U>(
     nextKeys = [];
     nextOwners = [];
     nextSetters = [];
+    nextItems.length = 0;
     fallbackOwner = null;
   });
 

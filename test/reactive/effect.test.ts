@@ -422,10 +422,14 @@ describe('errors and cycles', () => {
     expect(seen).toEqual([0, 1]);
   });
 
-  test('after a max-depth abort, an effect behind a memo left stale stays idle until the memo is read directly', () => {
+  test('after a max-depth abort, the next write reaches an effect behind a memo the abort left stale', () => {
     const [count, setCount] = signal(0);
     const [source, setSource] = signal(0);
-    const derived = memo(() => source());
+    let memoRuns = 0;
+    const derived = memo(() => {
+      memoRuns++;
+      return source();
+    });
     const seen: number[] = [];
     effect(() => {
       seen.push(derived());
@@ -439,13 +443,15 @@ describe('errors and cycles', () => {
       }),
     ).toThrow(/Maximum update depth exceeded/);
     const before = seen.length;
-    // The abort left `derived` DIRTY, so later writes to its source do not reach the effect.
+    const runsBefore = memoRuns;
+    // The abort left `derived` stale behind an idle effect; the next write still reaches it.
     setSource(-1);
+    expect(seen.length).toBe(before + 1);
+    expect(seen.at(-1)).toBe(-1);
     setSource(-2);
-    expect(seen.length).toBe(before);
-    // Reading the memo directly brings it up to date; the next write reaches the effect again.
+    expect(seen.slice(before)).toEqual([-1, -2]);
+    expect(memoRuns).toBe(runsBefore + 2);
     expect(derived()).toBe(-2);
-    setSource(-3);
-    expect(seen.at(-1)).toBe(-3);
+    expect(memoRuns).toBe(runsBefore + 2);
   });
 });

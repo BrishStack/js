@@ -24,6 +24,8 @@ import type { ChildOwners, EqualsFn, OwnerNode, SourceNode } from './api.js';
 
 const DEFAULT_PREFIX = 'bs-';
 const MAX_FLUSH_ROUNDS = 10000;
+/** Runs in a row of a memo that keeps writing what it read (R25). */
+const MAX_MEMO_RUNS = 100;
 
 // Flag bits. The low two bits are the state; CHECK is what alien-signals calls "pending".
 const CLEAN = 0;
@@ -41,6 +43,12 @@ const HAS_VALUE = 1 << 6;
 const MOUNT = 1 << 7;
 /** The owner is in its parent's current child list. */
 const LISTED = 1 << 8;
+/**
+ * Set by an aborted flush on the effects it dropped and on the stale memos above them:
+ * the next mark that reaches such a node passes through it (a memo) or queues it (an
+ * effect) instead of stopping there because the node is already stale.
+ */
+const STALE_SUBS = 1 << 9;
 
 /** An owner. `flags` carries LISTED, and for computations the kind and state. */
 interface Owner extends OwnerNode {
@@ -107,6 +115,8 @@ const NO_CHILDREN: Children = Object.freeze({ size: 0, first: null, last: null }
 let currentOwner: Owner | null = null;
 let currentObserver: Computation | null = null;
 let epochCounter = 0;
+/** Counts writes that marked observers; a CHECK walk uses it to notice writes made during the walk. */
+let writeCounter = 0;
 /** Open roots, batches and lazy memo pulls; effects wait for the outermost to end. */
 let holdDepth = 0;
 let flushing = false;
@@ -123,6 +133,7 @@ const markStack: (Link | null)[] = [];
 const checkNodes: (Computation | null)[] = [];
 const checkLinks: (Link | null)[] = [];
 const checkFailures: (Failure | null)[] = [];
+const checkWrites: number[] = [];
 let checkTop = 0;
 
 /* ------------------------------------------------------------------------ */
@@ -452,6 +463,7 @@ export function writeSource<T>(node: SourceNode<T>, next: T | ((prev: T) => T)):
   if (equals === false || !equals(source.value, value)) {
     source.value = value;
     if (source.subsHead !== null) {
+      writeCounter++;
       markObservers(source, DIRTY);
       if (holdDepth === 0) flush();
     }
@@ -577,9 +589,14 @@ function markObservers(source: Source, state: number): void {
       }
       link = link.nextSub;
       const current = flags & STATE;
-      if (current >= level) continue;
-      observer.flags = (flags & ~STATE) | level;
-      if (current !== CLEAN) continue;
+      // A node already stale has had its observers marked, unless it carries STALE_SUBS.
+      if (current >= level) {
+        if ((flags & STALE_SUBS) === 0) continue;
+        observer.flags = flags & ~STALE_SUBS;
+      } else {
+        observer.flags = (flags & ~(STATE | STALE_SUBS)) | level;
+        if (current !== CLEAN && (flags & STALE_SUBS) === 0) continue;
+      }
       if ((flags & MEMO) !== 0) {
         if (observer.subsHead !== null) {
           markStack.push(link);
@@ -617,6 +634,8 @@ function updateIfStale(node: Computation): void {
   let current = node;
   let link = node.depsHead;
   let failure: Failure | null = null;
+  // `writeCounter` when the walk of `current` started.
+  let writes = writeCounter;
   try {
     for (;;) {
       let descended = false;
@@ -631,10 +650,12 @@ function updateIfStale(node: Computation): void {
             checkNodes[checkTop] = current;
             checkLinks[checkTop] = link;
             checkFailures[checkTop] = failure;
+            checkWrites[checkTop] = writes;
             checkTop++;
             current = memo;
             link = memo.depsHead;
             failure = null;
+            writes = writeCounter;
             descended = true;
             break;
           }
@@ -651,7 +672,14 @@ function updateIfStale(node: Computation): void {
       }
       if (descended) continue;
 
-      // `current` has been checked: settle it.
+      // `current` has been checked: settle it. If a memo run during the walk wrote a
+      // signal, a source checked earlier may be stale again (that mark stopped at this
+      // CHECK node), so its sources are checked again first; a re-run reads them anyway.
+      if (writes !== writeCounter && (failure !== null || (current.flags & STATE) !== DIRTY)) {
+        writes = writeCounter;
+        link = current.depsHead;
+        continue;
+      }
       let threw = false;
       let error: unknown;
       if (failure !== null) {
@@ -684,6 +712,7 @@ function updateIfStale(node: Computation): void {
       current = checkNodes[checkTop]!;
       link = checkLinks[checkTop]!;
       failure = checkFailures[checkTop]!;
+      writes = checkWrites[checkTop]!;
       checkNodes[checkTop] = null;
       checkLinks[checkTop] = null;
       checkFailures[checkTop] = null;
@@ -700,7 +729,16 @@ function updateIfStale(node: Computation): void {
   }
 }
 
-function runComputation(node: Computation): void {
+/**
+ * Run a computation. A memo that is no longer CLEAN after its run wrote (directly or
+ * through what it read) a source that this run had already read: its value may come
+ * from old input, and a reader that is itself mid-run did not hear the write. So the
+ * memo runs again until a run leaves it CLEAN (R25; a run that threw and left it stale
+ * is retried too), at most MAX_MEMO_RUNS times; then it becomes CLEAN with its previous
+ * value (a later write to its sources retries it) and an error matching
+ * /memo keeps invalidating itself/ goes to its handler or is thrown to the reader.
+ */
+function runComputation(node: Computation, runs = 1): void {
   // CLEAN before running, so a write made by this run re-marks it.
   node.flags &= ~STATE;
   // Owner bookkeeping only for computations that have children or cleanups.
@@ -718,17 +756,38 @@ function runComputation(node: Computation): void {
     value = node.fn();
   } catch (err) {
     finishRun(node, previousOwner, previousObserver);
-    if (!dispatchError(node, err)) throw err;
+    if (isStaleMemo(node)) rerunMemo(node, runs);
+    else if (!dispatchError(node, err)) throw err;
     return;
   }
   finishRun(node, previousOwner, previousObserver);
   if ((flags & MEMO) === 0) return;
+  if (isStaleMemo(node)) {
+    rerunMemo(node, runs);
+    return;
+  }
   flags = node.flags;
   if ((flags & HAS_VALUE) === 0 || node.equals === false || !node.equals(node.value, value)) {
     node.value = value;
     node.flags = flags | HAS_VALUE;
     if (node.subsHead !== null) markObservers(node, DIRTY);
   }
+}
+
+/** True when a run left a memo stale: it wrote (directly or through what it read) a source it had read. */
+function isStaleMemo(node: Computation): boolean {
+  return (node.flags & (MEMO | STATE)) > MEMO && !node.disposed;
+}
+
+/** Run a memo that its own run made stale again, or fail after MAX_MEMO_RUNS runs (R25). */
+function rerunMemo(node: Computation, runs: number): void {
+  if (runs < MAX_MEMO_RUNS) {
+    runComputation(node, runs + 1);
+    return;
+  }
+  node.flags &= ~STATE;
+  const err = new Error(`A memo keeps invalidating itself: it wrote a signal it read in each of ${MAX_MEMO_RUNS} runs in a row`);
+  if (!dispatchError(node, err)) throw err;
 }
 
 function finishRun(node: Computation, previousOwner: Owner | null, previousObserver: Computation | null): void {
@@ -845,14 +904,33 @@ function runTop(node: Computation): void {
 }
 
 /**
- * After an aborted flush, drop queued work: the dropped effects become CLEAN.
- * Memos upstream of them can be left DIRTY; such a memo stays DIRTY until it is
- * next read, and later writes to its sources do NOT repair it (marking stops at
- * an already-DIRTY memo), so effects behind it stay idle until then.
+ * After an aborted flush, drop queued work. A dropped effect stays DIRTY (it missed an
+ * update) and gets STALE_SUBS, so it re-runs the next time a write reaches it. Memos
+ * upstream of it can be left stale (DIRTY or CHECK); marking normally stops at a stale
+ * node, so each such memo gets STALE_SUBS too and the next mark passes through it
+ * (it recomputes when next read, as usual). Without this, later writes would stop at
+ * those memos and the effects would silently never run again.
  */
 function discardQueues(): void {
-  for (const node of renderQueue) node.flags &= ~STATE;
-  for (const entry of userQueue) if ((entry.flags & MOUNT) === 0) entry.flags &= ~STATE;
+  const dropped: Computation[] = [];
+  for (const node of renderQueue) {
+    node.flags = (node.flags & ~STATE) | DIRTY | STALE_SUBS;
+    dropped.push(node);
+  }
+  for (const entry of userQueue) {
+    if ((entry.flags & MOUNT) !== 0) continue;
+    entry.flags = (entry.flags & ~STATE) | DIRTY | STALE_SUBS;
+    dropped.push(entry as Computation);
+  }
   renderQueue.length = 0;
   userQueue.length = 0;
+  while (dropped.length > 0) {
+    for (let link = dropped.pop()!.depsHead; link !== null; link = link.nextDep) {
+      const flags = link.source.flags;
+      if ((flags & MEMO) !== 0 && (flags & STATE) !== CLEAN && (flags & STALE_SUBS) === 0) {
+        link.source.flags = flags | STALE_SUBS;
+        dropped.push(link.source as Computation);
+      }
+    }
+  }
 }
