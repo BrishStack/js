@@ -499,3 +499,127 @@ describe('unwrap', () => {
     expect(unwrap(undefined)).toBe(undefined);
   });
 });
+
+describe('keys named like Object.prototype members', () => {
+  const protoKeys = ['toString', 'constructor', 'valueOf', 'hasOwnProperty'] as const;
+
+  test.each(protoKeys)('adding and deleting own %s notifies key, value and memo readers (setter and patch)', (k) => {
+    const [state, setState] = store<Record<string, unknown>>({ a: 1 });
+    const inherited = (Object.prototype as unknown as Record<string, unknown>)[k];
+    const keys: string[][] = [];
+    const values: unknown[] = [];
+    const memoValues: unknown[] = [];
+    const m = memo(() => state[k]);
+    watchEffect(() => { keys.push(Object.keys(state)); });
+    watchEffect(() => { values.push(state[k]); });
+    watchEffect(() => { memoValues.push(m()); });
+
+    setState(k, 5);
+    expect(keys.at(-1)).toEqual(['a', k]);
+    expect(values).toEqual([inherited, 5]);
+    expect(memoValues).toEqual([inherited, 5]);
+
+    setState(k, undefined);
+    expect(keys.at(-1)).toEqual(['a']);
+    expect(values).toEqual([inherited, 5, inherited]);
+    expect(memoValues).toEqual([inherited, 5, inherited]);
+
+    setState({ [k]: 7 });
+    expect(keys.at(-1)).toEqual(['a', k]);
+    expect(values.at(-1)).toBe(7);
+    expect(memoValues.at(-1)).toBe(7);
+
+    setState({ [k]: undefined });
+    expect(keys.at(-1)).toEqual(['a']);
+    expect(values.at(-1)).toBe(inherited);
+    expect(memoValues.at(-1)).toBe(inherited);
+    expect(keys).toHaveLength(5);
+
+    // writing the inherited value itself still creates the own key
+    setState(k, () => inherited);
+    expect(Object.hasOwn(unwrap(state), k)).toBe(true);
+    expect(keys.at(-1)).toEqual(['a', k]);
+  });
+
+  test('array method calls do not create tracking nodes; length and index readers behave as before', () => {
+    const list = [1, 2];
+    const [state, setState] = store({ list });
+    const seen: number[][] = [];
+    watchEffect(() => { seen.push(state.list.map((x) => x)); });
+    // length, 0 and 1 only: not map, constructor or Symbol.iterator
+    expect(trackedNodeCount(list)).toBe(3);
+    setState('list', 2, 3);
+    expect(seen).toEqual([[1, 2], [1, 2, 3]]);
+  });
+});
+
+describe('frozen patches and values', () => {
+  test('a frozen patch is accepted (object, updater result, array root)', () => {
+    const [state, setState] = store({ a: 1, b: 1 });
+    setState(Object.freeze({ a: 2 }));
+    expect(unwrap(state)).toEqual({ a: 2, b: 1 });
+    setState(() => Object.freeze({ b: 3 }));
+    expect(unwrap(state)).toEqual({ a: 2, b: 3 });
+    const [list, setList] = store([1, 2, 3]);
+    setList(Object.freeze([4]) as number[]);
+    expect(unwrap(list)).toEqual([4]);
+  });
+
+  test('a frozen value holding a store proxy is unwrapped into a frozen copy', () => {
+    const [other] = store({ inner: { v: 1 } });
+    const [state, setState] = store<{ x?: { inner: { v: number } }; y?: { v: number }[] }>({});
+    setState('x', Object.freeze({ inner: other.inner }));
+    setState('y', Object.freeze([other.inner]) as { v: number }[]);
+    const raw = unwrap(state);
+    expect(raw.x!.inner).toBe(unwrap(other).inner);
+    expect(raw.y![0]).toBe(unwrap(other).inner);
+    expect(Object.isFrozen(raw.x)).toBe(true);
+    expect(Object.isFrozen(raw.y)).toBe(true);
+    expect(structuredClone(raw)).toEqual({ x: { inner: { v: 1 } }, y: [{ v: 1 }] });
+    // a frozen value without proxies is returned unchanged
+    const plain = Object.freeze({ a: { b: 1 } });
+    expect(unwrap(plain)).toBe(plain);
+  });
+});
+
+describe('__proto__ keys', () => {
+  test('a __proto__ key in a patch becomes an own data property, as JSON.parse makes it', () => {
+    const [state, setState] = store<Record<string, unknown>>({ a: 1 });
+    const keys: string[][] = [];
+    watchEffect(() => { keys.push(Object.keys(state)); });
+    setState(JSON.parse('{"__proto__":{"isAdmin":true}}') as Record<string, unknown>);
+    const raw = unwrap(state);
+    expect(Object.getPrototypeOf(raw)).toBe(Object.prototype);
+    expect(state.isAdmin).toBeUndefined();
+    expect(Object.hasOwn(raw, '__proto__')).toBe(true);
+    expect(keys.at(-1)).toEqual(['a', '__proto__']);
+    expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
+  });
+
+  test('a __proto__ path set writes an own property; walking through an inherited __proto__ throws', () => {
+    const [state, setState] = store<Record<string, unknown>>({});
+    try {
+      const untypedSet = setState as (...args: unknown[]) => void;
+      expect(() => untypedSet('__proto__', 'isAdmin', true)).toThrow(TypeError);
+      expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
+      setState('__proto__', { isAdmin: true });
+      expect(Object.getPrototypeOf(unwrap(state))).toBe(Object.prototype);
+      expect(state.isAdmin).toBeUndefined();
+      expect(Object.hasOwn(unwrap(state), '__proto__')).toBe(true);
+    } finally {
+      delete (Object.prototype as unknown as Record<string, unknown>).isAdmin;
+    }
+  });
+
+  test('a nested own __proto__ holding a store proxy is unwrapped without touching the prototype', () => {
+    const [other] = store({ inner: { isAdmin: true } });
+    const nested = JSON.parse('{"__proto__":null}') as Record<string, unknown>;
+    Object.defineProperty(nested, '__proto__', { value: other.inner, writable: true, enumerable: true, configurable: true });
+    const [state, setState] = store<Record<string, unknown>>({});
+    setState({ user: nested });
+    const rawUser = unwrap(state).user as Record<string, unknown>;
+    expect(Object.getPrototypeOf(rawUser)).toBe(Object.prototype);
+    expect(Object.getOwnPropertyDescriptor(rawUser, '__proto__')?.value).toBe(unwrap(other).inner);
+    expect((state.user as Record<string, unknown>).isAdmin).toBeUndefined();
+  });
+});

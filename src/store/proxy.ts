@@ -53,8 +53,9 @@ class StoreHandler implements ProxyHandler<Raw> {
     if (key === $RAW) return target;
     // `receiver` (the proxy) is `this` for getters on the raw object, so their reads track.
     const value: unknown = Reflect.get(target, key, receiver);
-    // Inherited methods (`map`, `push`, ...) are not tracked.
-    if (isTracking() && (typeof value !== 'function' || hasOwn(target, key))) {
+    // Inherited array methods (`map`, `push`, ...) are not tracked. Everything else is,
+    // including inherited names on objects (`toString`): an own key may shadow them later.
+    if (isTracking() && (typeof value !== 'function' || !Array.isArray(target) || hasOwn(target, key))) {
       readSource(nodeFor(this, key));
     }
     return typeof value === 'object' && value !== null ? wrap(value) : value;
@@ -104,6 +105,23 @@ export function isPlain(value: unknown): value is Raw {
   return proto === ObjectPrototype || proto === null || proto === ArrayPrototype;
 }
 
+/**
+ * `raw[key] = value`, except that `__proto__` becomes an own data property (as
+ * `JSON.parse` makes it) instead of changing the prototype.
+ */
+function assign(raw: Raw, key: PropertyKey, value: unknown): void {
+  if (key === '__proto__' && !hasOwn(raw, key)) {
+    Object.defineProperty(raw, key, { value, writable: true, enumerable: true, configurable: true });
+  } else {
+    raw[key] = value;
+  }
+}
+
+/** The value of `raw`'s own property `key`; undefined for missing or inherited keys. */
+export function ownValue(raw: Raw, key: PropertyKey): unknown {
+  return hasOwn(raw, key) ? raw[key] : undefined;
+}
+
 /** Only plain objects and arrays that are not frozen are wrapped; everything else stays raw and untracked. */
 export function isWrappable(value: unknown): value is Raw {
   return isPlain(value) && !Object.isFrozen(value);
@@ -126,15 +144,16 @@ export function rawOf(value: unknown): Raw | undefined {
 }
 
 /**
- * Write `raw[key] = value` and notify what changed. `value` must already be
- * unwrapped. `undefined` deletes the key. An equal value (`Object.is`) does
- * nothing. Call inside `runUpdates` to notify once for several writes.
+ * Write the own property `raw[key] = value` and notify what changed. `value`
+ * must already be unwrapped. `undefined` deletes the key. An own value equal to
+ * `value` (`Object.is`) does nothing; inherited values (`toString`) count as absent.
+ * Call inside `runUpdates` to notify once for several writes.
  */
 export function setProperty(raw: Raw, key: PropertyKey, value: unknown): void {
-  const prev = raw[key];
+  const had = hasOwn(raw, key);
   const nodes = handlers.get(raw)?.nodes ?? null;
   if (value === undefined) {
-    if (!hasOwn(raw, key)) return;
+    if (!had) return;
     delete raw[key];
     if (nodes !== null) {
       notify(nodes, key);
@@ -142,15 +161,14 @@ export function setProperty(raw: Raw, key: PropertyKey, value: unknown): void {
     }
     return;
   }
-  if (Object.is(prev, value)) return;
+  if (had && Object.is(raw[key], value)) return;
   if (nodes === null) {
-    raw[key] = value;
+    assign(raw, key, value);
     return;
   }
-  const had = prev !== undefined || hasOwn(raw, key);
   const isArray = Array.isArray(raw);
   const oldLength = isArray ? raw.length : 0;
-  raw[key] = value;
+  assign(raw, key, value);
   notify(nodes, key);
   if (!had) notify(nodes, KEYS);
   if (isArray) {
@@ -174,34 +192,60 @@ export function trackedNodeCount(raw: object): number {
  * The raw data behind `value`: a store proxy gives its raw target; a plain
  * object or array has any nested proxies replaced by their raw targets in place
  * (cycle-safe, getters are not invoked); anything else is returned unchanged.
+ * A frozen object or array cannot be edited, so it is only read: if it holds
+ * proxies, a frozen copy with them replaced is returned in its place (a cycle
+ * leading back into a frozen value that was copied keeps pointing at the original).
  */
 export function unwrap<T>(value: T): T {
   const raw = rawOf(value);
   if (raw !== undefined) return raw as T;
-  if (isWrappable(value)) unwrapInPlace(value, new Set());
-  return value;
+  return isPlain(value) ? (unwrapPlain(value, new Map()) as T) : value;
 }
 
-function unwrapInPlace(item: Raw, visited: Set<object>): void {
-  if (visited.has(item)) return;
-  visited.add(item);
+function unwrapChild(value: unknown, visited: Map<object, Raw>): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  const raw = rawOf(value);
+  if (raw !== undefined) return raw;
+  return isPlain(value) ? unwrapPlain(value, visited) : value;
+}
+
+function unwrapPlain(item: Raw, visited: Map<object, Raw>): Raw {
+  const seen = visited.get(item);
+  if (seen !== undefined) return seen;
+  visited.set(item, item);
+  const frozen = Object.isFrozen(item);
   if (Array.isArray(item)) {
+    let out: unknown[] | null = frozen ? null : item;
     for (let i = 0; i < item.length; i++) {
       const v: unknown = item[i];
-      if (typeof v !== 'object' || v === null) continue;
-      const raw = rawOf(v);
-      if (raw !== undefined) item[i] = raw;
-      else if (isWrappable(v)) unwrapInPlace(v, visited);
+      const u = unwrapChild(v, visited);
+      if (u === v) continue;
+      out ??= item.slice();
+      out[i] = u;
     }
-    return;
+    if (out === null || out === item) return item;
+    const copy = Object.freeze(out) as unknown as Raw;
+    visited.set(item, copy);
+    return copy;
   }
   const descriptors = Object.getOwnPropertyDescriptors(item);
+  let changed = false;
   for (const key of Reflect.ownKeys(descriptors)) {
     // An accessor's descriptor has no `value`, so getters are never invoked.
-    const v: unknown = descriptors[key as string]!.value;
-    if (typeof v !== 'object' || v === null) continue;
-    const raw = rawOf(v);
-    if (raw !== undefined) item[key] = raw;
-    else if (isWrappable(v)) unwrapInPlace(v, visited);
+    const descriptor = descriptors[key as string]!;
+    const v: unknown = descriptor.value;
+    const u = unwrapChild(v, visited);
+    if (u === v) continue;
+    if (frozen) {
+      descriptor.value = u;
+      changed = true;
+    } else {
+      // An own key, so even `__proto__` assigns its data property here.
+      item[key] = u;
+    }
   }
+  if (!changed) return item;
+  const copy = Object.freeze(Object.create(getPrototypeOf(item) as object | null, descriptors) as Raw);
+  visited.set(item, copy);
+  return copy;
 }

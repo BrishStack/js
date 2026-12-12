@@ -1,5 +1,5 @@
 import { runUpdates } from '../reactive/graph.js';
-import { isPlain, isWrappable, setProperty, unwrap, wrap, type Raw } from './proxy.js';
+import { isPlain, ownValue, setProperty, unwrap, wrap, type Raw } from './proxy.js';
 
 /** Keys of a store node: indices (and `length`) for arrays, property keys for objects. */
 export type StoreKey<T> = T extends readonly unknown[] ? number | 'length' : T extends object ? keyof T : never;
@@ -111,7 +111,8 @@ function updateRoot(raw: Raw, arg: unknown): void {
   const value = unwrap(patch);
   // The state itself (its raw object or proxy, as produce and reconcile return) is never merged into itself.
   if (value === raw) return;
-  if (!isWrappable(value)) throw new TypeError('A store patch must be a plain object or array');
+  // A patch is only read, so a frozen one is fine.
+  if (!isPlain(value)) throw new TypeError('A store patch must be a plain object or array');
   mergeInto(raw, value);
 }
 
@@ -131,7 +132,8 @@ function updatePath(target: Raw, args: readonly unknown[], i: number): void {
 
 function updateAt(target: Raw, key: PropertyKey, args: readonly unknown[], i: number): void {
   if (i + 2 < args.length) {
-    const next = target[key];
+    // Only own values: a path never walks into a prototype (`__proto__`, `constructor`).
+    const next = ownValue(target, key);
     if (typeof next !== 'object' || next === null) {
       throw new TypeError(`Cannot set store path: "${String(key)}" is ${next === null ? 'null' : typeof next}`);
     }
@@ -139,7 +141,7 @@ function updateAt(target: Raw, key: PropertyKey, args: readonly unknown[], i: nu
     return;
   }
   let value = args[i + 1];
-  if (typeof value === 'function') value = (value as (prev: unknown) => unknown)(target[key]);
+  if (typeof value === 'function') value = (value as (prev: unknown) => unknown)(ownValue(target, key));
   setProperty(target, key, unwrap(value));
 }
 
