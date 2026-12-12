@@ -4,6 +4,7 @@ import { VERSION } from './version.js';
 export const DEV: boolean = true;
 
 // Every entry point imports this module, so it runs once per installed copy.
+// package.json must not set `"sideEffects": false`, or bundlers tree-shake the check away.
 const KEY = Symbol.for('brishstack.js');
 const registry = globalThis as { [KEY]?: { version: string } };
 const other = registry[KEY];

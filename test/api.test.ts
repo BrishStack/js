@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, expect, expectTypeOf, test, vi, type MockInstance } from 'vitest';
 import pkg from '../package.json' with { type: 'json' };
-import type { Accessor, Context, Owner, Setter, Signal, SignalOptions } from '../src/index.js';
+import type {
+  Accessor,
+  Context,
+  MergeProps,
+  Owner,
+  Setter,
+  Signal,
+  SignalOptions,
+  SplitResult,
+} from '../src/index.js';
 
 const KEY = Symbol.for('brishstack.js');
 const registry = globalThis as { [KEY]?: { version: string } };
@@ -55,6 +64,14 @@ test('the main entry exports the documented types', () => {
   expectTypeOf<Context<number>>().toHaveProperty('defaultValue');
 });
 
+// Without these exports a library emitting declarations cannot name what the helpers return.
+test('the main entry exports the types of the props helpers', () => {
+  expectTypeOf<MergeProps<[{ a: number }, { b: string }]>>().toEqualTypeOf<{ a: number; b: string }>();
+  expectTypeOf<SplitResult<{ a: number; b: string }, [['a']]>>().toEqualTypeOf<
+    [Pick<{ a: number; b: string }, 'a'>, Omit<{ a: number; b: string }, 'a'>]
+  >();
+});
+
 test('the store entry exports exactly store, produce, reconcile, unwrap', async () => {
   const entry = await import('../src/store/index.js');
   expect(Object.keys(entry).sort()).toEqual(['produce', 'reconcile', 'store', 'unwrap']);
@@ -86,6 +103,22 @@ test('loading only the store entry twice warns once', async () => {
   await import('../src/store/index.js');
   expect(warn).toHaveBeenCalledTimes(1);
 });
+
+for (const [name, load] of [
+  ['main', () => import('../src/index.js')],
+  ['store', () => import('../src/store/index.js')],
+] as const) {
+  test(`the ${name} entry alone registers its copy`, async () => {
+    await load();
+    expect(registry[KEY]).toEqual({ version: pkg.version });
+  });
+
+  test(`the ${name} entry alone warns once beside another copy`, async () => {
+    registry[KEY] = { version: '9.9.9' };
+    await load();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+}
 
 test('the version constant matches package.json', async () => {
   const { VERSION } = await import('../src/version.js');

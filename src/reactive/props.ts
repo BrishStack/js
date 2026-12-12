@@ -60,7 +60,7 @@ export function mergeProps<T extends readonly Source[]>(...sources: T): MergePro
   return merged as MergeProps<T>;
 }
 
-type SplitResult<T, G extends readonly (readonly PropertyKey[])[]> = [
+export type SplitResult<T, G extends readonly (readonly PropertyKey[])[]> = [
   ...{ [I in keyof G]: Pick<T, Extract<G[I][number], keyof T>> },
   Omit<T, G[number][number]>,
 ];
