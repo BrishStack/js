@@ -163,7 +163,7 @@ test('style accepts a string, and switches between string, object and nothing', 
   expect(node.hasAttribute('style')).toBe(false);
 });
 
-test('URL attributes neutralise javascript:, mixed case, leading space, inner tabs and newlines, vbscript:', () => {
+test('URL attributes neutralise javascript:, JaVaScRiPt:, leading spaces, tabs and newlines inside the scheme, and vbscript:; keep https:, mailto:, relative and data:image', () => {
   for (const [tag, name] of [
     ['a', 'href'],
     ['a', 'HREF'],
@@ -178,14 +178,38 @@ test('URL attributes neutralise javascript:, mixed case, leading space, inner ta
     }
   }
   for (const url of DANGEROUS) expect(sanitizeUrl(url)).toBe('#');
-});
-
-test('URL attributes keep https:, mailto:, relative and data:image', () => {
   for (const url of SAFE) {
     const node = el('a');
     setAttribute(node, 'href', url);
     expect(node.getAttribute('href')).toBe(url);
     expect(sanitizeUrl(url)).toBe(url);
+  }
+});
+
+test('srcdoc is never set as an attribute; prop:srcdoc is the explicit opt-in', () => {
+  const frame = el('iframe');
+  for (const name of ['srcdoc', 'srcDoc', 'SRCDOC']) {
+    setAttribute(frame, name, '<script>parent.alert(1)</script>');
+    expect(frame.attributes).toHaveLength(0);
+  }
+  setAttribute(frame, 'prop:srcdoc', '<p>trusted</p>');
+  expect(frame.srcdoc).toBe('<p>trusted</p>');
+});
+
+test('animation values that could write a script URL into href are replaced by #', () => {
+  for (const tag of ['animate', 'set']) {
+    for (const name of ['to', 'from', 'values', 'VALUES']) {
+      for (const value of [...DANGEROUS, '#;javascript:alert(1)', 'a; \n vbscript:x ;b']) {
+        const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        setAttribute(node, name, value);
+        expect(node.getAttribute(name), JSON.stringify(value)).toBe('#');
+      }
+      for (const value of ['0;1', '#', '#a;#b', 'red']) {
+        const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        setAttribute(node, name, value);
+        expect(node.getAttribute(name)).toBe(value);
+      }
+    }
   }
 });
 
