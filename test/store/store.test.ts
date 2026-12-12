@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, test } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, test } from 'vitest';
 import { createRoot } from '../../src/reactive/owner.js';
 import { batch, effect, memo, untrack } from '../../src/reactive/signal.js';
 import { trackedNodeCount } from '../../src/store/proxy.js';
@@ -621,5 +621,67 @@ describe('__proto__ keys', () => {
     expect(Object.getPrototypeOf(rawUser)).toBe(Object.prototype);
     expect(Object.getOwnPropertyDescriptor(rawUser, '__proto__')?.value).toBe(unwrap(other).inner);
     expect((state.user as Record<string, unknown>).isAdmin).toBeUndefined();
+  });
+});
+
+describe('prototype pollution guards', () => {
+  const objectProtoNames = Object.getOwnPropertyNames(Object.prototype);
+  const arrayProtoNames = Object.getOwnPropertyNames(Array.prototype);
+  afterEach(() => {
+    for (const [proto, names] of [[Object.prototype, objectProtoNames], [Array.prototype, arrayProtoNames]] as const) {
+      for (const name of Object.getOwnPropertyNames(proto)) {
+        if (!names.includes(name)) delete (proto as unknown as Record<string, unknown>)[name];
+      }
+    }
+  });
+  const unpolluted = (): void => {
+    expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(objectProtoNames);
+    expect(Object.getOwnPropertyNames(Array.prototype)).toEqual(arrayProtoNames);
+  };
+
+  test('a path key that is not a string, number or symbol is rejected', () => {
+    const [state, setState] = store<Record<string, unknown>>({ a: 1 });
+    const untypedSet = setState as (...args: unknown[]) => void;
+    expect(() => untypedSet([['__proto__']], { isAdmin: true })).toThrow(TypeError);
+    expect(() => untypedSet(...(JSON.parse('[[["__proto__"]],{"isAdmin":true}]') as unknown[]))).toThrow(TypeError);
+    expect(() => untypedSet({ toString: () => '__proto__' }, { isAdmin: true })).toThrow(TypeError);
+    expect(() => untypedSet([['__proto__']], null)).toThrow(TypeError);
+    expect(() => untypedSet('a', [{}], 1)).toThrow(TypeError);
+    expect(state.isAdmin).toBeUndefined();
+    expect(Object.getPrototypeOf(unwrap(state))).toBe(Object.prototype);
+    expect(Object.keys(unwrap(state))).toEqual(['a']);
+    unpolluted();
+  });
+
+  test('arrays of string and number keys in a path still work', () => {
+    const [state, setState] = store({ a: { v: 0 }, b: { v: 0 }, list: [0, 0, 0] });
+    setState(['a', 'b'], 'v', 2);
+    setState('list', [0, 2], 5);
+    expect(unwrap(state)).toEqual({ a: { v: 2 }, b: { v: 2 }, list: [5, 0, 5] });
+  });
+
+  test('built-in prototypes are never wrapped and cannot be written through the store', () => {
+    const [state, setState] = store<Record<string, unknown>>({ list: [] });
+    expect(state.__proto__).toBe(Object.prototype);
+    expect((state.list as Record<string, unknown>).__proto__).toBe(Array.prototype);
+    const untypedSet = setState as (...args: unknown[]) => void;
+    expect(() => untypedSet('x', state.__proto__)).toThrow(TypeError);
+    expect(() => untypedSet('x', 'polluted', 1)).toThrow(TypeError);
+    expect(() => untypedSet('y', Object.prototype)).toThrow(TypeError);
+    expect(() => untypedSet('z', Array.prototype)).toThrow(TypeError);
+    // a function value is an updater, so storing one needs the `() => fn` form
+    expect(() => untypedSet('f', () => Function.prototype)).toThrow(TypeError);
+    expect(() => untypedSet(Object.prototype)).toThrow(TypeError);
+    expect(() => untypedSet(() => Array.prototype)).toThrow(TypeError);
+    expect(() => untypedSet({ w: Object.prototype })).toThrow(TypeError);
+    // nested inside a value it is stored inert: no path walks into it
+    untypedSet('n', { p: Object.prototype });
+    expect(() => untypedSet('n', 'p', 'polluted', 1)).toThrow(TypeError);
+    expect(() => store(Object.prototype)).toThrow(TypeError);
+    expect(unwrap(Object.prototype)).toBe(Object.prototype);
+    expect(unwrap(Array.prototype)).toBe(Array.prototype);
+    unpolluted();
   });
 });

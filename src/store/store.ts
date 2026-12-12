@@ -116,28 +116,37 @@ function updateRoot(raw: Raw, arg: unknown): void {
   mergeInto(raw, value);
 }
 
+/** A path key must be a string, number or symbol (an object could convert to '__proto__'). */
+function pathKey(key: unknown): PropertyKey {
+  const type = typeof key;
+  if (type === 'string' || type === 'number' || type === 'symbol') return key as PropertyKey;
+  throw new TypeError('Cannot set store path: a key must be a string, number or symbol');
+}
+
 /** Walk the path in `args` from index `i` (the last argument is the value or updater). */
 function updatePath(target: Raw, args: readonly unknown[], i: number): void {
   const part = args[i];
   if (Array.isArray(part)) {
-    for (let j = 0; j < part.length; j++) updateAt(target, part[j] as PropertyKey, args, i);
+    for (let j = 0; j < part.length; j++) updateAt(target, pathKey(part[j]), args, i);
   } else if (typeof part === 'function') {
     if (!Array.isArray(target)) throw new TypeError('A store path filter applies to arrays only');
     const filter = part as (item: unknown, index: number) => boolean;
     for (let j = 0; j < target.length; j++) if (filter(target[j], j)) updateAt(target, j, args, i);
   } else {
-    updateAt(target, part as PropertyKey, args, i);
+    updateAt(target, pathKey(part), args, i);
   }
 }
 
 function updateAt(target: Raw, key: PropertyKey, args: readonly unknown[], i: number): void {
   if (i + 2 < args.length) {
     // Only own values: a path never walks into a prototype (`__proto__`, `constructor`).
+    // Only plain objects and arrays are walked: never a prototype, class instance or Map.
     const next = ownValue(target, key);
-    if (typeof next !== 'object' || next === null) {
-      throw new TypeError(`Cannot set store path: "${String(key)}" is ${next === null ? 'null' : typeof next}`);
+    if (!isPlain(next)) {
+      const kind = next === null ? 'null' : typeof next === 'object' ? 'not a plain object or array' : typeof next;
+      throw new TypeError(`Cannot set store path: "${String(key)}" is ${kind}`);
     }
-    updatePath(next as Raw, args, i + 1);
+    updatePath(next, args, i + 1);
     return;
   }
   let value = args[i + 1];

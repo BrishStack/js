@@ -35,6 +35,12 @@ const hasOwn = Object.hasOwn;
 const getPrototypeOf = Object.getPrototypeOf;
 const ObjectPrototype = Object.prototype;
 const ArrayPrototype = Array.prototype;
+const FunctionPrototype = Function.prototype;
+
+/** `Object.prototype`, `Array.prototype` or `Function.prototype`: never wrapped, stored or written into. */
+export function isBuiltinPrototype(value: unknown): boolean {
+  return value === ObjectPrototype || value === ArrayPrototype || value === FunctionPrototype;
+}
 
 function readOnly(): never {
   throw new TypeError('A store is read-only: change it with its setter');
@@ -98,9 +104,11 @@ function notify(nodes: Nodes, key: PropertyKey): void {
   if (node !== undefined) writeSource(node, undefined);
 }
 
-/** A plain object (prototype `Object.prototype` or `null`) or an array. */
+/** A plain object (prototype `Object.prototype` or `null`) or an array; never a built-in prototype itself. */
 export function isPlain(value: unknown): value is Raw {
-  if (typeof value !== 'object' || value === null) return false;
+  if (typeof value !== 'object' || value === null || value === ObjectPrototype || value === ArrayPrototype) {
+    return false;
+  }
   const proto: unknown = getPrototypeOf(value);
   return proto === ObjectPrototype || proto === null || proto === ArrayPrototype;
 }
@@ -150,6 +158,9 @@ export function rawOf(value: unknown): Raw | undefined {
  * Call inside `runUpdates` to notify once for several writes.
  */
 export function setProperty(raw: Raw, key: PropertyKey, value: unknown): void {
+  // One primitive key for every step below (`assign` compares it with '__proto__').
+  if (typeof key !== 'symbol' && typeof key !== 'string') key = String(key);
+  if (isBuiltinPrototype(value)) throw new TypeError('A built-in prototype cannot be stored in a store');
   const had = hasOwn(raw, key);
   const nodes = handlers.get(raw)?.nodes ?? null;
   if (value === undefined) {
