@@ -330,16 +330,7 @@ describe('errors and cycles', () => {
     setT(2);
     setS(2); // the memo recovers: the parent re-runs and replaces its child
     setT(3);
-    expect(log).toEqual([
-      'parent 0',
-      'child 0',
-      'child 1',
-      'threw bad',
-      'child 2',
-      'parent 2',
-      'child 2',
-      'child 3',
-    ]);
+    expect(log).toEqual(['parent 0', 'child 0', 'child 1', 'threw bad', 'child 2', 'parent 2', 'child 2', 'child 3']);
   });
 
   test('a child queued ahead of a parent whose memo source throws into catchError: the handler runs once and the child still runs', () => {

@@ -16,7 +16,9 @@ describe('tracking', () => {
   test('reading state.a.b subscribes only to that path: writing state.a.c does not re-run the effect', () => {
     const [state, setState] = store({ a: { b: 1, c: 1 } });
     const seen: number[] = [];
-    watchEffect(() => { seen.push(state.a.b); });
+    watchEffect(() => {
+      seen.push(state.a.b);
+    });
     setState('a', 'c', 2);
     expect(seen).toEqual([1]);
     expect(state.a.c).toBe(2);
@@ -28,8 +30,12 @@ describe('tracking', () => {
     const [state, setState] = store({ n: 1, user: { name: 'a' } });
     const ns: number[] = [];
     const names: string[] = [];
-    watchEffect(() => { ns.push(state.n); });
-    watchEffect(() => { names.push(state.user.name); });
+    watchEffect(() => {
+      ns.push(state.n);
+    });
+    watchEffect(() => {
+      names.push(state.user.name);
+    });
     setState('n', 2);
     setState('user', 'name', 'b');
     expect(ns).toEqual([1, 2]);
@@ -43,23 +49,40 @@ describe('tracking', () => {
     const mapped: number[][] = [];
     const iterated: number[][] = [];
     const keys: string[][] = [];
-    watchEffect(() => { first.push(state.list[0]!); });
-    watchEffect(() => { lengths.push(state.list.length); });
-    watchEffect(() => { mapped.push(state.list.map((x) => x * 10)); });
+    watchEffect(() => {
+      first.push(state.list[0]!);
+    });
+    watchEffect(() => {
+      lengths.push(state.list.length);
+    });
+    watchEffect(() => {
+      mapped.push(state.list.map((x) => x * 10));
+    });
     watchEffect(() => {
       const out: number[] = [];
       for (const x of state.list) out.push(x);
       iterated.push(out);
     });
-    watchEffect(() => { keys.push(Object.keys(state.list)); });
+    watchEffect(() => {
+      keys.push(Object.keys(state.list));
+    });
 
     // push via an index write at the end
     setState('list', state.list.length, 3);
     expect(first).toEqual([1]);
     expect(lengths).toEqual([2, 3]);
-    expect(mapped).toEqual([[10, 20], [10, 20, 30]]);
-    expect(iterated).toEqual([[1, 2], [1, 2, 3]]);
-    expect(keys).toEqual([['0', '1'], ['0', '1', '2']]);
+    expect(mapped).toEqual([
+      [10, 20],
+      [10, 20, 30],
+    ]);
+    expect(iterated).toEqual([
+      [1, 2],
+      [1, 2, 3],
+    ]);
+    expect(keys).toEqual([
+      ['0', '1'],
+      ['0', '1', '2'],
+    ]);
 
     // index write: no length or key change
     setState('list', 0, 9);
@@ -71,7 +94,9 @@ describe('tracking', () => {
 
     // shrinking length notifies length, keys and removed indices
     const third: (number | undefined)[] = [];
-    watchEffect(() => { third.push(state.list[2]); });
+    watchEffect(() => {
+      third.push(state.list[2]);
+    });
     setState('list', 'length', 1);
     expect(third).toEqual([3, undefined]);
     expect(lengths).toEqual([2, 3, 1]);
@@ -95,10 +120,14 @@ describe('tracking', () => {
     void state.nested.b;
     void ('a' in state);
     void Object.keys(state);
-    watchEffect(() => { untrack(() => state.a); });
+    watchEffect(() => {
+      untrack(() => state.a);
+    });
     expect(trackedNodeCount(initial)).toBe(0);
     expect(trackedNodeCount(initial.nested)).toBe(0);
-    watchEffect(() => { void state.a; });
+    watchEffect(() => {
+      void state.a;
+    });
     expect(trackedNodeCount(initial)).toBe(1);
   });
 
@@ -109,14 +138,22 @@ describe('tracking', () => {
     let runs = 0;
     for (let round = 0; round < 20; round++) {
       const disposers: (() => void)[] = [];
-      for (let i = 0; i < 50; i++) disposers.push(watchEffect(() => { runs++; void state[`k${i}`]; }));
+      for (let i = 0; i < 50; i++)
+        disposers.push(
+          watchEffect(() => {
+            runs++;
+            void state[`k${i}`];
+          }),
+        );
       for (const dispose of disposers) dispose();
     }
     expect(runs).toBe(1000);
     // one node per key ever read, reused across rounds
     expect(trackedNodeCount(initial)).toBe(50);
     // disposed readers are gone: writes re-run nothing
-    batch(() => { for (let i = 0; i < 50; i++) setState(`k${i}`, (v) => (v ?? 0) + 1); });
+    batch(() => {
+      for (let i = 0; i < 50; i++) setState(`k${i}`, (v) => (v ?? 0) + 1);
+    });
     expect(runs).toBe(1000);
     expect(state.k3).toBe(4);
   });
@@ -125,7 +162,9 @@ describe('tracking', () => {
     const sym = Symbol('s');
     const [state, setState] = store<{ [sym]: number; other: number }>({ [sym]: 1, other: 1 });
     const seen: number[] = [];
-    watchEffect(() => { seen.push(state[sym]); });
+    watchEffect(() => {
+      seen.push(state[sym]);
+    });
     setState('other', 2);
     setState(sym, 2);
     expect(seen).toEqual([1, 2]);
@@ -135,7 +174,12 @@ describe('tracking', () => {
   test('writing an equal value (Object.is, including NaN) does not notify', () => {
     const [state, setState] = store({ n: 1, x: NaN, o: { a: 1 } });
     let runs = 0;
-    watchEffect(() => { runs++; void state.n; void state.x; void state.o; });
+    watchEffect(() => {
+      runs++;
+      void state.n;
+      void state.x;
+      void state.o;
+    });
     setState('n', 1);
     setState('x', NaN);
     setState('o', unwrap(state).o);
@@ -150,11 +194,16 @@ describe('tracking', () => {
     const [state, setState] = store({
       first: 'a',
       last: 'b',
-      get full(): string { getterCalls++; return `${this.first} ${this.last}`; },
+      get full(): string {
+        getterCalls++;
+        return `${this.first} ${this.last}`;
+      },
     });
     expect(getterCalls).toBe(0);
     const seen: string[] = [];
-    watchEffect(() => { seen.push(state.full); });
+    watchEffect(() => {
+      seen.push(state.full);
+    });
     setState('first', 'x');
     expect(seen).toEqual(['a b', 'x b']);
     expect(Object.getOwnPropertyDescriptor(unwrap(state), 'full')?.get).toBeTypeOf('function');
@@ -171,7 +220,9 @@ describe('tracking', () => {
     const f2 = (): number => 2;
     const [state, setState] = store({ fn: f1 });
     const seen: (() => number)[] = [];
-    watchEffect(() => { seen.push(state.fn); });
+    watchEffect(() => {
+      seen.push(state.fn);
+    });
     setState('fn', () => f2);
     expect(seen).toEqual([f1, f2]);
     expect(state.fn()).toBe(2);
@@ -179,9 +230,15 @@ describe('tracking', () => {
 
   test('the state proxy is read-only: direct writes throw', () => {
     const [state] = store({ a: 1, list: [1] });
-    expect(() => { (state as { a: number }).a = 2; }).toThrow(TypeError);
-    expect(() => { delete (state as { a?: number }).a; }).toThrow(TypeError);
-    expect(() => { state.list.push(2); }).toThrow(TypeError);
+    expect(() => {
+      (state as { a: number }).a = 2;
+    }).toThrow(TypeError);
+    expect(() => {
+      delete (state as { a?: number }).a;
+    }).toThrow(TypeError);
+    expect(() => {
+      state.list.push(2);
+    }).toThrow(TypeError);
     expect(state.a).toBe(1);
     expect(state.list).toEqual([1]);
   });
@@ -202,7 +259,10 @@ describe('setter', () => {
   test('setState({ a: 1 }) merges and keeps other keys', () => {
     const [state, setState] = store<{ a: number; b: number; c?: number }>({ a: 0, b: 2 });
     let runsB = 0;
-    watchEffect(() => { runsB++; void state.b; });
+    watchEffect(() => {
+      runsB++;
+      void state.b;
+    });
     setState({ a: 1, c: 3 });
     expect(unwrap(state)).toEqual({ a: 1, b: 2, c: 3 });
     expect(runsB).toBe(1);
@@ -214,7 +274,11 @@ describe('setter', () => {
     expect(state.n).toBe(2);
     expect(state.m).toBe(5);
     let runs = 0;
-    watchEffect(() => { runs++; void state.n; void state.m; });
+    watchEffect(() => {
+      runs++;
+      void state.n;
+      void state.m;
+    });
     // void result, own raw or own proxy: nothing is merged or notified (R6)
     setState(() => undefined);
     setState((prev) => prev);
@@ -224,15 +288,22 @@ describe('setter', () => {
   });
 
   test('array path setter with a filter function', () => {
-    const [state, setState] = store({ todos: [
-      { id: 1, done: false },
-      { id: 2, done: true },
-      { id: 3, done: false },
-    ] });
+    const [state, setState] = store({
+      todos: [
+        { id: 1, done: false },
+        { id: 2, done: true },
+        { id: 3, done: false },
+      ],
+    });
     const seen: boolean[][] = [];
-    watchEffect(() => { seen.push(state.todos.map((t) => t.done)); });
+    watchEffect(() => {
+      seen.push(state.todos.map((t) => t.done));
+    });
     setState('todos', (t) => !t.done, 'done', true);
-    expect(seen).toEqual([[false, true, false], [true, true, true]]);
+    expect(seen).toEqual([
+      [false, true, false],
+      [true, true, true],
+    ]);
     setState('todos', (_t, i) => i > 0, 'done', false);
     expect(seen.at(-1)).toEqual([true, false, false]);
     expect(seen).toHaveLength(3);
@@ -264,8 +335,12 @@ describe('setter', () => {
     const [state, setState] = store<{ a: number; b?: number; c?: number }>({ a: 1, b: 2, c: 3 });
     const seen: boolean[] = [];
     const keys: string[][] = [];
-    watchEffect(() => { seen.push('b' in state); });
-    watchEffect(() => { keys.push(Object.keys(state)); });
+    watchEffect(() => {
+      seen.push('b' in state);
+    });
+    watchEffect(() => {
+      keys.push(Object.keys(state));
+    });
     setState('b', undefined);
     expect(seen).toEqual([true, false]);
     expect(Object.hasOwn(unwrap(state), 'b')).toBe(false);
@@ -284,7 +359,9 @@ describe('setter', () => {
     const [state, setState] = store({ user: { name: 'a', age: 1 } as { name: string; age?: number } });
     const before = state.user;
     const names: string[] = [];
-    watchEffect(() => { names.push(state.user.name); });
+    watchEffect(() => {
+      names.push(state.user.name);
+    });
     setState('user', { name: 'b' });
     expect(unwrap(state).user).toEqual({ name: 'b' });
     expect(state.user).not.toBe(before);
@@ -294,7 +371,9 @@ describe('setter', () => {
   test('array methods through the setter: push, splice, sort, reverse', () => {
     const [state, setState] = store({ list: [3, 1, 2] });
     const seen: number[][] = [];
-    watchEffect(() => { seen.push([...state.list]); });
+    watchEffect(() => {
+      seen.push([...state.list]);
+    });
     setState('list', (l) => [...l, 4]);
     setState('list', (l) => [...l.slice(0, 1), ...l.slice(2)]);
     setState('list', (l) => [...l].sort((x, y) => x - y));
@@ -303,13 +382,21 @@ describe('setter', () => {
       const l = unwrap(state).list.slice();
       for (let i = 0; i < l.length; i++) setState('list', i, l[l.length - 1 - i]!);
     });
-    expect(seen).toEqual([[3, 1, 2], [3, 1, 2, 4], [3, 2, 4], [2, 3, 4], [4, 3, 2]]);
+    expect(seen).toEqual([
+      [3, 1, 2],
+      [3, 1, 2, 4],
+      [3, 2, 4],
+      [2, 3, 4],
+      [4, 3, 2],
+    ]);
   });
 
   test('a store whose root is an array merges by index and takes the new length', () => {
     const [state, setState] = store([1, 2, 3]);
     const lengths: number[] = [];
-    watchEffect(() => { lengths.push(state.length); });
+    watchEffect(() => {
+      lengths.push(state.length);
+    });
     setState([5, 6]);
     expect(unwrap(state)).toEqual([5, 6]);
     expect(lengths).toEqual([3, 2]);
@@ -318,7 +405,11 @@ describe('setter', () => {
   test('batched writes notify once', () => {
     const [state, setState] = store({ a: 1, b: 1 });
     let runs = 0;
-    watchEffect(() => { runs++; void state.a; void state.b; });
+    watchEffect(() => {
+      runs++;
+      void state.a;
+      void state.b;
+    });
     batch(() => {
       setState('a', 2);
       setState('b', 2);
@@ -339,12 +430,17 @@ describe('setter', () => {
       return state.items.reduce((s, i) => s + i.price * i.qty, 0) - state.discount;
     });
     const seen: [number, number][] = [];
-    watchEffect(() => { seen.push([total(), state.items.length]); });
+    watchEffect(() => {
+      seen.push([total(), state.items.length]);
+    });
     batch(() => {
       setState('items', state.items.length, { price: 10, qty: 2 });
       setState('discount', 1);
     });
-    expect(seen).toEqual([[1, 1], [20, 2]]);
+    expect(seen).toEqual([
+      [1, 1],
+      [20, 2],
+    ]);
     expect(memoRuns).toBe(2);
     setState('items', 0, 'qty', 3);
     expect(seen.at(-1)).toEqual([22, 2]);
@@ -363,7 +459,11 @@ describe('setter', () => {
   });
 
   test('types for paths of depth 1 to 3', () => {
-    interface S { n: number; user: { name: string; tags: string[] }; todos: { done: boolean }[] }
+    interface S {
+      n: number;
+      user: { name: string; tags: string[] };
+      todos: { done: boolean }[];
+    }
     const [, setState] = store<S>({ n: 0, user: { name: '', tags: [] }, todos: [] });
     expectTypeOf(setState).toEqualTypeOf<SetStoreFunction<S>>();
     setState('n', (n) => {
@@ -378,10 +478,15 @@ describe('setter', () => {
       expectTypeOf(tag).toEqualTypeOf<string>();
       return tag;
     });
-    setState('todos', (todo) => {
-      expectTypeOf(todo).toEqualTypeOf<{ done: boolean }>();
-      return true;
-    }, 'done', true);
+    setState(
+      'todos',
+      (todo) => {
+        expectTypeOf(todo).toEqualTypeOf<{ done: boolean }>();
+        return true;
+      },
+      'done',
+      true,
+    );
     setState((prev) => {
       expectTypeOf(prev).toEqualTypeOf<S>();
       return { n: prev.n };
@@ -404,7 +509,9 @@ describe('setter', () => {
 
 describe('wrapping rules', () => {
   test('class instances, Date, Map, Set are returned raw and not tracked', () => {
-    class Point { constructor(public x: number) {} }
+    class Point {
+      constructor(public x: number) {}
+    }
     const date = new Date(0);
     const map = new Map([[1, 1]]);
     const set = new Set([1]);
@@ -417,7 +524,11 @@ describe('wrapping rules', () => {
     expect(state.point).toBe(point);
     expect(state.bytes).toBe(bytes);
     let runs = 0;
-    watchEffect(() => { runs++; void state.point.x; void state.map.get(1); });
+    watchEffect(() => {
+      runs++;
+      void state.point.x;
+      void state.map.get(1);
+    });
     point.x = 2;
     map.set(1, 2);
     setState('n', 1);
@@ -444,7 +555,11 @@ describe('wrapping rules', () => {
   });
 
   test('cyclic objects wrap and unwrap without recursion errors', () => {
-    interface Node { name: string; self?: Node; peer?: Node }
+    interface Node {
+      name: string;
+      self?: Node;
+      peer?: Node;
+    }
     const a: Node = { name: 'a' };
     const b: Node = { name: 'b', peer: a };
     a.self = a;
@@ -454,7 +569,9 @@ describe('wrapping rules', () => {
     expect(state.peer!.peer).toBe(state);
     expect(unwrap(state)).toBe(a);
     const seen: string[] = [];
-    watchEffect(() => { seen.push(state.self!.peer!.name); });
+    watchEffect(() => {
+      seen.push(state.self!.peer!.name);
+    });
     setState('peer', 'name', 'B');
     expect(seen).toEqual(['b', 'B']);
     // a cyclic value written through the setter
@@ -510,9 +627,15 @@ describe('keys named like Object.prototype members', () => {
     const values: unknown[] = [];
     const memoValues: unknown[] = [];
     const m = memo(() => state[k]);
-    watchEffect(() => { keys.push(Object.keys(state)); });
-    watchEffect(() => { values.push(state[k]); });
-    watchEffect(() => { memoValues.push(m()); });
+    watchEffect(() => {
+      keys.push(Object.keys(state));
+    });
+    watchEffect(() => {
+      values.push(state[k]);
+    });
+    watchEffect(() => {
+      memoValues.push(m());
+    });
 
     setState(k, 5);
     expect(keys.at(-1)).toEqual(['a', k]);
@@ -545,11 +668,16 @@ describe('keys named like Object.prototype members', () => {
     const list = [1, 2];
     const [state, setState] = store({ list });
     const seen: number[][] = [];
-    watchEffect(() => { seen.push(state.list.map((x) => x)); });
+    watchEffect(() => {
+      seen.push(state.list.map((x) => x));
+    });
     // length, 0 and 1 only: not map, constructor or Symbol.iterator
     expect(trackedNodeCount(list)).toBe(3);
     setState('list', 2, 3);
-    expect(seen).toEqual([[1, 2], [1, 2, 3]]);
+    expect(seen).toEqual([
+      [1, 2],
+      [1, 2, 3],
+    ]);
   });
 });
 
@@ -586,7 +714,9 @@ describe('__proto__ keys', () => {
   test('a __proto__ key in a patch becomes an own data property, as JSON.parse makes it', () => {
     const [state, setState] = store<Record<string, unknown>>({ a: 1 });
     const keys: string[][] = [];
-    watchEffect(() => { keys.push(Object.keys(state)); });
+    watchEffect(() => {
+      keys.push(Object.keys(state));
+    });
     setState(JSON.parse('{"__proto__":{"isAdmin":true}}') as Record<string, unknown>);
     const raw = unwrap(state);
     expect(Object.getPrototypeOf(raw)).toBe(Object.prototype);
@@ -614,7 +744,12 @@ describe('__proto__ keys', () => {
   test('a nested own __proto__ holding a store proxy is unwrapped without touching the prototype', () => {
     const [other] = store({ inner: { isAdmin: true } });
     const nested = JSON.parse('{"__proto__":null}') as Record<string, unknown>;
-    Object.defineProperty(nested, '__proto__', { value: other.inner, writable: true, enumerable: true, configurable: true });
+    Object.defineProperty(nested, '__proto__', {
+      value: other.inner,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
     const [state, setState] = store<Record<string, unknown>>({});
     setState({ user: nested });
     const rawUser = unwrap(state).user as Record<string, unknown>;
@@ -648,7 +783,9 @@ describe('prototype pollution guards', () => {
   };
 
   test('a path never descends into a class instance or a Map', () => {
-    class Point { constructor(public x: number) {} }
+    class Point {
+      constructor(public x: number) {}
+    }
     const point = new Point(1);
     const map = new Map<string, unknown>([['k', { v: 1 }]]);
     const [state, setState] = store<{ point: Point; map: Map<string, unknown>; n: number }>({ point, map, n: 0 });

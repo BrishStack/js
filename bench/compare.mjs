@@ -379,7 +379,8 @@ function main() {
   const libs = ['brishstack', 'solid'];
   const ours = libs.filter((l) => l !== 'solid');
   const rounds = limit('BENCH_ROUNDS', 3);
-  if (!Number.isInteger(rounds)) throw new Error(`BENCH_ROUNDS must be a whole number, got "${process.env.BENCH_ROUNDS}"`);
+  if (!Number.isInteger(rounds))
+    throw new Error(`BENCH_ROUNDS must be a whole number, got "${process.env.BENCH_ROUNDS}"`);
   const wanted = process.env.BENCH_SCENARIOS?.split(',').map((s) => s.trim());
   const unknown = wanted?.filter((id) => !scenarios.some((s) => s.id === id)) ?? [];
   if (unknown.length) throw new Error(`BENCH_SCENARIOS: unknown scenario "${unknown.join('", "')}"`);
@@ -387,7 +388,9 @@ function main() {
 
   const solidVersion = JSON.parse(readFileSync(`${root}node_modules/solid-js/package.json`, 'utf8')).version;
   console.log(`node ${process.version}, ${os.cpus()[0]?.model ?? 'unknown cpu'}, ${os.platform()} ${os.arch()}`);
-  console.log(`solid-js ${solidVersion} (entry ${SOLID_ENTRY}); rounds ${rounds}, ${SAMPLES} samples x ~${SAMPLE_MS} ms per round`);
+  console.log(
+    `solid-js ${solidVersion} (entry ${SOLID_ENTRY}); rounds ${rounds}, ${SAMPLES} samples x ~${SAMPLE_MS} ms per round`,
+  );
   console.log('time per update (median); ratio = ours / solid (lower is faster)\n');
 
   const results = new Map(); // scenario id -> lib -> ms
@@ -413,7 +416,8 @@ function main() {
   rows.push(['geometric mean', ...libs.map(() => ''), ...geo.map((g) => g.toFixed(2))]);
 
   const widths = header.map((h, c) => Math.max(h.length, ...rows.map((row) => row[c].length)));
-  const line = (cells) => `| ${cells.map((cell, c) => (c === 0 ? cell.padEnd(widths[c]) : cell.padStart(widths[c]))).join(' | ')} |`;
+  const line = (cells) =>
+    `| ${cells.map((cell, c) => (c === 0 ? cell.padEnd(widths[c]) : cell.padStart(widths[c]))).join(' | ')} |`;
   console.log(line(header));
   console.log(`|${widths.map((w, c) => (c === 0 ? '-'.repeat(w + 2) : `${'-'.repeat(w + 1)}:`)).join('|')}|`);
   for (const row of rows) console.log(line(row));

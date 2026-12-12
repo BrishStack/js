@@ -27,12 +27,20 @@ function setupMapped(initial: Item[]) {
   let listRuns = 0;
   let rows!: Accessor<{ id: number }[]>;
   const dispose = createRoot((d) => {
-    rows = mapArray(() => { listRuns++; return state.items; }, (item) => {
-      created.push(item.id);
-      onCleanup(() => disposed.push(item.id));
-      return { id: item.id };
+    rows = mapArray(
+      () => {
+        listRuns++;
+        return state.items;
+      },
+      (item) => {
+        created.push(item.id);
+        onCleanup(() => disposed.push(item.id));
+        return { id: item.id };
+      },
+    );
+    effect(() => {
+      views.push(rows().map((row) => row.id));
     });
-    effect(() => { views.push(rows().map((row) => row.id)); });
     return d;
   });
   return { state, setState, created, disposed, views, rows, dispose, listRuns: () => listRuns };
@@ -47,18 +55,33 @@ describe('mapArray and indexArray over a store array (in-place changes)', () => 
     expect(t.views.at(-1)).toEqual([1, 9, 3]);
     expect(t.disposed).toEqual([2]);
 
-    t.setState('items', produce((list) => { list.push({ id: 4, name: 'n4' }, { id: 5, name: 'n5' }); }));
+    t.setState(
+      'items',
+      produce((list) => {
+        list.push({ id: 4, name: 'n4' }, { id: 5, name: 'n5' });
+      }),
+    );
     expect(t.views.at(-1)).toEqual([1, 9, 3, 4, 5]);
 
     t.setState('items', 'length', 3);
     expect(t.views.at(-1)).toEqual([1, 9, 3]);
     expect(t.disposed).toEqual([2, 4, 5]);
 
-    t.setState('items', produce((list) => { list.splice(0, 1, { id: 6, name: 'n6' }, { id: 7, name: 'n7' }); }));
+    t.setState(
+      'items',
+      produce((list) => {
+        list.splice(0, 1, { id: 6, name: 'n6' }, { id: 7, name: 'n7' });
+      }),
+    );
     expect(t.views.at(-1)).toEqual([6, 7, 9, 3]);
 
     const before = t.rows();
-    t.setState('items', produce((list) => { list.reverse(); }));
+    t.setState(
+      'items',
+      produce((list) => {
+        list.reverse();
+      }),
+    );
     expect(t.views.at(-1)).toEqual([3, 9, 7, 6]);
     // reordering reuses the rows: items are the same store proxies
     expect(t.rows().slice().reverse()).toEqual(before);
@@ -72,7 +95,10 @@ describe('mapArray and indexArray over a store array (in-place changes)', () => 
     const t = setupMapped(items(1, 2, 3));
     const runs = t.listRuns();
     t.setState('items', reconcile(items(3, 4, 1)));
-    expect(t.views).toEqual([[1, 2, 3], [3, 4, 1]]);
+    expect(t.views).toEqual([
+      [1, 2, 3],
+      [3, 4, 1],
+    ]);
     expect(t.created).toEqual([1, 2, 3, 4]);
     expect(t.disposed).toEqual([2]);
     expect(t.listRuns()).toBe(runs + 1);
@@ -88,7 +114,10 @@ describe('mapArray and indexArray over a store array (in-place changes)', () => 
   test('item field changes and unrelated writes do not re-run the list, nor an effect reading state.items', () => {
     const t = setupMapped(items(1, 2));
     let itemsReads = 0;
-    watchEffect(() => { itemsReads++; t.state.items; });
+    watchEffect(() => {
+      itemsReads++;
+      t.state.items;
+    });
     const runs = t.listRuns();
     t.setState('items', 0, 'name', 'renamed');
     t.setState('other', 1);
@@ -96,7 +125,12 @@ describe('mapArray and indexArray over a store array (in-place changes)', () => 
     expect(itemsReads).toBe(1);
     expect(t.views).toHaveLength(1);
     // an in-place array change does not re-run a reader of the property either
-    t.setState('items', produce((list) => { list.push({ id: 3, name: 'n3' }); }));
+    t.setState(
+      'items',
+      produce((list) => {
+        list.push({ id: 3, name: 'n3' });
+      }),
+    );
     expect(itemsReads).toBe(1);
     expect(t.views.at(-1)).toEqual([1, 2, 3]);
     t.dispose();
@@ -107,16 +141,26 @@ describe('mapArray and indexArray over a store array (in-place changes)', () => 
     const created: number[] = [];
     const views: number[][] = [];
     const dispose = createRoot((d) => {
-      const rows = indexArray(() => state.items, (item, index) => {
-        created.push(index);
-        return item;
+      const rows = indexArray(
+        () => state.items,
+        (item, index) => {
+          created.push(index);
+          return item;
+        },
+      );
+      effect(() => {
+        views.push(rows().map((item) => item()));
       });
-      effect(() => { views.push(rows().map((item) => item())); });
       return d;
     });
     setState('items', 1, 20);
     expect(views.at(-1)).toEqual([1, 20, 3]);
-    setState('items', produce((list) => { list.push(4); }));
+    setState(
+      'items',
+      produce((list) => {
+        list.push(4);
+      }),
+    );
     expect(views.at(-1)).toEqual([1, 20, 3, 4]);
     setState('items', 'length', 2);
     expect(views.at(-1)).toEqual([1, 20]);
@@ -139,9 +183,22 @@ describe('mapArray and indexArray over a store array (in-place changes)', () => 
   test('a memo reading state.items[$TRACK] re-runs once per batched change', () => {
     const [state, setState] = store({ items: [1, 2] });
     let runs = 0;
-    const m = memo(() => { runs++; (state.items as unknown as Record<symbol, unknown>)[$TRACK]; return runs; });
-    watchEffect(() => { m(); });
-    setState('items', produce((list) => { list.push(3); list[0] = 0; list.splice(1, 1); }));
+    const m = memo(() => {
+      runs++;
+      (state.items as unknown as Record<symbol, unknown>)[$TRACK];
+      return runs;
+    });
+    watchEffect(() => {
+      m();
+    });
+    setState(
+      'items',
+      produce((list) => {
+        list.push(3);
+        list[0] = 0;
+        list.splice(1, 1);
+      }),
+    );
     expect(runs).toBe(2);
     setState('items', 0, 0);
     expect(runs).toBe(2);

@@ -178,7 +178,11 @@ class Reconciler {
     const cyclic = this.cycleTarget(value);
     if (cyclic !== undefined) return cyclic;
     const array = isArray(value);
-    const out: Raw = array ? ([] as unknown as Raw) : getPrototypeOf(value) === null ? Object.create(null) as Raw : {};
+    const out: Raw = array
+      ? ([] as unknown as Raw)
+      : getPrototypeOf(value) === null
+        ? (Object.create(null) as Raw)
+        : {};
     this.inputs.push(value);
     this.targets.push(out);
     if (array) {

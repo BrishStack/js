@@ -7,12 +7,22 @@ describe('mergeProps', () => {
   test('mergeProps preserves getters: a getter source is not evaluated until read, and reads stay reactive', () => {
     const [a, setA] = signal(1);
     let reads = 0;
-    const merged = mergeProps({ x: 0 }, {
-      get x() { reads++; return a(); },
-    });
+    const merged = mergeProps(
+      { x: 0 },
+      {
+        get x() {
+          reads++;
+          return a();
+        },
+      },
+    );
     expect(reads).toBe(0);
     const seen: number[] = [];
-    createRoot(() => effect(() => { seen.push(merged.x); }));
+    createRoot(() =>
+      effect(() => {
+        seen.push(merged.x);
+      }),
+    );
     expect(seen).toEqual([1]);
     setA(2);
     expect(seen).toEqual([1, 2]);
@@ -29,18 +39,40 @@ describe('mergeProps', () => {
 
   test('an undefined-valued later getter falls through to the earlier source at read time', () => {
     const [v, setV] = signal<number | undefined>(undefined);
-    const merged = mergeProps({ n: 1 }, { get n() { return v(); } });
+    const merged = mergeProps(
+      { n: 1 },
+      {
+        get n() {
+          return v();
+        },
+      },
+    );
     const seen: unknown[] = [];
-    createRoot(() => effect(() => { seen.push(merged.n); }));
+    createRoot(() =>
+      effect(() => {
+        seen.push(merged.n);
+      }),
+    );
     setV(5);
     setV(undefined);
     expect(seen).toEqual([1, 5, 1]);
   });
 
   test('a shadowed getter that throws is never read when a later source defines the key', () => {
-    const merged = mergeProps({ get x(): number { throw new Error('boom'); } }, { x: 2 });
+    const merged = mergeProps(
+      {
+        get x(): number {
+          throw new Error('boom');
+        },
+      },
+      { x: 2 },
+    );
     expect(merged.x).toBe(2);
-    const onlyThrowing = mergeProps({ get x(): number { throw new Error('boom'); } });
+    const onlyThrowing = mergeProps({
+      get x(): number {
+        throw new Error('boom');
+      },
+    });
     expect(() => onlyThrowing.x).toThrow('boom');
   });
 
@@ -71,11 +103,23 @@ describe('splitProps', () => {
     const [a, setA] = signal(1);
     const [b, setB] = signal(10);
     let reads = 0;
-    const props = { get a() { reads++; return a(); }, get b() { return b(); } };
+    const props = {
+      get a() {
+        reads++;
+        return a();
+      },
+      get b() {
+        return b();
+      },
+    };
     const [picked, rest] = splitProps(props, ['a']);
     expect(reads).toBe(0);
     const seen: number[] = [];
-    createRoot(() => effect(() => { seen.push(picked.a + rest.b); }));
+    createRoot(() =>
+      effect(() => {
+        seen.push(picked.a + rest.b);
+      }),
+    );
     expect(seen).toEqual([11]);
     setA(2);
     setB(20);
@@ -93,7 +137,12 @@ describe('splitProps', () => {
   });
 
   test('splitProps does not read a throwing getter until it is accessed', () => {
-    const props = { ok: 1, get bad(): number { throw new Error('boom'); } };
+    const props = {
+      ok: 1,
+      get bad(): number {
+        throw new Error('boom');
+      },
+    };
     const [picked, rest] = splitProps(props, ['bad']);
     expect(rest.ok).toBe(1);
     expect(() => picked.bad).toThrow('boom');
@@ -120,7 +169,12 @@ describe('children', () => {
   test('children memoises: the source runs once for repeated reads and again only when its dependencies change', () => {
     const [n, setN] = signal(1);
     let runs = 0;
-    const resolved = createRoot(() => children(() => { runs++; return n(); }));
+    const resolved = createRoot(() =>
+      children(() => {
+        runs++;
+        return n();
+      }),
+    );
     resolved();
     resolved();
     resolved.toArray();

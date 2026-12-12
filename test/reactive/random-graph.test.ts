@@ -39,7 +39,7 @@ interface Watcher {
 function runScenario(seed: number, steps: number): void {
   const random = prng(seed);
   const int = (n: number): number => Math.floor(random() * n);
-  const pick = <T,>(list: readonly T[]): T => list[int(list.length)]!;
+  const pick = <T>(list: readonly T[]): T => list[int(list.length)]!;
 
   const signals: { node: GraphNode; set: Setter<number> }[] = [];
   const nodes: GraphNode[] = [];

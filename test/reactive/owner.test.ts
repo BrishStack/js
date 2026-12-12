@@ -244,8 +244,8 @@ describe('onMount', () => {
       });
       createRoot(() => {
         onMount(() => {
-        log.push('inner');
-      });
+          log.push('inner');
+        });
         log.push('inner body');
       });
       log.push('outer body');
@@ -289,8 +289,8 @@ describe('onMount', () => {
       createRoot((d) => {
         disposeSecond = d;
         onMount(() => {
-        log.push('second');
-      });
+          log.push('second');
+        });
       });
     });
     expect(log).toEqual(['first']);
@@ -319,7 +319,12 @@ describe('catchError', () => {
   });
 
   test('returns the value of fn when nothing throws', () => {
-    expect(catchError(() => 42, () => {})).toBe(42);
+    expect(
+      catchError(
+        () => 42,
+        () => {},
+      ),
+    ).toBe(42);
   });
 
   test('a handler that rethrows reaches the next outer handler', () => {
@@ -480,7 +485,9 @@ describe('a disposed owner', () => {
     expect(runs).toBe(1);
     // A live effect reading it does not re-run either: the memo never changes.
     const seen: number[] = [];
-    const stop = effect(() => { seen.push(m()); });
+    const stop = effect(() => {
+      seen.push(m());
+    });
     setS(4);
     expect(seen).toEqual([20]);
     stop();
@@ -492,13 +499,24 @@ describe('a disposed owner', () => {
     const log: string[] = [];
     const result = runWithOwner(owner, () =>
       createRoot((dispose) => {
-        effect(() => { log.push(`effect ${s()}`); });
-        renderEffect(() => { log.push(`render ${s()}`); });
-        onMount(() => { log.push('mount'); });
-        const rows = mapArray(() => [s()], (x) => {
-          renderEffect(() => { log.push(`row ${x}`); });
-          return x;
+        effect(() => {
+          log.push(`effect ${s()}`);
         });
+        renderEffect(() => {
+          log.push(`render ${s()}`);
+        });
+        onMount(() => {
+          log.push('mount');
+        });
+        const rows = mapArray(
+          () => [s()],
+          (x) => {
+            renderEffect(() => {
+              log.push(`row ${x}`);
+            });
+            return x;
+          },
+        );
         log.push('body');
         return { dispose, rows };
       }),
@@ -520,7 +538,9 @@ describe('a disposed owner', () => {
       effect(() => {
         if (s() === 1) {
           dispose();
-          effect(() => { log.push(`orphan ${s()}`); });
+          effect(() => {
+            log.push(`orphan ${s()}`);
+          });
         }
       });
     });
@@ -533,7 +553,14 @@ describe('a disposed owner', () => {
     const owner = disposedOwner();
     const errors: string[] = [];
     const value = runWithOwner(owner, () =>
-      createRoot(() => catchError(() => { throw new Error('inner'); }, (err) => errors.push((err as Error).message))),
+      createRoot(() =>
+        catchError(
+          () => {
+            throw new Error('inner');
+          },
+          (err) => errors.push((err as Error).message),
+        ),
+      ),
     );
     expect(value).toBeUndefined();
     expect(errors).toEqual(['inner']);

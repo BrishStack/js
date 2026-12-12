@@ -20,7 +20,11 @@ describe('a memo that writes a signal it read', () => {
       return v.trim();
     });
     const seen: string[] = [];
-    createRoot(() => renderEffect(() => { seen.push(trimmed()); }));
+    createRoot(() =>
+      renderEffect(() => {
+        seen.push(trimmed());
+      }),
+    );
     expect(seen).toEqual(['a']);
     expect(s()).toBe('a');
     setS('b');
@@ -45,7 +49,9 @@ describe('a memo that writes a signal it read', () => {
       return `${k}:${c?.k ?? '-'}`;
     });
     const seen: string[] = [];
-    effect(() => { seen.push(m()); });
+    effect(() => {
+      seen.push(m());
+    });
     expect(seen).toEqual(['a:a']);
     setKey('b');
     setKey('c');
@@ -65,7 +71,9 @@ describe('a memo that writes a signal it read', () => {
     });
     const seen: number[] = [];
     // The effect's first run reads `clamped` for the first time, so it is mid-run when `s` changes.
-    effect(() => { seen.push(clamped()); });
+    effect(() => {
+      seen.push(clamped());
+    });
     expect(s()).toBe(5);
     expect(seen).toEqual([10]);
     setS(3);
@@ -87,14 +95,25 @@ describe('a memo that writes a signal it read', () => {
         () => state.items,
         (x) => {
           mapped.push(x);
-          if (x === 2) setState('items', produce((a) => { if (!a.includes(3)) a.push(3); }));
+          if (x === 2)
+            setState(
+              'items',
+              produce((a) => {
+                if (!a.includes(3)) a.push(3);
+              }),
+            );
           return x * 10;
         },
       );
-      effect(() => { outs.push(rows().join(',')); });
+      effect(() => {
+        outs.push(rows().join(','));
+      });
     });
     expect(outs).toEqual(['10,20,30']);
-    setState('items', produce((a) => a.push(4)));
+    setState(
+      'items',
+      produce((a) => a.push(4)),
+    );
     expect(outs).toEqual(['10,20,30', '10,20,30,40']);
     expect(unwrap(state).items).toEqual([1, 2, 3, 4]);
     expect(mapped).toEqual([1, 2, 3, 4]);
@@ -112,18 +131,32 @@ describe('a memo that writes a signal it read', () => {
         () => state.items,
         (x) => {
           mapped.push(x);
-          if (x === 2) setState('items', produce((a) => { if (!a.includes(0)) a.unshift(0); }));
+          if (x === 2)
+            setState(
+              'items',
+              produce((a) => {
+                if (!a.includes(0)) a.unshift(0);
+              }),
+            );
           return x * 10;
         },
         key ? { key } : undefined,
       );
-      effect(() => { outs.push(rows().join(',')); });
+      effect(() => {
+        outs.push(rows().join(','));
+      });
     });
     expect(outs).toEqual(['0,10,20']);
     expect(mapped).toEqual([1, 2, 0]);
-    setState('items', produce((a) => a.push(3)));
+    setState(
+      'items',
+      produce((a) => a.push(3)),
+    );
     expect(outs).toEqual(['0,10,20', '0,10,20,30']);
-    setState('items', produce((a) => a.shift()));
+    setState(
+      'items',
+      produce((a) => a.shift()),
+    );
     expect(outs.at(-1)).toBe('10,20,30');
     expect(mapped).toEqual([1, 2, 0, 3]);
   });
@@ -143,7 +176,9 @@ describe('a memo that writes a signal it read', () => {
       return a() + b();
     });
     const seen: number[] = [];
-    effect(() => { seen.push(sum()); });
+    effect(() => {
+      seen.push(sum());
+    });
     expect(seen).toEqual([1]);
     // The effect checks `sum`, which checks `a` (unchanged) and then runs `b`, whose
     // write makes `a` stale again after it was checked.
@@ -155,7 +190,7 @@ describe('a memo that writes a signal it read', () => {
   });
 
   test.each(['effect', 'memo'] as const)(
-    'two memos that write each other\'s source and never change value: a %s reader fails with /keeps invalidating/ instead of hanging',
+    "two memos that write each other's source and never change value: a %s reader fails with /keeps invalidating/ instead of hanging",
     (readerKind) => {
       const [a, setA] = signal(0);
       const [b, setB] = signal(0);
@@ -177,9 +212,13 @@ describe('a memo that writes a signal it read', () => {
       const seen: number[] = [];
       if (readerKind === 'memo') {
         const z = memo(() => x() + y());
-        effect(() => { seen.push(z()); });
+        effect(() => {
+          seen.push(z());
+        });
       } else {
-        effect(() => { seen.push(x() + y()); });
+        effect(() => {
+          seen.push(x() + y());
+        });
       }
       expect(() => setGo(true)).toThrow(/keeps invalidating/);
       expect(xRuns).toBeLessThan(1000);
@@ -188,7 +227,9 @@ describe('a memo that writes a signal it read', () => {
       // The engine is still usable: an unrelated signal and effect work.
       const [other, setOther] = signal(1);
       const others: number[] = [];
-      effect(() => { others.push(other()); });
+      effect(() => {
+        others.push(other());
+      });
       setOther(2);
       expect(others).toEqual([1, 2]);
       // Once the memos stop writing, the next write reaches the reader again.
@@ -218,7 +259,10 @@ describe('a memo that writes a signal it read', () => {
     const seen: number[] = [];
     createRoot(() =>
       catchError(
-        () => effect(() => { seen.push(m()); }),
+        () =>
+          effect(() => {
+            seen.push(m());
+          }),
         (err) => errors.push((err as Error).message),
       ),
     );
@@ -253,7 +297,10 @@ describe('a memo that writes a signal it read', () => {
     const seen: number[] = [];
     createRoot(() =>
       catchError(
-        () => effect(() => { seen.push(m()); }),
+        () =>
+          effect(() => {
+            seen.push(m());
+          }),
         (err) => errors.push((err as Error).message),
       ),
     );
@@ -276,7 +323,9 @@ describe('a memo that writes a signal it read', () => {
       return v;
     });
     const seen: number[] = [];
-    effect(() => { seen.push(m()); });
+    effect(() => {
+      seen.push(m());
+    });
     expect(seen).toEqual([50]);
     expect(runs).toBe(51);
   });

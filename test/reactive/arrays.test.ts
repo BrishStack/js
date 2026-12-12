@@ -22,17 +22,18 @@ function setupMap<T>(initial: List<T>, options?: { key?: (item: T, index: number
   let dispose!: () => void;
   const mapped = createRoot((d) => {
     dispose = d;
-    const mapFn = options?.withIndex === true
-      ? (item: T, index: Accessor<number>): Row<T> => {
-          created.push(item);
-          onCleanup(() => cleaned.push(item));
-          return { item, index };
-        }
-      : (item: T): Row<T> => {
-          created.push(item);
-          onCleanup(() => cleaned.push(item));
-          return { item, index: undefined };
-        };
+    const mapFn =
+      options?.withIndex === true
+        ? (item: T, index: Accessor<number>): Row<T> => {
+            created.push(item);
+            onCleanup(() => cleaned.push(item));
+            return { item, index };
+          }
+        : (item: T): Row<T> => {
+            created.push(item);
+            onCleanup(() => cleaned.push(item));
+            return { item, index: undefined };
+          };
     return mapArray<T, Row<T>>(list, mapFn, options?.key ? { key: options.key } : undefined);
   });
   const items = () => mapped().map((row) => row.item);
@@ -166,7 +167,9 @@ describe('mapArray', () => {
     const t = setupMap([a, b, c], { withIndex: true });
     const [ra, rb, rc] = t.mapped();
     const seen: number[] = [];
-    effect(() => { seen.push(rc!.index!()); });
+    effect(() => {
+      seen.push(rc!.index!());
+    });
     expect([ra!.index!(), rb!.index!(), rc!.index!()]).toEqual([0, 1, 2]);
     t.setList([c, b, a]);
     t.mapped();
@@ -183,25 +186,42 @@ describe('mapArray', () => {
     expect(t.mapped().map((row) => row.index)).toEqual([undefined, undefined]);
     const lengths: number[] = [];
     const [list] = signal([a]);
-    const mapped = mapArray(list, (...args: unknown[]) => { lengths.push(args.length); return 0; });
+    const mapped = mapArray(list, (...args: unknown[]) => {
+      lengths.push(args.length);
+      return 0;
+    });
     mapped();
-    const mapped2 = mapArray(list, (_item: unknown, i: Accessor<number>) => { lengths.push(typeof i === 'function' ? 2 : 0); return 0; });
+    const mapped2 = mapArray(list, (_item: unknown, i: Accessor<number>) => {
+      lengths.push(typeof i === 'function' ? 2 : 0);
+      return 0;
+    });
     mapped2();
     expect(lengths).toEqual([1, 2]);
   });
 
   test('mapArray with key reuses a row when the item is a new object with the same key', () => {
     const t = setupMap<{ id: string; v: number }>(
-      [{ id: 'a', v: 1 }, { id: 'b', v: 1 }],
+      [
+        { id: 'a', v: 1 },
+        { id: 'b', v: 1 },
+      ],
       { key: (item) => item.id },
     );
     const [ra, rb] = t.mapped();
-    t.setList([{ id: 'b', v: 2 }, { id: 'a', v: 2 }, { id: 'c', v: 2 }]);
+    t.setList([
+      { id: 'b', v: 2 },
+      { id: 'a', v: 2 },
+      { id: 'c', v: 2 },
+    ]);
     const after = t.mapped();
     expect(after[0]).toBe(rb);
     expect(after[1]).toBe(ra);
     // The reused row keeps the item it was created with: keyed rows are not updated with the new object.
-    expect(after.map((row) => [row.item.id, row.item.v])).toEqual([['b', 1], ['a', 1], ['c', 2]]);
+    expect(after.map((row) => [row.item.id, row.item.v])).toEqual([
+      ['b', 1],
+      ['a', 1],
+      ['c', 2],
+    ]);
     expect(t.created.map((item) => item.id)).toEqual(['a', 'b', 'c']);
     expect(t.cleaned).toEqual([]);
     t.setList([{ id: 'c', v: 3 }]);
@@ -255,7 +275,10 @@ describe('mapArray', () => {
     const same = [1, 2, 3];
     setList(same);
     const created: number[] = [];
-    const mapped = mapArray(list, (item) => { created.push(item); return item * 10; });
+    const mapped = mapArray(list, (item) => {
+      created.push(item);
+      return item * 10;
+    });
     expect(mapped()).toEqual([10, 20, 30]);
     same.splice(0, 1);
     same.push(4);
@@ -302,10 +325,13 @@ describe('mapArray', () => {
 
   test('mapArray: rows share the enclosing root for createUniqueId', () => {
     const [list] = signal(['x', 'y']);
-    const ids = createRoot(() => {
-      const mapped = mapArray(list, () => createUniqueId());
-      return mapped();
-    }, { prefix: 'p' });
+    const ids = createRoot(
+      () => {
+        const mapped = mapArray(list, () => createUniqueId());
+        return mapped();
+      },
+      { prefix: 'p' },
+    );
     expect(ids).toEqual(['p0', 'p1']);
   });
 
@@ -314,9 +340,21 @@ describe('mapArray', () => {
     const [other, setOther] = signal(0);
     let calls = 0;
     let listReads = 0;
-    const mapped = mapArray(() => { listReads++; return list(); }, (item) => { calls++; return item + other(); });
+    const mapped = mapArray(
+      () => {
+        listReads++;
+        return list();
+      },
+      (item) => {
+        calls++;
+        return item + other();
+      },
+    );
     let runs = 0;
-    effect(() => { mapped(); runs++; });
+    effect(() => {
+      mapped();
+      runs++;
+    });
     setOther(1);
     mapped();
     expect(listReads).toBe(1);
@@ -335,7 +373,9 @@ describe('mapArray', () => {
         onCleanup(() => log.push(`clean ${item}`));
         return item;
       });
-      effect(() => { mapped(); });
+      effect(() => {
+        mapped();
+      });
       return d;
     });
     expect(log).toEqual(['map a', 'map b', 'map c']);
@@ -390,13 +430,16 @@ describe('mapArray', () => {
     const cleaned: number[] = [];
     let mapped!: Accessor<number[]>;
     createRoot(() => {
-      catchError(() => {
-        mapped = mapArray(list, (item) => {
-          onCleanup(() => cleaned.push(item));
-          if (item < 0) throw new Error('negative');
-          return item;
-        });
-      }, (err) => errors.push((err as Error).message));
+      catchError(
+        () => {
+          mapped = mapArray(list, (item) => {
+            onCleanup(() => cleaned.push(item));
+            if (item < 0) throw new Error('negative');
+            return item;
+          });
+        },
+        (err) => errors.push((err as Error).message),
+      );
     });
     expect(mapped()).toEqual([1, 2]);
     setList([-1, 2]);
@@ -430,11 +473,26 @@ describe('mapArray', () => {
     let focus: string | null = null;
     const take = (who: string) => {
       focus = who;
-      onCleanup(() => { if (focus === who) focus = null; else focus = `stolen from ${who}`; });
+      onCleanup(() => {
+        if (focus === who) focus = null;
+        else focus = `stolen from ${who}`;
+      });
     };
     const [list, setList] = signal<List<string>>([]);
     const mapped = createRoot(() =>
-      mapArray(list, (item) => { take('row'); return item; }, { fallback: () => { take('fallback'); return 'none'; } }),
+      mapArray(
+        list,
+        (item) => {
+          take('row');
+          return item;
+        },
+        {
+          fallback: () => {
+            take('fallback');
+            return 'none';
+          },
+        },
+      ),
     );
     expect(mapped()).toEqual(['none']);
     expect(focus).toBe('fallback');
@@ -508,7 +566,9 @@ describe('mapArray', () => {
     const mapped = createRoot(() =>
       mapArray(list, (item) => {
         created.push(item);
-        onCleanup(() => { if (item === 'b') throw new Error('cleanup b'); });
+        onCleanup(() => {
+          if (item === 'b') throw new Error('cleanup b');
+        });
         return item;
       }),
     );
@@ -541,12 +601,20 @@ describe('mapArray', () => {
     const cleaned: number[] = [];
     let created = 0;
     const mapped = createRoot(() =>
-      mapArray(list, (item) => { created++; onCleanup(() => cleaned.push(item.id)); return item.id; }, {
-        key: (item) => {
-          if (item.id < 0) throw new Error('bad key');
+      mapArray(
+        list,
+        (item) => {
+          created++;
+          onCleanup(() => cleaned.push(item.id));
           return item.id;
         },
-      }),
+        {
+          key: (item) => {
+            if (item.id < 0) throw new Error('bad key');
+            return item.id;
+          },
+        },
+      ),
     );
     const before = mapped();
     expect(before).toEqual([1, 2]);
@@ -679,11 +747,15 @@ describe('indexArray', () => {
     const log: string[] = [];
     const mapped = createRoot(() =>
       indexArray(list, (item, index) => {
-        effect(() => { log.push(`${index}:${item()}`); });
+        effect(() => {
+          log.push(`${index}:${item()}`);
+        });
         return index;
       }),
     );
-    effect(() => { mapped(); });
+    effect(() => {
+      mapped();
+    });
     expect(log).toEqual(['0:a', '1:b']);
     setList(['a', 'c']);
     expect(log).toEqual(['0:a', '1:b', '1:c']);
@@ -715,18 +787,31 @@ describe('indexArray', () => {
     const after = t.mapped();
     expect(after[0]).toBe(rows[0]);
     expect(t.created).toEqual([0, 1, 2]);
-    expect(after.map((row) => [row.index, row.item()])).toEqual([[0, 'a'], [1, 'b'], [2, 'c']]);
+    expect(after.map((row) => [row.index, row.item()])).toEqual([
+      [0, 'a'],
+      [1, 'b'],
+      [2, 'c'],
+    ]);
   });
 
   test('indexArray: empty inputs, fallback, and clearing', () => {
     const [list, setList] = signal<List<string>>(false);
     const cleaned: string[] = [];
     const mapped = createRoot(() =>
-      indexArray(list, (item) => {
-        const first = item();
-        onCleanup(() => cleaned.push(first));
-        return first;
-      }, { fallback: () => { onCleanup(() => cleaned.push('fallback')); return 'none'; } }),
+      indexArray(
+        list,
+        (item) => {
+          const first = item();
+          onCleanup(() => cleaned.push(first));
+          return first;
+        },
+        {
+          fallback: () => {
+            onCleanup(() => cleaned.push('fallback'));
+            return 'none';
+          },
+        },
+      ),
     );
     expect(mapped()).toEqual(['none']);
     setList(['a', 'b']);
@@ -741,11 +826,21 @@ describe('indexArray', () => {
     const log: string[] = [];
     const [list, setList] = signal<List<string>>([]);
     const mapped = createRoot(() =>
-      indexArray(list, (item, index) => {
-        log.push(`map ${index}`);
-        onCleanup(() => log.push(`clean ${index}`));
-        return item;
-      }, { fallback: () => { log.push('fallback'); onCleanup(() => log.push('clean fallback')); return () => 'none'; } }),
+      indexArray(
+        list,
+        (item, index) => {
+          log.push(`map ${index}`);
+          onCleanup(() => log.push(`clean ${index}`));
+          return item;
+        },
+        {
+          fallback: () => {
+            log.push('fallback');
+            onCleanup(() => log.push('clean fallback'));
+            return () => 'none';
+          },
+        },
+      ),
     );
     mapped();
     setList(['a', 'b']);
@@ -759,11 +854,20 @@ describe('indexArray', () => {
     const [list, setList] = signal<List<string>>([]);
     const log: string[] = [];
     const mapped = createRoot(() =>
-      indexArray(list, (item) => {
-        const value = item();
-        if (value === 'bad') throw new Error('bad slot');
-        return value;
-      }, { fallback: () => { onCleanup(() => log.push('clean fallback')); return 'none'; } }),
+      indexArray(
+        list,
+        (item) => {
+          const value = item();
+          if (value === 'bad') throw new Error('bad slot');
+          return value;
+        },
+        {
+          fallback: () => {
+            onCleanup(() => log.push('clean fallback'));
+            return 'none';
+          },
+        },
+      ),
     );
     expect(mapped()).toEqual(['none']);
     setList(['ok', 'bad']);
@@ -816,7 +920,8 @@ describe('effect readers after a failed update', () => {
         }),
     },
   ] as const;
-  const show = (rows: readonly unknown[]) => rows.map((row) => (typeof row === 'function' ? (row as Accessor<string>)() : row));
+  const show = (rows: readonly unknown[]) =>
+    rows.map((row) => (typeof row === 'function' ? (row as Accessor<string>)() : row));
 
   for (const { name, make } of variants) {
     test(`${name}: an effect reading inside try/catch runs again on the next change after a failure`, () => {
@@ -849,9 +954,14 @@ describe('effect readers after a failed update', () => {
       const errors: string[] = [];
       createRoot(() => {
         const mapped = make(list);
-        catchError(() => {
-          effect(() => { seen.push(show(mapped())); });
-        }, (err) => errors.push((err as Error).message));
+        catchError(
+          () => {
+            effect(() => {
+              seen.push(show(mapped()));
+            });
+          },
+          (err) => errors.push((err as Error).message),
+        );
       });
       expect(seen).toEqual([['a']]);
       setList(['a', 'bad']);
@@ -881,7 +991,10 @@ describe('$TRACK', () => {
     createRoot(() => {
       const mapped = mapArray(list, (x) => x * 10);
       const indexed = indexArray(list, (x) => x);
-      effect(() => { mapped(); indexed(); });
+      effect(() => {
+        mapped();
+        indexed();
+      });
     });
     expect(reads).toEqual([true, true]);
     setList([3]);

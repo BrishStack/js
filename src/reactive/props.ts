@@ -17,19 +17,14 @@ type Merge2<A, B> = {
 };
 
 /** Later sources override earlier ones; `undefined` in a later source does not. */
-export type MergeProps<T extends readonly Source[]> = T extends readonly [
-  infer H,
-  ...infer R extends readonly Source[],
-]
+export type MergeProps<T extends readonly Source[]> = T extends readonly [infer H, ...infer R extends readonly Source[]]
   ? R extends readonly []
     ? Obj<H>
     : Merge2<Obj<H>, MergeProps<R>>
   : {};
 
 function enumerableKeys(source: object): (string | symbol)[] {
-  return Reflect.ownKeys(source).filter((key) =>
-    Object.getOwnPropertyDescriptor(source, key)?.enumerable,
-  );
+  return Reflect.ownKeys(source).filter((key) => Object.getOwnPropertyDescriptor(source, key)?.enumerable);
 }
 
 /**

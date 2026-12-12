@@ -16,20 +16,45 @@ type Item = { id: number; name: string; tags?: string[] };
 
 describe('reconcile', () => {
   test('reconcile: objects with the same key keep their identity and only changed fields notify', () => {
-    const [state, setState] = store({ items: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }, { id: 3, name: 'c' }] as Item[] });
+    const [state, setState] = store({
+      items: [
+        { id: 1, name: 'a' },
+        { id: 2, name: 'b' },
+        { id: 3, name: 'c' },
+      ] as Item[],
+    });
     const raws = unwrap(state).items.slice();
     const proxies = state.items.slice();
     const names: string[][] = [[], [], []];
     const memoNames: string[] = [];
-    for (let i = 0; i < 3; i++) watchEffect(() => { names[i]!.push(state.items[i]!.name); });
+    for (let i = 0; i < 3; i++)
+      watchEffect(() => {
+        names[i]!.push(state.items[i]!.name);
+      });
     const second = memo(() => state.items[1]!.name);
-    watchEffect(() => { memoNames.push(second()); });
+    watchEffect(() => {
+      memoNames.push(second());
+    });
     let lengthRuns = 0;
-    watchEffect(() => { lengthRuns++; state.items.length; });
+    watchEffect(() => {
+      lengthRuns++;
+      state.items.length;
+    });
 
-    setState('items', reconcile([{ id: 1, name: 'a' }, { id: 2, name: 'B' }, { id: 3, name: 'c' }]));
+    setState(
+      'items',
+      reconcile([
+        { id: 1, name: 'a' },
+        { id: 2, name: 'B' },
+        { id: 3, name: 'c' },
+      ]),
+    );
 
-    expect(unwrap(state).items).toEqual([{ id: 1, name: 'a' }, { id: 2, name: 'B' }, { id: 3, name: 'c' }]);
+    expect(unwrap(state).items).toEqual([
+      { id: 1, name: 'a' },
+      { id: 2, name: 'B' },
+      { id: 3, name: 'c' },
+    ]);
     for (let i = 0; i < 3; i++) {
       expect(unwrap(state).items[i]).toBe(raws[i]);
       expect(state.items[i]).toBe(proxies[i]);
@@ -43,7 +68,9 @@ describe('reconcile', () => {
     const [state, setState] = store({ items: [1, 2, 3, 4, 5].map((id) => ({ id, name: `n${id}` })) as Item[] });
     const byId = new Map(unwrap(state).items.map((item) => [item.id, item]));
     const orders: number[][] = [];
-    watchEffect(() => { orders.push(state.items.map((item) => item.id)); });
+    watchEffect(() => {
+      orders.push(state.items.map((item) => item.id));
+    });
     const ids = [5, 6, 2, 4, 7];
     const next = ids.map((id) => ({ id, name: `n${id}` }));
     setState('items', reconcile(next));
@@ -61,7 +88,14 @@ describe('reconcile', () => {
     setState('items', reconcile([{ id: 5, name: 'n5' }]));
     expect(unwrap(state).items).toEqual([{ id: 5, name: 'n5' }]);
     expect(unwrap(state).items[0]).toBe(byId.get(5));
-    setState('items', reconcile([{ id: 8, name: 'n8' }, { id: 5, name: 'n5' }, { id: 9, name: 'n9' }]));
+    setState(
+      'items',
+      reconcile([
+        { id: 8, name: 'n8' },
+        { id: 5, name: 'n5' },
+        { id: 9, name: 'n9' },
+      ]),
+    );
     expect(unwrap(state).items.map((item) => item.id)).toEqual([8, 5, 9]);
     expect(unwrap(state).items[1]).toBe(byId.get(5));
     setState('items', reconcile<Item[]>([]));
@@ -71,8 +105,14 @@ describe('reconcile', () => {
   });
 
   test('reconcile with merge: true merges nested objects instead of replacing', () => {
-    type S = { user: { id: number; name?: string; role?: string | undefined; prefs: { theme?: string; lang?: string } }; extra?: number };
-    const initial = (): S => ({ user: { id: 1, name: 'a', role: 'admin', prefs: { theme: 'dark', lang: 'en' } }, extra: 1 });
+    type S = {
+      user: { id: number; name?: string; role?: string | undefined; prefs: { theme?: string; lang?: string } };
+      extra?: number;
+    };
+    const initial = (): S => ({
+      user: { id: 1, name: 'a', role: 'admin', prefs: { theme: 'dark', lang: 'en' } },
+      extra: 1,
+    });
 
     // merge: false (default): the state becomes exactly the new data; identities are kept
     const [replaced, setReplaced] = store<S>(initial());
@@ -87,11 +127,20 @@ describe('reconcile', () => {
     const roles: (string | undefined)[] = [];
     const themes: (string | undefined)[] = [];
     const names: (string | undefined)[] = [];
-    watchEffect(() => { roles.push(merged.user.role); });
-    watchEffect(() => { themes.push(merged.user.prefs.theme); });
-    watchEffect(() => { names.push(merged.user.name); });
+    watchEffect(() => {
+      roles.push(merged.user.role);
+    });
+    watchEffect(() => {
+      themes.push(merged.user.prefs.theme);
+    });
+    watchEffect(() => {
+      names.push(merged.user.name);
+    });
     setMerged(reconcile({ user: { id: 1, name: 'b', prefs: { theme: 'light' } } } as S, { merge: true }));
-    expect(unwrap(merged)).toEqual({ user: { id: 1, name: 'b', role: 'admin', prefs: { theme: 'light', lang: 'en' } }, extra: 1 });
+    expect(unwrap(merged)).toEqual({
+      user: { id: 1, name: 'b', role: 'admin', prefs: { theme: 'light', lang: 'en' } },
+      extra: 1,
+    });
     expect(unwrap(merged).user).toBe(user);
     expect(roles).toEqual(['admin']);
     expect(themes).toEqual(['dark', 'light']);
@@ -107,7 +156,10 @@ describe('reconcile', () => {
     expect(unwrap(merged).user).not.toBe(user);
 
     // arrays follow the new data in both modes; matched items are merged
-    const [list, setList] = store([{ id: 1, a: 1, b: 1 }, { id: 2, a: 2, b: 2 }] as { id: number; a?: number; b?: number }[]);
+    const [list, setList] = store([
+      { id: 1, a: 1, b: 1 },
+      { id: 2, a: 2, b: 2 },
+    ] as { id: number; a?: number; b?: number }[]);
     const second = unwrap(list)[1];
     setList(reconcile<{ id: number; a?: number; b?: number }[]>([{ id: 2, a: 5 }], { merge: true }));
     expect(unwrap(list)).toEqual([{ id: 2, a: 5, b: 2 }]);
@@ -116,35 +168,74 @@ describe('reconcile', () => {
 
   test('reconcile with a custom key', () => {
     type Row = { uuid: string; id: number; v: number };
-    const [state, setState] = store({ rows: [{ uuid: 'a', id: 1, v: 1 }, { uuid: 'b', id: 2, v: 2 }] as Row[] });
+    const [state, setState] = store({
+      rows: [
+        { uuid: 'a', id: 1, v: 1 },
+        { uuid: 'b', id: 2, v: 2 },
+      ] as Row[],
+    });
     const [a, b] = unwrap(state).rows;
     const vs: number[] = [];
-    watchEffect(() => { vs.push(state.rows[0]!.v); });
+    watchEffect(() => {
+      vs.push(state.rows[0]!.v);
+    });
     // the default key ("id") would match neither; "uuid" matches both, moved
-    setState('rows', reconcile([{ uuid: 'b', id: 9, v: 2 }, { uuid: 'a', id: 8, v: 1 }], { key: 'uuid' }));
-    expect(unwrap(state).rows).toEqual([{ uuid: 'b', id: 9, v: 2 }, { uuid: 'a', id: 8, v: 1 }]);
+    setState(
+      'rows',
+      reconcile(
+        [
+          { uuid: 'b', id: 9, v: 2 },
+          { uuid: 'a', id: 8, v: 1 },
+        ],
+        { key: 'uuid' },
+      ),
+    );
+    expect(unwrap(state).rows).toEqual([
+      { uuid: 'b', id: 9, v: 2 },
+      { uuid: 'a', id: 8, v: 1 },
+    ]);
     expect(unwrap(state).rows[0]).toBe(b);
     expect(unwrap(state).rows[1]).toBe(a);
     expect(vs).toEqual([1, 2]);
     // with the default key the same data replaces both items
-    setState('rows', reconcile([{ uuid: 'a', id: 1, v: 1 }, { uuid: 'b', id: 2, v: 2 }]));
+    setState(
+      'rows',
+      reconcile([
+        { uuid: 'a', id: 1, v: 1 },
+        { uuid: 'b', id: 2, v: 2 },
+      ]),
+    );
     expect(unwrap(state).rows[0]).not.toBe(a);
     expect(unwrap(state).rows[1]).not.toBe(b);
   });
 
   test('reconcile of equal data notifies nothing', () => {
     const data = (): { items: Item[]; meta: { total: number; tags: string[] }; flag: boolean } => ({
-      items: [{ id: 1, name: 'a', tags: ['x'] }, { id: 2, name: 'b' }],
+      items: [
+        { id: 1, name: 'a', tags: ['x'] },
+        { id: 2, name: 'b' },
+      ],
       meta: { total: 2, tags: ['p', 'q'] },
       flag: true,
     });
     const [state, setState] = store(data());
     let runs = 0;
     const deep = memo(() => JSON.stringify(state));
-    watchEffect(() => { runs++; deep(); });
-    watchEffect(() => { runs++; Object.keys(state); state.items.length; state.meta.tags.length; });
+    watchEffect(() => {
+      runs++;
+      deep();
+    });
+    watchEffect(() => {
+      runs++;
+      Object.keys(state);
+      state.items.length;
+      state.meta.tags.length;
+    });
     for (const reader of [() => state.items[0]!.tags![0], () => state.meta.total, () => state.flag]) {
-      watchEffect(() => { runs++; reader(); });
+      watchEffect(() => {
+        runs++;
+        reader();
+      });
     }
     expect(runs).toBe(5);
     setState(reconcile(data()));
@@ -163,19 +254,31 @@ describe('reconcile', () => {
     const texts: string[] = [];
     let rows!: () => { id: number }[];
     const dispose = createRoot((d) => {
-      rows = mapArray(() => state.items, (item) => {
-        created.push(item.id);
-        onCleanup(() => disposed.push(item.id));
-        // a fine-grained reader inside the row
-        effect(() => { texts.push(`${item.id}:${item.name}`); });
-        return { id: item.id };
-      });
+      rows = mapArray(
+        () => state.items,
+        (item) => {
+          created.push(item.id);
+          onCleanup(() => disposed.push(item.id));
+          // a fine-grained reader inside the row
+          effect(() => {
+            texts.push(`${item.id}:${item.name}`);
+          });
+          return { id: item.id };
+        },
+      );
       return d;
     });
     const before = rows();
     expect(created).toEqual([1, 2, 3]);
 
-    setState('items', reconcile([{ id: 3, name: 'n3' }, { id: 4, name: 'n4' }, { id: 1, name: 'renamed' }]));
+    setState(
+      'items',
+      reconcile([
+        { id: 3, name: 'n3' },
+        { id: 4, name: 'n4' },
+        { id: 1, name: 'renamed' },
+      ]),
+    );
     const after = rows();
     expect(created).toEqual([1, 2, 3, 4]);
     expect(disposed).toEqual([2]);
@@ -187,7 +290,14 @@ describe('reconcile', () => {
     expect(texts.slice(3).sort()).toEqual(['1:renamed', '4:n4']);
 
     // the same data again changes nothing
-    setState('items', reconcile([{ id: 3, name: 'n3' }, { id: 4, name: 'n4' }, { id: 1, name: 'renamed' }]));
+    setState(
+      'items',
+      reconcile([
+        { id: 3, name: 'n3' },
+        { id: 4, name: 'n4' },
+        { id: 1, name: 'renamed' },
+      ]),
+    );
     expect(rows()).toBe(after);
     expect(created).toEqual([1, 2, 3, 4]);
     expect(disposed).toEqual([2]);
@@ -197,12 +307,23 @@ describe('reconcile', () => {
   });
 
   test('a root array and a root object reconcile in place; the path form works on a missing value', () => {
-    const [list, setList] = store([{ id: 1, v: 1 }, { id: 2, v: 2 }]);
+    const [list, setList] = store([
+      { id: 1, v: 1 },
+      { id: 2, v: 2 },
+    ]);
     const first = unwrap(list)[0];
     const rootRaw = unwrap(list);
-    setList(reconcile([{ id: 2, v: 2 }, { id: 1, v: 5 }]));
+    setList(
+      reconcile([
+        { id: 2, v: 2 },
+        { id: 1, v: 5 },
+      ]),
+    );
     expect(unwrap(list)).toBe(rootRaw);
-    expect(unwrap(list)).toEqual([{ id: 2, v: 2 }, { id: 1, v: 5 }]);
+    expect(unwrap(list)).toEqual([
+      { id: 2, v: 2 },
+      { id: 1, v: 5 },
+    ]);
     expect(unwrap(list)[1]).toBe(first);
 
     const [obj, setObj] = store<{ a?: number; b?: { c: number }; d?: number[] }>({ a: 1, b: { c: 1 } });
@@ -223,15 +344,36 @@ describe('reconcile', () => {
     const [state, setState] = store({
       rows: [{ name: 'a' }, { name: 'b' }] as { name: string; id?: number }[],
       nums: [1, 2, 3],
-      grid: [[1, 2], [3, 4]],
+      grid: [
+        [1, 2],
+        [3, 4],
+      ],
     });
     const [r0, r1] = unwrap(state).rows;
     const g0 = unwrap(state).grid[0];
     const names: string[] = [];
-    watchEffect(() => { names.push(state.rows[1]!.name); });
-    setState(reconcile({ rows: [{ name: 'a' }, { name: 'B' }, { name: 'c' }], nums: [2, 3], grid: [[1, 9], [3, 4]] }));
+    watchEffect(() => {
+      names.push(state.rows[1]!.name);
+    });
+    setState(
+      reconcile({
+        rows: [{ name: 'a' }, { name: 'B' }, { name: 'c' }],
+        nums: [2, 3],
+        grid: [
+          [1, 9],
+          [3, 4],
+        ],
+      }),
+    );
     const raw = unwrap(state);
-    expect(raw).toEqual({ rows: [{ name: 'a' }, { name: 'B' }, { name: 'c' }], nums: [2, 3], grid: [[1, 9], [3, 4]] });
+    expect(raw).toEqual({
+      rows: [{ name: 'a' }, { name: 'B' }, { name: 'c' }],
+      nums: [2, 3],
+      grid: [
+        [1, 9],
+        [3, 4],
+      ],
+    });
     expect(raw.rows[0]).toBe(r0);
     expect(raw.rows[1]).toBe(r1);
     expect(raw.grid[0]).toBe(g0);
@@ -244,14 +386,35 @@ describe('reconcile', () => {
   });
 
   test('duplicate keys each get an item; a moved item with changed fields notifies only those fields', () => {
-    const [state, setState] = store({ items: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }, { id: 3, name: 'c' }] as Item[] });
+    const [state, setState] = store({
+      items: [
+        { id: 1, name: 'a' },
+        { id: 2, name: 'b' },
+        { id: 3, name: 'c' },
+      ] as Item[],
+    });
     const [i1, i2, i3] = unwrap(state).items;
     const nameOf2: string[] = [];
     const proxy2 = state.items[1]!;
-    watchEffect(() => { nameOf2.push(proxy2.name); });
-    setState('items', reconcile([{ id: 3, name: 'c' }, { id: 1, name: 'a' }, { id: 1, name: 'a2' }, { id: 2, name: 'B' }]));
+    watchEffect(() => {
+      nameOf2.push(proxy2.name);
+    });
+    setState(
+      'items',
+      reconcile([
+        { id: 3, name: 'c' },
+        { id: 1, name: 'a' },
+        { id: 1, name: 'a2' },
+        { id: 2, name: 'B' },
+      ]),
+    );
     const raw = unwrap(state).items;
-    expect(raw).toEqual([{ id: 3, name: 'c' }, { id: 1, name: 'a' }, { id: 1, name: 'a2' }, { id: 2, name: 'B' }]);
+    expect(raw).toEqual([
+      { id: 3, name: 'c' },
+      { id: 1, name: 'a' },
+      { id: 1, name: 'a2' },
+      { id: 2, name: 'B' },
+    ]);
     expect(raw[0]).toBe(i3);
     expect(raw[1]).toBe(i1);
     expect(raw[2]).not.toBe(i1);
@@ -269,7 +432,9 @@ describe('reconcile', () => {
     expect(Object.isFrozen(unwrap(state).items[0])).toBe(false);
     // the inserted copy is tracked and diffable
     const names: string[] = [];
-    watchEffect(() => { names.push(state.items[0]!.name); });
+    watchEffect(() => {
+      names.push(state.items[0]!.name);
+    });
     setState('items', reconcile<Item[]>([{ id: 1, name: 'b', tags: ['x', 'y'] }]));
     expect(names).toEqual(['a', 'b']);
     expect(JSON.stringify(input)).toBe(snapshot);
@@ -283,7 +448,10 @@ describe('reconcile', () => {
     expect(unwrap(state).items).toEqual([{ id: 2, name: 'm', tags: ['t'] }]);
     // and reconciling into the store later does not write into the caller's objects
     setState('items', reconcile<Item[]>([{ id: 2, name: 'z', tags: [] }]));
-    expect(mutable).toEqual([{ id: 2, name: 'changed', tags: ['t', 'u'] }, { id: 3, name: 'x' }]);
+    expect(mutable).toEqual([
+      { id: 2, name: 'changed', tags: ['t', 'u'] },
+      { id: 3, name: 'x' },
+    ]);
   });
 
   test('cyclic input is copied with its cycle and does not recurse forever', () => {
@@ -301,7 +469,9 @@ describe('reconcile', () => {
     expect(raw.self).toBe(raw);
     expect(raw.children[0]!.parent).toBe(raw);
     const runs: number[] = [];
-    watchEffect(() => { runs.push(state.tree!.children[0]!.id); });
+    watchEffect(() => {
+      runs.push(state.tree!.children[0]!.id);
+    });
     // reconciling an equal cyclic graph keeps everything and notifies nothing
     setState('tree', reconcile<Node | undefined>(make()));
     expect(unwrap(state).tree).toBe(raw);
@@ -321,7 +491,10 @@ describe('reconcile', () => {
     const [other] = store({ list: [{ id: 1, name: 'o' }] as Item[] });
     const [state, setState] = store({ items: [] as Item[] });
     let runs = 0;
-    watchEffect(() => { runs++; other.list[0]!.name; });
+    watchEffect(() => {
+      runs++;
+      other.list[0]!.name;
+    });
     setState('items', reconcile(other.list));
     setState('items', reconcile([other.list[0]!]));
     const raw = unwrap(state).items;
@@ -332,14 +505,26 @@ describe('reconcile', () => {
   });
 
   test('a store proxy is refused (the store stays read-only); a raw state is updated in one batch', () => {
-    const [state] = store({ items: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }] as Item[] });
+    const [state] = store({
+      items: [
+        { id: 1, name: 'a' },
+        { id: 2, name: 'b' },
+      ] as Item[],
+    });
     expect(() => reconcile<Item[]>([])(state.items)).toThrow(/cannot write through a store proxy/);
     expect(unwrap(state).items).toHaveLength(2);
     // called directly on the raw state (as the setter does), the writes are still batched
     const seen: string[] = [];
-    watchEffect(() => { seen.push(state.items.map((item) => item.name).join()); });
+    watchEffect(() => {
+      seen.push(state.items.map((item) => item.name).join());
+    });
     const raw = unwrap(state).items;
-    expect(reconcile<Item[]>([{ id: 1, name: 'A' }, { id: 2, name: 'B' }])(raw)).toBe(raw);
+    expect(
+      reconcile<Item[]>([
+        { id: 1, name: 'A' },
+        { id: 2, name: 'B' },
+      ])(raw),
+    ).toBe(raw);
     expect(seen).toEqual(['a,b', 'A,B']);
   });
 
@@ -362,9 +547,15 @@ describe('reconcile', () => {
     const memoValues: unknown[] = [];
     const keys: string[][] = [];
     const m = memo(() => state.toString);
-    watchEffect(() => { values.push(state.constructor); });
-    watchEffect(() => { memoValues.push(m()); });
-    watchEffect(() => { keys.push(Object.keys(state)); });
+    watchEffect(() => {
+      values.push(state.constructor);
+    });
+    watchEffect(() => {
+      memoValues.push(m());
+    });
+    watchEffect(() => {
+      keys.push(Object.keys(state));
+    });
     setState(reconcile<Record<string, unknown>>({ a: 1, constructor: 'c', toString: 't' }));
     expect(values).toEqual([Object, 'c']);
     expect(memoValues).toEqual([Object.prototype.toString, 't']);
@@ -382,7 +573,10 @@ describe('reconcile: prototype pollution guards', () => {
   const objectProtoNames = Object.getOwnPropertyNames(Object.prototype);
   const arrayProtoNames = Object.getOwnPropertyNames(Array.prototype);
   afterEach(() => {
-    for (const [proto, names] of [[Object.prototype, objectProtoNames], [Array.prototype, arrayProtoNames]] as const) {
+    for (const [proto, names] of [
+      [Object.prototype, objectProtoNames],
+      [Array.prototype, arrayProtoNames],
+    ] as const) {
       for (const name of Object.getOwnPropertyNames(proto)) {
         if (!names.includes(name)) delete (proto as unknown as Record<string, unknown>)[name];
       }
@@ -396,8 +590,9 @@ describe('reconcile: prototype pollution guards', () => {
   };
 
   test('JSON-parsed __proto__ and constructor data stay own keys, at the root, nested and in array items', () => {
-    const json = '{"__proto__":{"isAdmin":true},"constructor":{"prototype":{"polluted":1}},'
-      + '"user":{"__proto__":{"isAdmin":true}},"list":[{"id":1,"__proto__":{"polluted":1}}]}';
+    const json =
+      '{"__proto__":{"isAdmin":true},"constructor":{"prototype":{"polluted":1}},' +
+      '"user":{"__proto__":{"isAdmin":true}},"list":[{"id":1,"__proto__":{"polluted":1}}]}';
     const [state, setState] = store<Record<string, unknown>>({ list: [] });
     setState(reconcile(JSON.parse(json) as Record<string, unknown>));
     const raw = unwrap(state);
@@ -422,8 +617,12 @@ describe('reconcile: prototype pollution guards', () => {
 
   test('built-in prototypes in the new data are rejected', () => {
     const [state, setState] = store<Record<string, unknown>>({ a: 1 });
-    expect(() => setState(reconcile<Record<string, unknown>>({ a: 1, x: Object.prototype }))).toThrow(/built-in prototype cannot be stored/);
-    expect(() => setState(reconcile<Record<string, unknown>>({ a: 1, y: [Array.prototype] }))).toThrow(/built-in prototype cannot be stored/);
+    expect(() => setState(reconcile<Record<string, unknown>>({ a: 1, x: Object.prototype }))).toThrow(
+      /built-in prototype cannot be stored/,
+    );
+    expect(() => setState(reconcile<Record<string, unknown>>({ a: 1, y: [Array.prototype] }))).toThrow(
+      /built-in prototype cannot be stored/,
+    );
     expect(Object.getPrototypeOf(unwrap(state))).toBe(Object.prototype);
     unpolluted();
   });
@@ -461,13 +660,20 @@ describe('reconcile: randomised model check', () => {
         readers.push(reader);
         const proxy = state.items.find((item) => item.id === id)!;
         const memoW = memo(() => proxy.nested.w);
-        disposers.push(watchEffect(() => {
-          reader.runs++;
-          reader.seen.push(field === 'v' ? proxy.v : memoW());
-        }));
+        disposers.push(
+          watchEffect(() => {
+            reader.runs++;
+            reader.seen.push(field === 'v' ? proxy.v : memoW());
+          }),
+        );
       };
       let lengthRuns = 0;
-      disposers.push(watchEffect(() => { lengthRuns++; state.items.length; }));
+      disposers.push(
+        watchEffect(() => {
+          lengthRuns++;
+          state.items.length;
+        }),
+      );
 
       for (let step = 0; step < 150; step++) {
         const next: Row[] = structuredClone(model);
@@ -523,7 +729,11 @@ describe('reconcile: randomised model check', () => {
       // a final effect still updates
       const finals: number[] = [];
       setState('items', reconcile([{ id: -1, v: 1, nested: { w: 1 } }]));
-      disposers.push(watchEffect(() => { finals.push(state.items[0]!.v); }));
+      disposers.push(
+        watchEffect(() => {
+          finals.push(state.items[0]!.v);
+        }),
+      );
       setState('items', reconcile([{ id: -1, v: 2, nested: { w: 1 } }]));
       expect(finals).toEqual([1, 2]);
       for (const dispose of disposers) dispose();
@@ -532,18 +742,46 @@ describe('reconcile: randomised model check', () => {
 });
 
 describe('reconcile and produce types', () => {
-  interface Todo { id: number; title: string; done: boolean; note?: string }
-  interface State { todos: Todo[]; user: { name: string; tags: string[] }; count: number }
-  const initial = (): State => ({ todos: [{ id: 1, title: 'a', done: false }], user: { name: 'n', tags: [] }, count: 0 });
+  interface Todo {
+    id: number;
+    title: string;
+    done: boolean;
+    note?: string;
+  }
+  interface State {
+    todos: Todo[];
+    user: { name: string; tags: string[] };
+    count: number;
+  }
+  const initial = (): State => ({
+    todos: [{ id: 1, title: 'a', done: false }],
+    user: { name: 'n', tags: [] },
+    count: 0,
+  });
 
   test('inline literal data typechecks at a path and at the root, and is applied', () => {
     const [state, setState] = store<State>(initial());
-    setState('todos', reconcile([{ id: 1, title: 'x', done: false }, { id: 2, title: 'y', done: true }]));
+    setState(
+      'todos',
+      reconcile([
+        { id: 1, title: 'x', done: false },
+        { id: 2, title: 'y', done: true },
+      ]),
+    );
     setState('user', reconcile({ name: 'm', tags: ['t'] }));
     setState('todos', 0, reconcile({ id: 1, title: 'z', done: true, note: 'n' }));
     setState(reconcile({ todos: [], user: { name: 'r', tags: [] }, count: 3 }));
-    setState(reconcile({ todos: [{ id: 5, title: 'q', done: false }], user: { name: 'r', tags: ['a'] }, count: 4 }, { merge: true }));
-    expect(unwrap(state)).toEqual({ todos: [{ id: 5, title: 'q', done: false }], user: { name: 'r', tags: ['a'] }, count: 4 });
+    setState(
+      reconcile(
+        { todos: [{ id: 5, title: 'q', done: false }], user: { name: 'r', tags: ['a'] }, count: 4 },
+        { merge: true },
+      ),
+    );
+    expect(unwrap(state)).toEqual({
+      todos: [{ id: 5, title: 'q', done: false }],
+      user: { name: 'r', tags: ['a'] },
+      count: 4,
+    });
     const typeOnly = (): void => {
       // @ts-expect-error a field of the wrong type
       setState('todos', reconcile([{ id: 1, title: 2, done: false }]));
@@ -558,25 +796,33 @@ describe('reconcile and produce types', () => {
 
   test('produce typechecks at a path and at the root, and is applied', () => {
     const [state, setState] = store<State>(initial());
-    setState('todos', produce((todos) => {
-      expectTypeOf(todos).toEqualTypeOf<Todo[]>();
-      todos.push({ id: 2, title: 'b', done: true });
-    }));
-    setState('user', produce((user) => {
-      expectTypeOf(user).toEqualTypeOf<{ name: string; tags: string[] }>();
-      user.tags.push('x');
-    }));
-    setState(produce((draft) => {
-      expectTypeOf(draft).toEqualTypeOf<State>();
-      draft.count++;
-    }));
+    setState(
+      'todos',
+      produce((todos) => {
+        expectTypeOf(todos).toEqualTypeOf<Todo[]>();
+        todos.push({ id: 2, title: 'b', done: true });
+      }),
+    );
+    setState(
+      'user',
+      produce((user) => {
+        expectTypeOf(user).toEqualTypeOf<{ name: string; tags: string[] }>();
+        user.tags.push('x');
+      }),
+    );
+    setState(
+      produce((draft) => {
+        expectTypeOf(draft).toEqualTypeOf<State>();
+        draft.count++;
+      }),
+    );
     expect(unwrap(state).todos.map((todo) => todo.id)).toEqual([1, 2]);
     expect(unwrap(state).user.tags).toEqual(['x']);
     expect(unwrap(state).count).toBe(1);
   });
 });
 
-test('symbol keys are not reconciled: the data\'s are not copied, the state\'s are kept', () => {
+test("symbol keys are not reconciled: the data's are not copied, the state's are kept", () => {
   const tag = Symbol('tag');
   const [state, setState] = store<Record<PropertyKey, unknown>>({ a: 1, [tag]: 'kept' });
   setState(reconcile<Record<PropertyKey, unknown>>({ b: 2, [Symbol.for('new')]: 'dropped' }));

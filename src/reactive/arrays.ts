@@ -275,7 +275,13 @@ export function mapArray<T, U>(
     } else if (start > newEnd) {
       // Removal only.
       for (let i = start; i <= end; i++) removed[removedCount++] = i;
-    } else if (end === newEnd && middle >= 2 && keys[start] === newKeys[newEnd] && keys[end] === newKeys[start] && sameRange(keys, newKeys, start + 1, end - 1)) {
+    } else if (
+      end === newEnd &&
+      middle >= 2 &&
+      keys[start] === newKeys[newEnd] &&
+      keys[end] === newKeys[start] &&
+      sameRange(keys, newKeys, start + 1, end - 1)
+    ) {
       // Two items swapped.
       sources[0] = end;
       for (let j = 1; j < middle - 1; j++) sources[j] = start + j;

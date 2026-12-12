@@ -65,7 +65,9 @@ function gate(label, bytes, max, inputs) {
   if (over <= 0) return;
   process.exitCode = 1;
   console.log('  minified (not gzipped) bytes per module:');
-  for (const [module, { bytesInOutput }] of Object.entries(inputs).sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput)) {
+  for (const [module, { bytesInOutput }] of Object.entries(inputs).sort(
+    (a, b) => b[1].bytesInOutput - a[1].bytesInOutput,
+  )) {
     if (bytesInOutput > 0) console.log(`  ${String(bytesInOutput).padStart(6)}  ${module}`);
   }
 }

@@ -156,7 +156,7 @@ export function wrap<T>(value: T): T {
 
 /** The raw target of a store proxy, or undefined for any other value. */
 export function rawOf(value: unknown): Raw | undefined {
-  return typeof value === 'object' && value !== null ? ((value as { [$RAW]?: Raw })[$RAW]) : undefined;
+  return typeof value === 'object' && value !== null ? (value as { [$RAW]?: Raw })[$RAW] : undefined;
 }
 
 /**

@@ -9,7 +9,11 @@ describe('on', () => {
     const [a, setA] = signal(1);
     const [b, setB] = signal(10);
     const seen: number[] = [];
-    effect(on(a, (value) => { seen.push(value + b()); }));
+    effect(
+      on(a, (value) => {
+        seen.push(value + b());
+      }),
+    );
     setB(20);
     expect(seen).toEqual([11]);
     setA(2);
@@ -19,7 +23,16 @@ describe('on', () => {
   test('on with defer skips the first run', () => {
     const [a, setA] = signal(1);
     const seen: Array<number | undefined> = [];
-    effect(on(a, (value) => { seen.push(value); return value; }, { defer: true }));
+    effect(
+      on(
+        a,
+        (value) => {
+          seen.push(value);
+          return value;
+        },
+        { defer: true },
+      ),
+    );
     expect(seen).toEqual([]);
     setA(2);
     expect(seen).toEqual([2]);
@@ -29,9 +42,19 @@ describe('on', () => {
     const [a, setA] = signal(1);
     const [b] = signal('x');
     const seen: unknown[] = [];
-    effect(on([a, b], (values, prevValues) => { seen.push([values, prevValues]); }));
+    effect(
+      on([a, b], (values, prevValues) => {
+        seen.push([values, prevValues]);
+      }),
+    );
     setA(2);
-    expect(seen).toEqual([[[1, 'x'], undefined], [[2, 'x'], [1, 'x']]]);
+    expect(seen).toEqual([
+      [[1, 'x'], undefined],
+      [
+        [2, 'x'],
+        [1, 'x'],
+      ],
+    ]);
   });
 });
 
@@ -39,10 +62,12 @@ describe('on: previous values and types', () => {
   test('under memo, fn gets its own previous return value (R23)', () => {
     const [a, setA] = signal(1);
     const prevs: Array<number | undefined> = [];
-    const total = memo(on(a, (value, _prevInput, prev: number | undefined) => {
-      prevs.push(prev);
-      return (prev ?? 0) + value;
-    }));
+    const total = memo(
+      on(a, (value, _prevInput, prev: number | undefined) => {
+        prevs.push(prev);
+        return (prev ?? 0) + value;
+      }),
+    );
     expect(total()).toBe(1);
     setA(2);
     expect(total()).toBe(3);
@@ -54,22 +79,34 @@ describe('on: previous values and types', () => {
   test('under effect, fn gets its own previous return value (R23)', () => {
     const [a, setA] = signal('x');
     const calls: Array<[string, string | undefined, string | undefined]> = [];
-    effect(on(a, (value, prevInput, prev: string | undefined) => {
-      calls.push([value, prevInput, prev]);
-      return `${prev ?? ''}${value}`;
-    }));
+    effect(
+      on(a, (value, prevInput, prev: string | undefined) => {
+        calls.push([value, prevInput, prev]);
+        return `${prev ?? ''}${value}`;
+      }),
+    );
     setA('y');
     setA('z');
-    expect(calls).toEqual([['x', undefined, undefined], ['y', 'x', 'x'], ['z', 'y', 'xy']]);
+    expect(calls).toEqual([
+      ['x', undefined, undefined],
+      ['y', 'x', 'x'],
+      ['z', 'y', 'xy'],
+    ]);
   });
 
   test('with defer the skipped first run returns nothing, so the first call gets no previous value', () => {
     const [a, setA] = signal(1);
     const prevs: Array<number | undefined> = [];
-    effect(on(a, (value, _prevInput, prev: number | undefined) => {
-      prevs.push(prev);
-      return value * 100;
-    }, { defer: true }));
+    effect(
+      on(
+        a,
+        (value, _prevInput, prev: number | undefined) => {
+          prevs.push(prev);
+          return value * 100;
+        },
+        { defer: true },
+      ),
+    );
     setA(2);
     setA(3);
     expect(prevs).toEqual([undefined, 200]);
@@ -87,12 +124,14 @@ describe('on: previous values and types', () => {
     const [a, setA] = signal(1);
     const [b, setB] = signal('x');
     const seen: string[] = [];
-    effect(on([a, b], ([n, s], prevInput) => {
-      expectTypeOf(n).toEqualTypeOf<number>();
-      expectTypeOf(s).toEqualTypeOf<string>();
-      expectTypeOf(prevInput).toEqualTypeOf<readonly [number, string] | undefined>();
-      seen.push(`${n.toFixed(0)}${s.toUpperCase()}`);
-    }));
+    effect(
+      on([a, b], ([n, s], prevInput) => {
+        expectTypeOf(n).toEqualTypeOf<number>();
+        expectTypeOf(s).toEqualTypeOf<string>();
+        expectTypeOf(prevInput).toEqualTypeOf<readonly [number, string] | undefined>();
+        seen.push(`${n.toFixed(0)}${s.toUpperCase()}`);
+      }),
+    );
     const calls: string[] = [];
     watch([a, b], ([n, s], prev) => {
       expectTypeOf(n).toEqualTypeOf<number>();
@@ -120,29 +159,50 @@ describe('watch', () => {
   test('watch skips the initial run by default and runs it with immediate', () => {
     const [a, setA] = signal(1);
     const calls: number[] = [];
-    watch(a, (next) => { calls.push(next); });
+    watch(a, (next) => {
+      calls.push(next);
+    });
     expect(calls).toEqual([]);
     setA(2);
     expect(calls).toEqual([2]);
     const immediateCalls: number[] = [];
-    watch(a, (next) => { immediateCalls.push(next); }, { immediate: true });
+    watch(
+      a,
+      (next) => {
+        immediateCalls.push(next);
+      },
+      { immediate: true },
+    );
     expect(immediateCalls).toEqual([2]);
   });
 
   test('watch callback receives next and previous', () => {
     const [a, setA] = signal(1);
     const calls: Array<[number, number | undefined]> = [];
-    watch(a, (next, prev) => { calls.push([next, prev]); }, { immediate: true });
+    watch(
+      a,
+      (next, prev) => {
+        calls.push([next, prev]);
+      },
+      { immediate: true },
+    );
     setA(2);
     setA(3);
-    expect(calls).toEqual([[1, undefined], [2, 1], [3, 2]]);
+    expect(calls).toEqual([
+      [1, undefined],
+      [2, 1],
+      [3, 2],
+    ]);
   });
 
   test('watch callback is untracked', () => {
     const [a, setA] = signal(1);
     const [b, setB] = signal(0);
     let runs = 0;
-    watch(a, () => { b(); runs++; });
+    watch(a, () => {
+      b();
+      runs++;
+    });
     setA(2);
     setB(1);
     expect(runs).toBe(1);
@@ -151,7 +211,9 @@ describe('watch', () => {
   test('watch returns a dispose', () => {
     const [a, setA] = signal(1);
     let runs = 0;
-    const dispose = watch(a, () => { runs++; });
+    const dispose = watch(a, () => {
+      runs++;
+    });
     setA(2);
     dispose();
     setA(3);
@@ -162,7 +224,9 @@ describe('watch', () => {
     const [a, setA] = signal(1);
     let runs = 0;
     const disposeRoot = createRoot((dispose) => {
-      watch(a, () => { runs++; });
+      watch(a, () => {
+        runs++;
+      });
       return dispose;
     });
     setA(2);
@@ -173,7 +237,7 @@ describe('watch', () => {
 });
 
 describe('createSelector', () => {
-  test('createSelector: changing the selected key notifies only the old and new key\'s subscribers (count effect runs on 1000 keys: exactly 2)', () => {
+  test("createSelector: changing the selected key notifies only the old and new key's subscribers (count effect runs on 1000 keys: exactly 2)", () => {
     const [selected, setSelected] = signal(0);
     let runs = 0;
     const flags: boolean[] = [];
@@ -200,7 +264,10 @@ describe('createSelector', () => {
     let runs = 0;
     createRoot(() => {
       const isSelected = createSelector(selected);
-      const dispose = effect(() => { isSelected(1); runs++; });
+      const dispose = effect(() => {
+        isSelected(1);
+        runs++;
+      });
       dispose();
     });
     runs = 0;
@@ -213,7 +280,9 @@ describe('createSelector', () => {
     const seen: boolean[] = [];
     createRoot(() => {
       const atLeast = createSelector(selected, (key: number, value: number) => key <= value);
-      effect(() => { seen.push(atLeast(3)); });
+      effect(() => {
+        seen.push(atLeast(3));
+      });
     });
     expect(seen).toEqual([true]);
     setSelected(2);

@@ -710,7 +710,9 @@ function updateIfStale(node: Computation): void {
           continue;
         }
         failure ??= {
-          err: new Error(`A memo keeps invalidating itself or other memos: their sources were checked ${MAX_MEMO_RUNS} times in a row`),
+          err: new Error(
+            `A memo keeps invalidating itself or other memos: their sources were checked ${MAX_MEMO_RUNS} times in a row`,
+          ),
         };
         flagStaleSources([current]);
       }
@@ -824,7 +826,9 @@ function rerunMemo(node: Computation, runs: number): void {
     return;
   }
   node.flags &= ~STATE;
-  const err = new Error(`A memo keeps invalidating itself: it wrote a signal it read in each of ${MAX_MEMO_RUNS} runs in a row`);
+  const err = new Error(
+    `A memo keeps invalidating itself: it wrote a signal it read in each of ${MAX_MEMO_RUNS} runs in a row`,
+  );
   if (!dispatchError(node, err)) throw err;
 }
 
@@ -915,7 +919,8 @@ function runEntry(entry: QueueEntry): Failure | null {
 function runTop(node: Computation): void {
   let ancestors: Computation[] | null = null;
   for (let owner = node.parent; owner !== null; owner = owner.parent) {
-    if ((owner.flags & COMPUTATION) !== 0 && (owner.flags & STATE) !== CLEAN) (ancestors ??= []).push(owner as Computation);
+    if ((owner.flags & COMPUTATION) !== 0 && (owner.flags & STATE) !== CLEAN)
+      (ancestors ??= []).push(owner as Computation);
   }
   if (ancestors === null) {
     updateIfStale(node);

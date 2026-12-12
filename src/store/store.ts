@@ -6,8 +6,14 @@ export type StoreKey<T> = T extends readonly unknown[] ? number | 'length' : T e
 
 /** The value at `K` in `T`. */
 export type StoreAt<T, K> = T extends readonly (infer U)[]
-  ? K extends number ? U : K extends 'length' ? number : never
-  : K extends keyof T ? T[K] : never;
+  ? K extends number
+    ? U
+    : K extends 'length'
+      ? number
+      : never
+  : K extends keyof T
+    ? T[K]
+    : never;
 
 /** A path element: a key, several keys, or (on arrays) a filter choosing the items to update. */
 export type StorePathPart<T, K extends StoreKey<T>> =
