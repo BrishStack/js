@@ -134,6 +134,7 @@ const checkNodes: (Computation | null)[] = [];
 const checkLinks: (Link | null)[] = [];
 const checkFailures: (Failure | null)[] = [];
 const checkWrites: number[] = [];
+const checkRewalks: number[] = [];
 let checkTop = 0;
 
 /* ------------------------------------------------------------------------ */
@@ -655,8 +656,9 @@ function updateIfStale(node: Computation): void {
   let current = node;
   let link = node.depsHead;
   let failure: Failure | null = null;
-  // `writeCounter` when the walk of `current` started.
+  // `writeCounter` when the walk of `current` started, and how often its sources were walked again.
   let writes = writeCounter;
+  let rewalks = 0;
   try {
     for (;;) {
       let descended = false;
@@ -672,11 +674,13 @@ function updateIfStale(node: Computation): void {
             checkLinks[checkTop] = link;
             checkFailures[checkTop] = failure;
             checkWrites[checkTop] = writes;
+            checkRewalks[checkTop] = rewalks;
             checkTop++;
             current = memo;
             link = memo.depsHead;
             failure = null;
             writes = writeCounter;
+            rewalks = 0;
             descended = true;
             break;
           }
@@ -696,10 +700,19 @@ function updateIfStale(node: Computation): void {
       // `current` has been checked: settle it. If a memo run during the walk wrote a
       // signal, a source checked earlier may be stale again (that mark stopped at this
       // CHECK node), so its sources are checked again first; a re-run reads them anyway.
+      // Memos that keep writing each other's sources would make this loop forever, so
+      // it is bounded; and a node that fails flags its stale sources instead (as an
+      // aborted flush does), so the next write still reaches it.
       if (writes !== writeCounter && (failure !== null || (current.flags & STATE) !== DIRTY)) {
-        writes = writeCounter;
-        link = current.depsHead;
-        continue;
+        if (failure === null && ++rewalks < MAX_MEMO_RUNS) {
+          writes = writeCounter;
+          link = current.depsHead;
+          continue;
+        }
+        failure ??= {
+          err: new Error(`A memo keeps invalidating itself or other memos: their sources were checked ${MAX_MEMO_RUNS} times in a row`),
+        };
+        flagStaleSources([current]);
       }
       let threw = false;
       let error: unknown;
@@ -734,6 +747,7 @@ function updateIfStale(node: Computation): void {
       link = checkLinks[checkTop]!;
       failure = checkFailures[checkTop]!;
       writes = checkWrites[checkTop]!;
+      rewalks = checkRewalks[checkTop]!;
       checkNodes[checkTop] = null;
       checkLinks[checkTop] = null;
       checkFailures[checkTop] = null;
@@ -754,8 +768,8 @@ function updateIfStale(node: Computation): void {
  * Run a computation. A memo that is no longer CLEAN after its run wrote (directly or
  * through what it read) a source that this run had already read: its value may come
  * from old input, and a reader that is itself mid-run did not hear the write. So the
- * memo runs again until a run leaves it CLEAN (R25; a run that threw and left it stale
- * is retried too), at most MAX_MEMO_RUNS times; then it becomes CLEAN with its previous
+ * memo runs again until a run leaves it CLEAN (R25; a run that threw is not retried:
+ * its error is reported), at most MAX_MEMO_RUNS times; then it becomes CLEAN with its previous
  * value (a later write to its sources retries it) and an error matching
  * /memo keeps invalidating itself/ goes to its handler or is thrown to the reader.
  */
@@ -777,8 +791,11 @@ function runComputation(node: Computation, runs = 1): void {
     value = node.fn();
   } catch (err) {
     finishRun(node, previousOwner, previousObserver);
-    if (isStaleMemo(node)) rerunMemo(node, runs);
-    else if (!dispatchError(node, err)) throw err;
+    // A memo that threw is not re-run even if it wrote what it read: its own error is
+    // reported. It stays stale (its next read runs it again) and gets STALE_SUBS, so
+    // the next write still reaches the readers that got the error.
+    if (isStaleMemo(node)) node.flags |= STALE_SUBS;
+    if (!dispatchError(node, err)) throw err;
     return;
   }
   finishRun(node, previousOwner, previousObserver);
@@ -945,12 +962,20 @@ function discardQueues(): void {
   }
   renderQueue.length = 0;
   userQueue.length = 0;
-  while (dropped.length > 0) {
-    for (let link = dropped.pop()!.depsHead; link !== null; link = link.nextDep) {
+  flagStaleSources(dropped);
+}
+
+/**
+ * Give STALE_SUBS to every stale memo upstream of `nodes` (which is used as the stack),
+ * so the next mark passes through them to the nodes instead of stopping there.
+ */
+function flagStaleSources(nodes: Computation[]): void {
+  while (nodes.length > 0) {
+    for (let link = nodes.pop()!.depsHead; link !== null; link = link.nextDep) {
       const flags = link.source.flags;
       if ((flags & MEMO) !== 0 && (flags & STATE) !== CLEAN && (flags & STALE_SUBS) === 0) {
         link.source.flags = flags | STALE_SUBS;
-        dropped.push(link.source as Computation);
+        nodes.push(link.source as Computation);
       }
     }
   }

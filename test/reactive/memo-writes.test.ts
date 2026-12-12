@@ -154,6 +154,80 @@ describe('a memo that writes a signal it read', () => {
     expect(sumRuns).toBe(3);
   });
 
+  test.each(['effect', 'memo'] as const)(
+    'two memos that write each other\'s source and never change value: a %s reader fails with /keeps invalidating/ instead of hanging',
+    (readerKind) => {
+      const [a, setA] = signal(0);
+      const [b, setB] = signal(0);
+      const [go, setGo] = signal(false);
+      let xRuns = 0;
+      let yRuns = 0;
+      const x = memo(() => {
+        xRuns++;
+        const v = a();
+        if (go()) setB(v + 1);
+        return 0;
+      });
+      const y = memo(() => {
+        yRuns++;
+        const v = b();
+        if (go()) setA(v + 1);
+        return 0;
+      });
+      const seen: number[] = [];
+      if (readerKind === 'memo') {
+        const z = memo(() => x() + y());
+        effect(() => { seen.push(z()); });
+      } else {
+        effect(() => { seen.push(x() + y()); });
+      }
+      expect(() => setGo(true)).toThrow(/keeps invalidating/);
+      expect(xRuns).toBeLessThan(1000);
+      expect(yRuns).toBeLessThan(1000);
+      expect(seen).toEqual([0]);
+      // The engine is still usable: an unrelated signal and effect work.
+      const [other, setOther] = signal(1);
+      const others: number[] = [];
+      effect(() => { others.push(other()); });
+      setOther(2);
+      expect(others).toEqual([1, 2]);
+      // Once the memos stop writing, the next write reaches the reader again.
+      setGo(false);
+      setA(5);
+      expect(seen.at(-1)).toBe(0);
+      const runsBefore = xRuns;
+      setA(6);
+      expect(xRuns).toBe(runsBefore + 1);
+    },
+    5000,
+  );
+
+  test('a memo that writes a signal it read and then throws surfaces its own error at once', () => {
+    const [s, setS] = signal(0);
+    let runs = 0;
+    const m = memo(() => {
+      runs++;
+      const v = s();
+      setS(v + 1);
+      if (v >= 0) throw new Error('my own error');
+      return v;
+    });
+    expect(() => m()).toThrow('my own error');
+    expect(runs).toBe(1);
+    const errors: string[] = [];
+    const seen: number[] = [];
+    createRoot(() =>
+      catchError(
+        () => effect(() => { seen.push(m()); }),
+        (err) => errors.push((err as Error).message),
+      ),
+    );
+    // The write left it stale, so this read ran it again (and it threw again).
+    expect(errors).toEqual(['my own error']);
+    expect(seen).toEqual([]);
+    expect(runs).toBe(2);
+  });
+
   test('a memo that never settles throws /memo keeps invalidating itself/ after a bounded number of runs', () => {
     const [s, setS] = signal(0);
     let runs = 0;
