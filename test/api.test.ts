@@ -1,0 +1,93 @@
+import { afterEach, beforeEach, expect, expectTypeOf, test, vi, type MockInstance } from 'vitest';
+import pkg from '../package.json' with { type: 'json' };
+import type { Accessor, Context, Owner, Setter, Signal, SignalOptions } from '../src/index.js';
+
+const KEY = Symbol.for('brishstack.js');
+const registry = globalThis as { [KEY]?: { version: string } };
+let warn: MockInstance<typeof console.warn>;
+
+beforeEach(() => {
+  delete registry[KEY];
+  vi.resetModules();
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  warn.mockRestore();
+  delete registry[KEY];
+});
+
+test('the main entry exports exactly the documented names', async () => {
+  const main = await import('../src/index.js');
+  expect(Object.keys(main).sort()).toEqual(
+    [
+      'signal',
+      'memo',
+      'effect',
+      'renderEffect',
+      'batch',
+      'untrack',
+      'on',
+      'watch',
+      'createRoot',
+      'getOwner',
+      'runWithOwner',
+      'onCleanup',
+      'onMount',
+      'catchError',
+      'createContext',
+      'useContext',
+      'createSelector',
+      'createUniqueId',
+      'mapArray',
+      'indexArray',
+      'children',
+      'mergeProps',
+      'splitProps',
+    ].sort(),
+  );
+});
+
+test('the main entry exports the documented types', () => {
+  expectTypeOf<Signal<number>>().toEqualTypeOf<[Accessor<number>, Setter<number>]>();
+  expectTypeOf<SignalOptions<number>>().toHaveProperty('equals');
+  expectTypeOf<Owner>().toHaveProperty('parent');
+  expectTypeOf<Context<number>>().toHaveProperty('defaultValue');
+});
+
+test('the store entry exports exactly store, produce, reconcile, unwrap', async () => {
+  const entry = await import('../src/store/index.js');
+  expect(Object.keys(entry).sort()).toEqual(['produce', 'reconcile', 'store', 'unwrap']);
+});
+
+test('loading the module twice warns once, naming both copies', async () => {
+  registry[KEY] = { version: '9.9.9' };
+  await import('../src/index.js');
+  await import('../src/store/index.js');
+  expect(warn).toHaveBeenCalledTimes(1);
+  const message = String(warn.mock.calls[0]?.[0]);
+  expect(message).toContain('@brishstack/js');
+  expect(message).toMatch(/two copies .*break reactivity/i);
+  expect(message).toContain('9.9.9');
+  expect(message).toContain(pkg.version);
+});
+
+test('loading once does not warn', async () => {
+  await import('../src/index.js');
+  await import('../src/store/index.js');
+  expect(warn).not.toHaveBeenCalled();
+  expect(registry[KEY]).toEqual({ version: pkg.version });
+});
+
+test('loading only the store entry twice warns once', async () => {
+  await import('../src/store/index.js');
+  expect(warn).not.toHaveBeenCalled();
+  vi.resetModules();
+  await import('../src/store/index.js');
+  expect(warn).toHaveBeenCalledTimes(1);
+});
+
+test('the version constant matches package.json', async () => {
+  const { VERSION } = await import('../src/version.js');
+  expect(VERSION).toBe(pkg.version);
+});

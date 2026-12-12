@@ -8,7 +8,7 @@ import {
   untrack as untrackNode,
   writeSource,
 } from './graph.js';
-import type { Accessor, Setter } from './types.js';
+import type { Accessor, Signal } from './types.js';
 
 export interface SignalOptions<T> {
   /** `false` notifies on every write; defaults to `Object.is`. */
@@ -18,7 +18,7 @@ export interface SignalOptions<T> {
 }
 
 /** A reactive value. The setter treats a function argument as an updater: store a function with `set(() => fn)`. */
-export function signal<T>(value: T, options?: SignalOptions<T>): [Accessor<T>, Setter<T>] {
+export function signal<T>(value: T, options?: SignalOptions<T>): Signal<T> {
   const node = createSourceNode(value, options?.equals ?? Object.is);
   return [() => readSource(node), (next) => writeSource(node, next)];
 }

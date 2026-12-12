@@ -1,3 +1,5 @@
+import '../dev.js';
+
 export { store } from './store.js';
 export type { SetStoreFunction, StoreAt, StoreKey, StorePatch, StorePathPart, StoreValue } from './store.js';
 export { produce } from './produce.js';
