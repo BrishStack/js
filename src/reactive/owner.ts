@@ -1,7 +1,6 @@
 import {
   createOwnerNode,
   dispatchError,
-  disposeNode,
   getOwnerNode,
   queueMount,
   runRoot,

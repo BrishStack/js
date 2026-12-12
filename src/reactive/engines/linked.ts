@@ -167,7 +167,7 @@ function adopt(parent: Owner, node: Owner): void {
  * stays live (see `createComputation`). It keeps its parent for handlers and context.
  */
 export function createOwnerNode(parent: OwnerNode | null): OwnerNode {
-  const disposed = parent !== null && parent.disposed;
+  const disposed = parent?.disposed === true;
   const node: Owner = {
     parent: parent as Owner | null,
     cleanups: null,
@@ -383,7 +383,7 @@ export function createSourceNode<T>(value: T, equals: EqualsFn<T>): SourceNode<T
  */
 function createComputation(fn: () => unknown, kind: number, equals: EqualsFn<unknown>): Computation {
   const parent = currentOwner;
-  const disposed = parent !== null && parent.disposed;
+  const disposed = parent?.disposed === true;
   const node: Computation = {
     parent,
     cleanups: null,

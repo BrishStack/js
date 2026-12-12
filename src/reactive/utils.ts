@@ -45,6 +45,7 @@ export function on<S, T>(
     prevInput = input;
     if (skip) return undefined;
     // memo and effect call this without an argument: then fn gets its own last result.
+    // biome-ignore lint/complexity/noArguments: tells a call without an argument from an explicit `undefined`; a rest parameter would also change the returned function's length.
     const previous = arguments.length > 0 ? prev : prevValue;
     return (prevValue = untrack(() => fn(input, previousInput, previous)));
   };

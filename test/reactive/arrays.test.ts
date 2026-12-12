@@ -290,6 +290,7 @@ describe('mapArray', () => {
   test('mapArray: sparse arrays and holes do not crash', () => {
     const t = setupMap<{ id: string } | undefined>([a]);
     t.mapped();
+    // biome-ignore lint/suspicious/noSparseArray: the hole is what this test is about.
     const sparse = [a, , b];
     t.setList(sparse);
     expect(t.items()).toEqual([a, undefined, b]);

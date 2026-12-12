@@ -252,7 +252,7 @@ export function mapArray<T, U>(
     const newKeys: readonly unknown[] = nextKeys;
 
     // Common prefix and suffix.
-    const min = len < newLen ? len : newLen;
+    const min = Math.min(len, newLen);
     let start = 0;
     while (start < min && keys[start] === newKeys[start]) start++;
     let end = len - 1;
@@ -497,7 +497,7 @@ export function indexArray<T, U>(
     }
 
     // Update the kept positions. A function item is wrapped so the setter stores it as a value.
-    const kept = len < newLen ? len : newLen;
+    const kept = Math.min(len, newLen);
     for (let i = 0; i < kept; i++) {
       const item = items[i]!;
       if (typeof item === 'function') setters[i]!(() => item);

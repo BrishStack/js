@@ -2,6 +2,7 @@ import { memo } from './signal.js';
 import type { Accessor } from './types.js';
 
 type Source = object | null | undefined | false;
+// biome-ignore lint/complexity/noBannedTypes: `{}` is the identity for intersections and merges; `object` or `unknown` would change the inferred props types.
 type Obj<S> = S extends object ? S : {};
 
 type Merge2<A, B> = {
@@ -21,7 +22,8 @@ export type MergeProps<T extends readonly Source[]> = T extends readonly [infer 
   ? R extends readonly []
     ? Obj<H>
     : Merge2<Obj<H>, MergeProps<R>>
-  : {};
+  : // biome-ignore lint/complexity/noBannedTypes: an empty merge is the empty props type `{}`, as in Solid.
+    {};
 
 function enumerableKeys(source: object): (string | symbol)[] {
   return Reflect.ownKeys(source).filter((key) => Object.getOwnPropertyDescriptor(source, key)?.enumerable);
@@ -80,7 +82,7 @@ export function splitProps<T extends object, const G extends readonly (readonly 
   const result: object[] = keys.map((group) => {
     const picked = {};
     for (const key of group as readonly (string | symbol)[]) {
-      if (claimed.has(key) || !Object.prototype.hasOwnProperty.call(props, key)) continue;
+      if (claimed.has(key) || !Object.hasOwn(props, key)) continue;
       claimed.add(key);
       forward(picked, key);
     }
