@@ -324,7 +324,7 @@ describe('mapArray', () => {
     expect(mapped()).toEqual(['x0', 'y1']);
   });
 
-  test('mapArray: disposal order (new rows are created before leaving rows are disposed)', () => {
+  test('mapArray: disposal order (leaving rows are disposed before new rows are created)', () => {
     const [list, setList] = signal<List<string>>(['a', 'b', 'c']);
     const log: string[] = [];
     const dispose = createRoot((d) => {
@@ -339,7 +339,7 @@ describe('mapArray', () => {
     expect(log).toEqual(['map a', 'map b', 'map c']);
     log.length = 0;
     setList(['d', 'a', 'e']);
-    expect(log).toEqual(['map d', 'map e', 'clean b', 'clean c']);
+    expect(log).toEqual(['clean b', 'clean c', 'map d', 'map e']);
     log.length = 0;
     dispose();
     expect(log).toEqual(['clean a', 'clean d', 'clean e']);
@@ -374,6 +374,8 @@ describe('mapArray', () => {
     // The failing row, then the row created before it in this update, were disposed; a and b are intact.
     expect(created).toEqual(['a', 'b', 'c', 'bad']);
     expect(cleaned).toEqual(['bad', 'c']);
+    // The next read shows the surviving rows, in the order of the failed list.
+    expect(mapped()).toEqual(['A', 'B']);
     setList(['b', 'd', 'a']);
     expect(mapped()).toEqual(['B', 'D', 'A']);
     expect(created).toEqual(['a', 'b', 'c', 'bad', 'd']);
@@ -381,23 +383,164 @@ describe('mapArray', () => {
   });
 
   test('mapArray: an error in mapFn goes to catchError around the mapArray call', () => {
-    const [list, setList] = signal<List<number>>([1]);
+    const [list, setList] = signal<List<number>>([1, 2]);
     const errors: unknown[] = [];
+    const cleaned: number[] = [];
     let mapped!: Accessor<number[]>;
     createRoot(() => {
       catchError(() => {
         mapped = mapArray(list, (item) => {
+          onCleanup(() => cleaned.push(item));
           if (item < 0) throw new Error('negative');
           return item;
         });
       }, (err) => errors.push((err as Error).message));
     });
-    expect(mapped()).toEqual([1]);
-    setList([1, -1]);
-    expect(mapped()).toEqual([1]);
+    expect(mapped()).toEqual([1, 2]);
+    setList([-1, 2]);
+    // Handled: the same read already shows only the live rows (1 left the list and was disposed).
+    expect(mapped()).toEqual([2]);
     expect(errors).toEqual(['negative']);
-    setList([2, 1]);
-    expect(mapped()).toEqual([2, 1]);
+    expect(cleaned).toEqual([1, -1]);
+    setList([2, 3]);
+    expect(mapped()).toEqual([2, 3]);
+    expect(cleaned).toEqual([1, -1]);
+  });
+
+  test('mapArray: a leaving row is cleaned up before its replacement registers (no key, immutable replace)', () => {
+    const registry = new Map<number, { id: number; v: number }>();
+    const [list, setList] = signal<List<{ id: number; v: number }>>([{ id: 1, v: 1 }]);
+    const mapped = createRoot(() =>
+      mapArray(list, (item) => {
+        registry.set(item.id, item);
+        onCleanup(() => registry.delete(item.id));
+        return item.v;
+      }),
+    );
+    expect(mapped()).toEqual([1]);
+    const next = { id: 1, v: 2 };
+    setList([next]);
+    expect(mapped()).toEqual([2]);
+    expect(registry.get(1)).toBe(next);
+  });
+
+  test('mapArray: rows and the fallback hand over in order (the leaving one is cleaned first)', () => {
+    let focus: string | null = null;
+    const take = (who: string) => {
+      focus = who;
+      onCleanup(() => { if (focus === who) focus = null; else focus = `stolen from ${who}`; });
+    };
+    const [list, setList] = signal<List<string>>([]);
+    const mapped = createRoot(() =>
+      mapArray(list, (item) => { take('row'); return item; }, { fallback: () => { take('fallback'); return 'none'; } }),
+    );
+    expect(mapped()).toEqual(['none']);
+    expect(focus).toBe('fallback');
+    setList(['a']);
+    expect(mapped()).toEqual(['a']);
+    expect(focus).toBe('row');
+    setList([]);
+    expect(mapped()).toEqual(['none']);
+    expect(focus).toBe('fallback');
+  });
+
+  test('mapArray: after a failed update the state holds exactly the live rows and the next change works', () => {
+    const [list, setList] = signal<List<string>>(['a', 'b', 'c']);
+    const log: string[] = [];
+    const rows = new Map<string, { item: string; index: Accessor<number> }>();
+    const mapped = createRoot(() =>
+      mapArray(list, (item, index) => {
+        log.push(`map ${item}`);
+        onCleanup(() => log.push(`clean ${item}`));
+        if (item === 'bad') throw new Error('bad item');
+        const row = { item, index };
+        rows.set(item, row);
+        return row;
+      }),
+    );
+    expect(mapped().map((row) => row.item)).toEqual(['a', 'b', 'c']);
+    log.length = 0;
+    setList(['c', 'x', 'bad', 'a']);
+    expect(() => mapped()).toThrow('bad item');
+    // b left and was cleaned first; then x was created, bad failed; bad and x were disposed.
+    expect(log).toEqual(['clean b', 'map x', 'map bad', 'clean bad', 'clean x']);
+    const survivors = mapped();
+    expect(survivors.map((row) => row.item)).toEqual(['c', 'a']);
+    expect(survivors[0]).toBe(rows.get('c'));
+    expect(survivors[1]).toBe(rows.get('a'));
+    expect(survivors.map((row) => row.index())).toEqual([0, 1]);
+    expect(mapped()).toBe(survivors);
+    log.length = 0;
+    setList(['a', 'y']);
+    expect(mapped().map((row) => row.item)).toEqual(['a', 'y']);
+    expect(mapped().map((row) => row.index())).toEqual([0, 1]);
+    expect(log).toEqual(['clean c', 'map y']);
+    log.length = 0;
+    setList(['b', 'a']);
+    expect(mapped().map((row) => row.item)).toEqual(['b', 'a']);
+    expect(log).toEqual(['clean y', 'map b']);
+  });
+
+  test('mapArray: a failed update that removed every row leaves an empty result, then recovers', () => {
+    const [list, setList] = signal<List<string>>(['a']);
+    const cleaned: string[] = [];
+    const mapped = createRoot(() =>
+      mapArray(list, (item) => {
+        onCleanup(() => cleaned.push(item));
+        if (item === 'bad') throw new Error('bad item');
+        return item;
+      }),
+    );
+    expect(mapped()).toEqual(['a']);
+    setList(['bad']);
+    expect(() => mapped()).toThrow('bad item');
+    expect(cleaned).toEqual(['a', 'bad']);
+    expect(mapped()).toEqual([]);
+    setList(['b', 'a']);
+    expect(mapped()).toEqual(['b', 'a']);
+  });
+
+  test('mapArray: an unhandled cleanup error of a leaving row reaches the reader after the update completes', () => {
+    const [list, setList] = signal<List<string>>(['a', 'b', 'c']);
+    const created: string[] = [];
+    const mapped = createRoot(() =>
+      mapArray(list, (item) => {
+        created.push(item);
+        onCleanup(() => { if (item === 'b') throw new Error('cleanup b'); });
+        return item;
+      }),
+    );
+    expect(mapped()).toEqual(['a', 'b', 'c']);
+    setList(['c', 'd', 'a']);
+    expect(() => mapped()).toThrow('cleanup b');
+    expect(mapped()).toEqual(['c', 'd', 'a']);
+    setList(['d']);
+    expect(mapped()).toEqual(['d']);
+    expect(created).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  test('mapArray: a throwing key function leaves every row untouched and the next change works', () => {
+    const [list, setList] = signal<List<{ id: number }>>([{ id: 1 }, { id: 2 }]);
+    const cleaned: number[] = [];
+    let created = 0;
+    const mapped = createRoot(() =>
+      mapArray(list, (item) => { created++; onCleanup(() => cleaned.push(item.id)); return item.id; }, {
+        key: (item) => {
+          if (item.id < 0) throw new Error('bad key');
+          return item.id;
+        },
+      }),
+    );
+    const before = mapped();
+    expect(before).toEqual([1, 2]);
+    setList([{ id: 2 }, { id: -1 }]);
+    expect(() => mapped()).toThrow('bad key');
+    expect(cleaned).toEqual([]);
+    expect(mapped()).toBe(before);
+    setList([{ id: 2 }, { id: 3 }]);
+    expect(mapped()).toEqual([2, 3]);
+    expect(cleaned).toEqual([1]);
+    expect(created).toBe(3);
   });
 
   test('undefined, null and false input give an empty result, and fallback is shown only for those and for []', () => {
@@ -575,6 +718,43 @@ describe('indexArray', () => {
     setList(undefined);
     expect(mapped()).toEqual(['none']);
     expect(cleaned).toEqual(['fallback', 'a', 'b']);
+  });
+
+  test('indexArray: the fallback is cleaned up before the first row is created, and rows before the fallback', () => {
+    const log: string[] = [];
+    const [list, setList] = signal<List<string>>([]);
+    const mapped = createRoot(() =>
+      indexArray(list, (item, index) => {
+        log.push(`map ${index}`);
+        onCleanup(() => log.push(`clean ${index}`));
+        return item;
+      }, { fallback: () => { log.push('fallback'); onCleanup(() => log.push('clean fallback')); return () => 'none'; } }),
+    );
+    mapped();
+    setList(['a', 'b']);
+    mapped();
+    setList([]);
+    mapped();
+    expect(log).toEqual(['fallback', 'clean fallback', 'map 0', 'map 1', 'clean 0', 'clean 1', 'fallback']);
+  });
+
+  test('indexArray: a failed first growth disposes the fallback and leaves an empty result, then recovers', () => {
+    const [list, setList] = signal<List<string>>([]);
+    const log: string[] = [];
+    const mapped = createRoot(() =>
+      indexArray(list, (item) => {
+        const value = item();
+        if (value === 'bad') throw new Error('bad slot');
+        return value;
+      }, { fallback: () => { onCleanup(() => log.push('clean fallback')); return 'none'; } }),
+    );
+    expect(mapped()).toEqual(['none']);
+    setList(['ok', 'bad']);
+    expect(() => mapped()).toThrow('bad slot');
+    expect(log).toEqual(['clean fallback']);
+    expect(mapped()).toEqual([]);
+    setList(['ok']);
+    expect(mapped()).toEqual(['ok']);
   });
 
   test('indexArray: an error in mapFn while growing leaves existing slots untouched', () => {

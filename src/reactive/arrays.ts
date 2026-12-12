@@ -1,4 +1,4 @@
-import { createOwnerNode, disposeNode, type OwnerNode } from './graph.js';
+import { createOwnerNode, dispatchError, disposeNode, type OwnerNode } from './graph.js';
 import { getOwner, onCleanup, runWithOwner } from './owner.js';
 import { memo, signal, untrack } from './signal.js';
 import type { Accessor, Setter } from './types.js';
@@ -41,6 +41,52 @@ function runInRow<U>(parent: OwnerNode | null, fn: () => U, rows: (OwnerNode | n
 }
 
 /**
+ * The memo behind `mapArray` and `indexArray`. `reconcile` brings the rows up to date
+ * with `items` and returns them. When it fails after it has already changed the rows,
+ * it first commits a consistent state (only live rows) and then calls `fail`:
+ *
+ * - a handler (`catchError`) around the `mapArray` call takes the error, and this read
+ *   returns the live rows;
+ * - otherwise the error is thrown to the reader, and the memo is marked stale so the
+ *   next read returns the live rows without retrying the failed list.
+ */
+function listMemo<T, U>(
+  list: Accessor<ListInput<T>>,
+  owner: OwnerNode | null,
+  reconcile: (items: readonly T[], fail: (err: unknown) => U[]) => U[],
+  current: () => U[],
+): Accessor<U[]> {
+  const [version, bump] = signal<undefined>(undefined, { equals: false });
+  let failed: readonly T[] | null = null;
+  let input: readonly T[] = EMPTY;
+  const fail = (err: unknown): U[] => {
+    let handled = false;
+    try {
+      handled = dispatchError(owner, err);
+    } catch (next) {
+      // Every handler rethrew: the last error is the one the reader gets.
+      err = next;
+    }
+    if (handled) return current();
+    failed = input;
+    bump(undefined);
+    throw err;
+  };
+  const run = (): U[] => reconcile(input, fail);
+  return memo(() => {
+    version();
+    const items = list() || EMPTY;
+    if (items === failed) {
+      failed = null;
+      return current();
+    }
+    failed = null;
+    input = items;
+    return untrack(run);
+  });
+}
+
+/**
  * Map a reactive list to rows, one row per item (by identity, or by `options.key`).
  *
  * - `mapFn` runs untracked, once per item, inside the row's own owner (a child of the
@@ -55,10 +101,18 @@ function runInRow<U>(parent: OwnerNode | null, fn: () => U, rows: (OwnerNode | n
  *   see the new object). Duplicate items or keys each get their own row.
  * - `undefined`, `null`, `false` and `[]` give `[]`, or `[fallback()]` when a fallback is
  *   given (in its own owner, disposed when items arrive).
- * - New rows are created before leaving rows are disposed. If `mapFn` throws, the rows
- *   created by that update are disposed, the previous rows stay as they were, and the
- *   error goes to the reader through the usual error path; the next change starts from
- *   the previous list.
+ * - Leaving rows (and the fallback) are disposed before new rows are created, so a new
+ *   row can take over what a leaving one held (a registry entry, a lock, focus).
+ *
+ * Errors. A throwing `key` function changes nothing. When `mapFn` (or the fallback)
+ * throws, the leaving rows are already disposed, so the update cannot be undone; instead
+ * the failing row and the rows created earlier in the same update are disposed, and the
+ * state becomes the surviving rows: the kept rows, in the order of the failed list (their
+ * `index` updated). Unhandled cleanup errors of leaving rows are treated the same way,
+ * after the update completes. The error goes to a `catchError` around the `mapArray`
+ * call (that read then returns the surviving rows) or else is thrown to the reader (the
+ * next read returns the surviving rows). The fallback is not shown for an empty set of
+ * survivors. The next list change reconciles against the survivors as usual.
  */
 export function mapArray<T, U>(
   list: Accessor<ListInput<T>>,
@@ -88,7 +142,6 @@ export function mapArray<T, U>(
   const sources: number[] = [];
   const removed: number[] = [];
 
-  let input: readonly T[] = EMPTY;
   let rowItem: T;
   let rowIndex = 0;
   const runMapper = (): U => {
@@ -112,23 +165,72 @@ export function mapArray<T, U>(
     return runInRow(owner, runMapper, nextOwners, at);
   }
 
-  function reconcile(): U[] {
-    const items = input;
-    input = EMPTY;
+  /** Make the spare buffers (filled up to `newLen`) current. */
+  function swapBuffers(newLen: number, swapKeys: boolean): void {
+    nextOwners.length = newLen;
+    const spareOwners = owners;
+    owners = nextOwners;
+    nextOwners = spareOwners;
+    if (hasIndex) {
+      nextSetters.length = newLen;
+      const spareSetters = setters;
+      setters = nextSetters;
+      nextSetters = spareSetters;
+    }
+    if (swapKeys) {
+      nextKeys.length = newLen;
+      const spareKeys = keys;
+      keys = nextKeys;
+      nextKeys = spareKeys;
+    }
+  }
+
+  /**
+   * After a failed update: keep only the rows that were reused (prefix, suffix and matched
+   * middle rows), in their new order. Removed and newly created rows are already disposed.
+   */
+  function keepSurvivors(newLen: number, start: number, end: number, newEnd: number): void {
+    const shift = newLen - len;
+    const kept: U[] = [];
+    let n = 0;
+    for (let k = 0; k < newLen; k++) {
+      const i = k < start ? k : k > newEnd ? k - shift : start > end ? -1 : sources[k - start]!;
+      if (i < 0) continue;
+      kept.push(mapped[i]!);
+      nextOwners[n] = owners[i]!;
+      nextKeys[n] = keys[i];
+      if (hasIndex) nextSetters[n] = setters[i]!;
+      n++;
+    }
+    swapBuffers(n, true);
+    if (hasIndex) for (let p = 0; p < n; p++) setters[p]!(p);
+    len = n;
+    mapped = kept;
+  }
+
+  function reconcile(items: readonly T[], fail: (err: unknown) => U[]): U[] {
     const newLen = items.length;
+    let failure: Failure | null = null;
 
     if (newLen === 0) {
       if (len === 0 && (fallbackOwner !== null || fallback === undefined)) return mapped;
-      const next: U[] = fallback === undefined ? [] : [createFallback()];
-      let failure: Failure | null = null;
       for (let i = 0; i < len; i++) failure = disposeInto(owners[i]!, failure);
       len = 0;
       keys.length = 0;
       owners.length = 0;
       setters.length = 0;
-      mapped = next;
-      if (failure !== null) throw failure.err;
-      return mapped;
+      nextKeys.length = 0;
+      nextOwners.length = 0;
+      nextSetters.length = 0;
+      mapped = [];
+      if (fallback !== undefined) {
+        try {
+          mapped = [createFallback()];
+        } catch (err) {
+          failure ??= { err };
+        }
+      }
+      return failure === null ? mapped : fail(failure.err);
     }
 
     let newKeys: readonly unknown[] = items;
@@ -186,7 +288,19 @@ export function mapArray<T, U>(
       positions.clear();
     }
 
-    // Build the new rows. Nothing below changes the current state until every row exists.
+    // Dispose the leaving rows and the fallback first.
+    for (let r = 0; r < removedCount; r++) {
+      const i = removed[r]!;
+      failure = disposeInto(owners[i]!, failure);
+      owners[i] = null;
+      if (hasIndex) setters[i] = null;
+    }
+    if (fallbackOwner !== null) {
+      failure = disposeInto(fallbackOwner, failure);
+      fallbackOwner = null;
+    }
+
+    // Build the new rows.
     const next = new Array<U>(newLen);
     const shift = newLen - len;
     nextOwners.length = newLen;
@@ -215,28 +329,16 @@ export function mapArray<T, U>(
         }
       }
     } catch (err) {
+      rowItem = undefined as T;
       for (let k = start; k < j; k++) {
         if (start > end || sources[k - start] === -1) disposeQuietly(nextOwners[k]!);
       }
-      nextOwners.length = 0;
-      nextSetters.length = 0;
-      rowItem = undefined as T;
-      throw err;
+      keepSurvivors(newLen, start, end, newEnd);
+      return fail(failure === null ? err : failure.err);
     }
     rowItem = undefined as T;
 
     // Commit.
-    let failure: Failure | null = null;
-    for (let r = 0; r < removedCount; r++) {
-      const i = removed[r]!;
-      failure = disposeInto(owners[i]!, failure);
-      owners[i] = null;
-      if (hasIndex) setters[i] = null;
-    }
-    if (fallbackOwner !== null) {
-      failure = disposeInto(fallbackOwner, failure);
-      fallbackOwner = null;
-    }
     if (hasIndex) {
       if (start <= end) {
         for (let k = start; k <= newEnd; k++) {
@@ -246,26 +348,14 @@ export function mapArray<T, U>(
       }
       if (shift !== 0) for (let k = newEnd + 1; k < newLen; k++) nextSetters[k]!(k);
     }
-    if (keyFn !== undefined) {
-      const spare = keys;
-      keys = nextKeys;
-      nextKeys = spare;
-    } else {
+    if (keyFn === undefined) {
       for (let k = start; k < newLen; k++) keys[k] = items[k];
       keys.length = newLen;
     }
-    const spareOwners = owners;
-    owners = nextOwners;
-    nextOwners = spareOwners;
-    if (hasIndex) {
-      const spareSetters = setters;
-      setters = nextSetters;
-      nextSetters = spareSetters;
-    }
+    swapBuffers(newLen, keyFn !== undefined);
     len = newLen;
     mapped = next;
-    if (failure !== null) throw failure.err;
-    return mapped;
+    return failure === null ? mapped : fail(failure.err);
   }
 
   onCleanup(() => {
@@ -281,10 +371,7 @@ export function mapArray<T, U>(
     fallbackOwner = null;
   });
 
-  return memo(() => {
-    input = list() || EMPTY;
-    return untrack(reconcile);
-  });
+  return listMemo(list, owner, reconcile, () => mapped);
 }
 
 function sameRange(a: readonly unknown[], b: readonly unknown[], from: number, to: number): boolean {
@@ -298,8 +385,11 @@ function sameRange(a: readonly unknown[], b: readonly unknown[], from: number, t
  * inside the row's own owner (as in `mapArray`). A changed item updates the row's
  * accessor and keeps the row; shrinking disposes only the trailing rows; growing calls
  * `mapFn` only for the new positions. Empty input and the fallback work as in
- * `mapArray`. If `mapFn` throws while growing, the rows created by that update are
- * disposed and the existing rows keep their items.
+ * `mapArray`, and leaving rows (or the fallback) are disposed before new ones are
+ * created. If `mapFn` throws while growing, the rows created by that update are disposed
+ * and the existing rows keep their previous items; the error is reported as in
+ * `mapArray` (the surviving rows are the existing ones; a fallback disposed by the
+ * failed update is not re-created).
  */
 export function indexArray<T, U>(
   list: Accessor<ListInput<T>>,
@@ -315,7 +405,6 @@ export function indexArray<T, U>(
   let setters: Setter<T>[] = [];
   let fallbackOwner: OwnerNode | null = null;
 
-  let input: readonly T[] = EMPTY;
   let rowItem: T;
   let rowIndex = 0;
   const runMapper = (): U => {
@@ -332,25 +421,40 @@ export function indexArray<T, U>(
     return value;
   }
 
-  function reconcile(): U[] {
-    const items = input;
-    input = EMPTY;
+  function reconcile(items: readonly T[], fail: (err: unknown) => U[]): U[] {
     const newLen = items.length;
+    let failure: Failure | null = null;
 
     if (newLen === 0) {
       if (len === 0 && (fallbackOwner !== null || fallback === undefined)) return mapped;
-      const next: U[] = fallback === undefined ? [] : [createFallback()];
-      let failure: Failure | null = null;
       for (let i = 0; i < len; i++) failure = disposeInto(owners[i]!, failure);
       len = 0;
       owners.length = 0;
       setters.length = 0;
-      mapped = next;
-      if (failure !== null) throw failure.err;
-      return mapped;
+      mapped = [];
+      if (fallback !== undefined) {
+        try {
+          mapped = [createFallback()];
+        } catch (err) {
+          failure ??= { err };
+        }
+      }
+      return failure === null ? mapped : fail(failure.err);
     }
 
+    // Dispose the trailing rows (when shrinking) and the fallback first.
     let next = mapped;
+    if (newLen < len) {
+      for (let i = newLen; i < len; i++) failure = disposeInto(owners[i]!, failure);
+      owners.length = newLen;
+      setters.length = newLen;
+      next = mapped.slice(0, newLen);
+    }
+    if (fallbackOwner !== null) {
+      failure = disposeInto(fallbackOwner, failure);
+      fallbackOwner = null;
+    }
+
     if (newLen > len) {
       next = new Array<U>(newLen);
       for (let i = 0; i < len; i++) next[i] = mapped[i]!;
@@ -362,15 +466,15 @@ export function indexArray<T, U>(
           next[j] = runInRow(owner, runMapper, owners, j);
         }
       } catch (err) {
+        rowItem = undefined as T;
         for (let k = len; k < j; k++) disposeQuietly(owners[k]!);
         owners.length = len;
         setters.length = len;
-        rowItem = undefined as T;
-        throw err;
+        // The existing rows survive unchanged; a fallback shown before was disposed.
+        if (len === 0) mapped = [];
+        return fail(failure === null ? err : failure.err);
       }
       rowItem = undefined as T;
-    } else if (newLen < len) {
-      next = mapped.slice(0, newLen);
     }
 
     // Update the kept positions. A function item is wrapped so the setter stores it as a value.
@@ -380,21 +484,9 @@ export function indexArray<T, U>(
       if (typeof item === 'function') setters[i]!(() => item);
       else setters[i]!(item);
     }
-
-    let failure: Failure | null = null;
-    for (let i = newLen; i < len; i++) failure = disposeInto(owners[i]!, failure);
-    if (newLen < len) {
-      owners.length = newLen;
-      setters.length = newLen;
-    }
-    if (fallbackOwner !== null) {
-      failure = disposeInto(fallbackOwner, failure);
-      fallbackOwner = null;
-    }
     len = newLen;
     mapped = next;
-    if (failure !== null) throw failure.err;
-    return mapped;
+    return failure === null ? mapped : fail(failure.err);
   }
 
   onCleanup(() => {
@@ -405,8 +497,5 @@ export function indexArray<T, U>(
     fallbackOwner = null;
   });
 
-  return memo(() => {
-    input = list() || EMPTY;
-    return untrack(reconcile);
-  });
+  return listMemo(list, owner, reconcile, () => mapped);
 }
