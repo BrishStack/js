@@ -87,7 +87,8 @@ let spareUserQueue: QueueEntry[] = [];
 
 // Reused explicit stack for marking.
 const markStack: (Link | null)[] = [];
-// Reused explicit stack for the CHECK walk.
+// Reused explicit stack for the CHECK walk: the nodes that descended into the node
+// being checked, with each one's walk state, in parallel arrays (see updateIfStale).
 const checkNodes: (Computation | null)[] = [];
 const checkLinks: (Link | null)[] = [];
 const checkFailures: (Failure | null)[] = [];
@@ -376,10 +377,19 @@ function markObservers(source: Source, state: number): void {
 /**
  * Bring a stale computation up to date. A DIRTY node re-runs. A CHECK node first
  * brings its memo sources up to date, in order, and re-runs only if one of them
- * changed (which marks it DIRTY). The walk over CHECK memos uses an explicit stack.
- * A memo source that fails is the node's error: every other stale memo source is
- * still brought up to date, then the node becomes CLEAN (it stays subscribed, so it
- * retries on the next change) and the error goes to its handler or is thrown.
+ * changed (which marks it DIRTY). The walk over CHECK memos is iterative: the node
+ * being checked is in locals, and the nodes it descended from are saved on the check
+ * stack (`saveCheckFrame`). Each step scans the node's sources: a DIRTY memo source
+ * runs, a CHECK memo source is descended into. When the scan ends, the sources are
+ * scanned again if a memo run wrote a signal meanwhile (bounded, see
+ * `stopRechecking`); then the node is settled (`settleChecked`) and the node below
+ * resumes with its outcome. A memo source that fails is the node's error: every other
+ * stale memo source is still brought up to date, then the node becomes CLEAN (it stays
+ * subscribed, so it retries on the next change) and the error goes to its handler or
+ * is thrown.
+ *
+ * The scan loop stays inline: as a separate function it made the 1,000-memo chain
+ * benchmark about 10% slower (one call per level of the walk).
  */
 function updateIfStale(node: Computation): void {
   const state = node.flags & STATE;
@@ -387,96 +397,69 @@ function updateIfStale(node: Computation): void {
     runComputation(node);
     return;
   }
-  if (state === CLEAN) return;
+  if (state === CHECK) checkWalk(node);
+}
+
+/** The CHECK walk of `updateIfStale`, from a CHECK node. */
+function checkWalk(node: Computation): void {
   const base = checkTop;
   let current = node;
   let link = node.depsHead;
   let failure: Failure | null = null;
-  // `writeCounter` when the walk of `current` started, and how often its sources were walked again.
+  // `writeCounter` when the scan of `current` started, and how often its sources were scanned again.
   let writes = writeCounter;
   let rewalks = 0;
   try {
     for (;;) {
-      let descended = false;
+      // Scan the sources from `link`. A failing DIRTY memo source does not stop the scan:
+      // every other stale memo source must still be brought up to date, or later writes
+      // to its sources would find it DIRTY and stop there. The scan stops at a CHECK memo
+      // source (descend), or when `current` became DIRTY (re-running it re-reads the rest).
       while (link !== null) {
         const source = link.source;
-        link = link.nextDep;
-        if ((source.flags & MEMO) === 0) continue;
-        const memo = source as Computation;
-        const memoState = memo.flags & STATE;
-        if (memoState !== CLEAN && !memo.disposed) {
-          if (memoState === CHECK) {
-            checkNodes[checkTop] = current;
-            checkLinks[checkTop] = link;
-            checkFailures[checkTop] = failure;
-            checkWrites[checkTop] = writes;
-            checkRewalks[checkTop] = rewalks;
-            checkTop++;
-            current = memo;
-            link = memo.depsHead;
-            failure = null;
-            writes = writeCounter;
-            rewalks = 0;
-            descended = true;
+        if ((source.flags & MEMO) !== 0) {
+          const memo = source as Computation;
+          const memoState = memo.flags & STATE;
+          if (memoState !== CLEAN && !memo.disposed) {
+            if (memoState === CHECK) break;
+            try {
+              runComputation(memo);
+            } catch (err) {
+              failure ??= { err };
+            }
+          }
+          if (failure === null && (current.flags & STATE) === DIRTY) {
+            link = null;
             break;
           }
-          try {
-            runComputation(memo);
-          } catch (err) {
-            // Keep going: every other stale memo source must still be brought up to date,
-            // or later writes to its sources would find it DIRTY and stop there.
-            failure ??= { err };
-          }
         }
-        // A changed memo marked this node DIRTY; re-running re-reads the rest.
-        if (failure === null && (current.flags & STATE) === DIRTY) break;
+        link = link.nextDep;
       }
-      if (descended) continue;
-
-      // `current` has been checked: settle it. If a memo run during the walk wrote a
-      // signal, a source checked earlier may be stale again (that mark stopped at this
-      // CHECK node), so its sources are checked again first; a re-run reads them anyway.
-      // Memos that keep writing each other's sources would make this loop forever, so
-      // it is bounded; and a node that fails flags its stale sources instead (as an
-      // aborted flush does), so the next write still reaches it.
+      if (link !== null) {
+        // `link.source` is a CHECK memo: check it first, then resume after it.
+        const memo = link.source as Computation;
+        saveCheckFrame(current, link.nextDep, failure, writes, rewalks);
+        current = memo;
+        link = memo.depsHead;
+        failure = null;
+        writes = writeCounter;
+        rewalks = 0;
+        continue;
+      }
+      // A memo run during the scan wrote a signal: a source checked earlier may be stale
+      // again (that mark stopped at this CHECK node), so check the sources again first.
+      // A DIRTY node re-runs and reads them anyway.
       if (writes !== writeCounter && (failure !== null || (current.flags & STATE) !== DIRTY)) {
         if (failure === null && ++rewalks < MAX_MEMO_RUNS) {
           writes = writeCounter;
           link = current.depsHead;
           continue;
         }
-        failure ??= {
-          err: new Error(
-            `A memo keeps invalidating itself or other memos: their sources were checked ${MAX_MEMO_RUNS} times in a row`,
-          ),
-        };
-        flagStaleSources([current]);
+        failure = stopRechecking(current, failure);
       }
-      let threw = false;
-      let error: unknown;
-      if (failure !== null) {
-        current.flags &= ~STATE;
-        try {
-          if (!dispatchError(current, failure.err)) {
-            threw = true;
-            error = failure.err;
-          }
-        } catch (err) {
-          threw = true;
-          error = err;
-        }
-      } else if ((current.flags & STATE) === DIRTY) {
-        try {
-          runComputation(current);
-        } catch (err) {
-          threw = true;
-          error = err;
-        }
-      } else {
-        current.flags &= ~STATE;
-      }
+      const outcome = settleChecked(current, failure);
       if (checkTop === base) {
-        if (threw) throw error;
+        if (outcome !== null) throw outcome.err;
         return;
       }
       // Resume the node that descended into `current`.
@@ -486,20 +469,79 @@ function updateIfStale(node: Computation): void {
       failure = checkFailures[checkTop]!;
       writes = checkWrites[checkTop]!;
       rewalks = checkRewalks[checkTop]!;
-      checkNodes[checkTop] = null;
-      checkLinks[checkTop] = null;
-      checkFailures[checkTop] = null;
-      if (threw) failure ??= { err: error };
+      clearCheckFrame(checkTop);
+      failure ??= outcome;
+      // The settled memo changed and marked this node DIRTY: stop scanning, re-run it.
       if (failure === null && (current.flags & STATE) === DIRTY) link = null;
     }
   } finally {
-    while (checkTop > base) {
-      checkTop--;
-      checkNodes[checkTop] = null;
-      checkLinks[checkTop] = null;
-      checkFailures[checkTop] = null;
+    while (checkTop > base) clearCheckFrame(--checkTop);
+  }
+}
+
+/** Push the node being checked (with where its scan stopped) while the walk checks one of its sources. */
+function saveCheckFrame(
+  node: Computation,
+  link: Link | null,
+  failure: Failure | null,
+  writes: number,
+  rewalks: number,
+): void {
+  checkNodes[checkTop] = node;
+  checkLinks[checkTop] = link;
+  checkFailures[checkTop] = failure;
+  checkWrites[checkTop] = writes;
+  checkRewalks[checkTop] = rewalks;
+  checkTop++;
+}
+
+/** Release the objects a popped check frame holds. */
+function clearCheckFrame(index: number): void {
+  checkNodes[index] = null;
+  checkLinks[index] = null;
+  checkFailures[index] = null;
+}
+
+/**
+ * Stop re-checking `node`'s sources: it failed, or MAX_MEMO_RUNS scans in a row found
+ * them written again (memos that keep writing each other's sources). Its stale sources
+ * are flagged, as an aborted flush does, so the next write still reaches it. Returns
+ * its failure, or the error that it keeps being invalidated.
+ */
+function stopRechecking(node: Computation, failure: Failure | null): Failure {
+  failure ??= {
+    err: new Error(
+      `A memo keeps invalidating itself or other memos: their sources were checked ${MAX_MEMO_RUNS} times in a row`,
+    ),
+  };
+  flagStaleSources([node]);
+  return failure;
+}
+
+/**
+ * Settle `node` once its sources are checked: a failure goes to its handler (the node
+ * becomes CLEAN), a DIRTY node re-runs, and otherwise the node becomes CLEAN. Returns
+ * the error to pass on (to the node below on the check stack, or thrown), or null.
+ */
+function settleChecked(node: Computation, failure: Failure | null): Failure | null {
+  if (failure !== null) {
+    node.flags &= ~STATE;
+    try {
+      return dispatchError(node, failure.err) ? null : failure;
+    } catch (err) {
+      return { err };
     }
   }
+  if ((node.flags & STATE) === DIRTY) {
+    try {
+      runComputation(node);
+    } catch (err) {
+      return { err };
+    }
+    return null;
+  }
+  node.flags &= ~STATE;
+  return null;
 }
 
 /* ------------------------------------------------------------------------ */
