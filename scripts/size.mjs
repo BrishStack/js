@@ -3,26 +3,25 @@
 //
 //   npm run build && npm run size
 //
-// Each public entry is bundled on its own. Two limits are enforced, and the
-// process exits 1 above either:
-//   - the main entry, @brishstack/js;
-//   - what @brishstack/js/store adds on top of it: a bundle of both entries
-//     minus the main entry alone, so the shared reactive engine counts once.
-// The design spec allows 10 KB for reactivity, DOM helpers and control flow
-// together, not counting the store; the headroom the main entry leaves under it
-// is printed for information.
+// Two limits are enforced, and the process exits 1 above either:
+//   - core+DOM: every export of the main entry (dist/index.js) and, once it exists,
+//     of the DOM entry (dist/web/index.js), bundled together so shared code counts once;
+//   - the store's marginal size: a bundle of core+DOM and dist/store/index.js minus
+//     core+DOM alone, so the shared reactive engine counts once.
 //
 // Environment:
-//   SIZE_MAX_MAIN   limit for the main entry, in bytes (default 6144).
-//   SIZE_MAX_STORE  limit for the store on top of it, in bytes (default 3072).
+//   SIZE_MAX_CORE_DOM  limit for core+DOM, in bytes (default 10240).
+//   SIZE_MAX_STORE     limit for the store on top of core+DOM, in bytes (default 3072).
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const MAIN = 'dist/index.js';
+const WEB = 'dist/web/index.js';
 const STORE = 'dist/store/index.js';
-const SPEC_TOTAL = 10 * 1024;
 
 function limit(name, fallback) {
   const value = Number(process.env[name] ?? fallback);
@@ -30,9 +29,14 @@ function limit(name, fallback) {
   return value;
 }
 
-async function measure(input) {
+/** Bundle, minify and gzip `export * from` each entry; returns the bytes and the metafile inputs. */
+async function measure(entries) {
+  for (const entry of entries) {
+    if (!existsSync(join(root, entry))) throw new Error(`${entry} not found: run npm run build first`);
+  }
+  const contents = entries.map((entry) => `export * from './${entry}';`).join('\n');
   const result = await build({
-    ...input,
+    stdin: { contents, resolveDir: root },
     absWorkingDir: root,
     bundle: true,
     minify: true,
@@ -45,18 +49,19 @@ async function measure(input) {
   return { bytes: gzipSync(result.outputFiles[0].contents).length, inputs: output.inputs };
 }
 
-const maxMain = limit('SIZE_MAX_MAIN', 6 * 1024);
+const maxCoreDom = limit('SIZE_MAX_CORE_DOM', 10 * 1024);
 const maxStore = limit('SIZE_MAX_STORE', 3 * 1024);
 
-const main = await measure({ entryPoints: [MAIN] });
-const store = await measure({ entryPoints: [STORE] });
-const contents = `export * from './${MAIN}';\nexport * from './${STORE}';`;
-const both = await measure({ stdin: { contents, resolveDir: root } });
-const marginal = both.bytes - main.bytes;
+// The DOM entry is optional until it is built.
+const coreDomEntries = existsSync(join(root, WEB)) ? [MAIN, WEB] : [MAIN];
+const coreDom = await measure(coreDomEntries);
+const withStore = await measure([...coreDomEntries, STORE]);
+const marginal = withStore.bytes - coreDom.bytes;
 
 console.log('min+gzip bytes');
-console.log(`@brishstack/js (${MAIN}): ${main.bytes} B`);
-console.log(`@brishstack/js/store (${STORE}): ${store.bytes} B alone, ${marginal} B on top of the main entry`);
+console.log(`core+DOM (${coreDomEntries.join(' + ')}): ${coreDom.bytes} B`);
+if (coreDomEntries.length === 1) console.log(`  (${WEB} not built: core only)`);
+console.log(`store (${STORE}): ${marginal} B on top of core+DOM`);
 console.log('');
 
 function gate(label, bytes, max, inputs) {
@@ -72,13 +77,10 @@ function gate(label, bytes, max, inputs) {
   }
 }
 
-gate('main entry', main.bytes, maxMain, main.inputs);
+gate('core+DOM', coreDom.bytes, maxCoreDom, coreDom.inputs);
 gate(
-  'store on top of the main entry',
+  'store on top of core+DOM',
   marginal,
   maxStore,
-  Object.fromEntries(Object.entries(both.inputs).filter(([module]) => !(module in main.inputs))),
+  Object.fromEntries(Object.entries(withStore.inputs).filter(([module]) => !(module in coreDom.inputs))),
 );
-
-console.log('');
-console.log(`headroom to the ${SPEC_TOTAL} B total (store not included): ${SPEC_TOTAL - main.bytes} B`);

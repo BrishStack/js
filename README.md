@@ -356,7 +356,7 @@ npm test            # unit tests
 npm run typecheck   # set TSC=/path/to/tsc to check with another TypeScript
 npm run build       # compile to dist/
 npm run bench       # speed gate against solid-js (build first)
-npm run size        # min+gzip size gate (build first)
+npm run size        # min+gzip size gate: core+DOM <= 10 KB, store <= 3 KB on top (build first)
 npm run coverage    # tests with coverage thresholds
 npm run check       # Biome lint and format check (npm run format writes)
 ```
