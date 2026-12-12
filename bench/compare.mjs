@@ -378,7 +378,8 @@ function main() {
   const maxScenario = limit('BENCH_MAX_SCENARIO', 1.25);
   const libs = ['brishstack', 'solid'];
   const ours = libs.filter((l) => l !== 'solid');
-  const rounds = Number(process.env.BENCH_ROUNDS ?? 3);
+  const rounds = limit('BENCH_ROUNDS', 3);
+  if (!Number.isInteger(rounds)) throw new Error(`BENCH_ROUNDS must be a whole number, got "${process.env.BENCH_ROUNDS}"`);
   const wanted = process.env.BENCH_SCENARIOS?.split(',').map((s) => s.trim());
   const unknown = wanted?.filter((id) => !scenarios.some((s) => s.id === id)) ?? [];
   if (unknown.length) throw new Error(`BENCH_SCENARIOS: unknown scenario "${unknown.join('", "')}"`);

@@ -9,7 +9,8 @@
 //   - what @brishstack/js/store adds on top of it: a bundle of both entries
 //     minus the main entry alone, so the shared reactive engine counts once.
 // The design spec allows 10 KB for reactivity, DOM helpers and control flow
-// together; the headroom left under it is printed for information.
+// together, not counting the store; the headroom the main entry leaves under it
+// is printed for information.
 //
 // Environment:
 //   SIZE_MAX_MAIN   limit for the main entry, in bytes (default 6144).
@@ -78,4 +79,4 @@ gate(
 );
 
 console.log('');
-console.log(`headroom to the spec's ${SPEC_TOTAL} B total: ${SPEC_TOTAL - both.bytes} B (main entry + store use ${both.bytes} B)`);
+console.log(`headroom to the spec's ${SPEC_TOTAL} B total (store not included): ${SPEC_TOTAL - main.bytes} B`);
