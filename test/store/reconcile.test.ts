@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, test } from 'vitest';
 import { mapArray } from '../../src/reactive/arrays.js';
 import { createRoot, onCleanup } from '../../src/reactive/owner.js';
 import { effect, memo } from '../../src/reactive/signal.js';
-import { reconcile, store, unwrap } from '../../src/store/index.js';
+import { produce, reconcile, store, unwrap } from '../../src/store/index.js';
 
 /** Run `fn` in an effect inside a root; returns the root's dispose. */
 function watchEffect(fn: () => void): () => void {
@@ -529,4 +529,57 @@ describe('reconcile: randomised model check', () => {
       for (const dispose of disposers) dispose();
     }
   });
+});
+
+describe('reconcile and produce types', () => {
+  interface Todo { id: number; title: string; done: boolean; note?: string }
+  interface State { todos: Todo[]; user: { name: string; tags: string[] }; count: number }
+  const initial = (): State => ({ todos: [{ id: 1, title: 'a', done: false }], user: { name: 'n', tags: [] }, count: 0 });
+
+  test('inline literal data typechecks at a path and at the root, and is applied', () => {
+    const [state, setState] = store<State>(initial());
+    setState('todos', reconcile([{ id: 1, title: 'x', done: false }, { id: 2, title: 'y', done: true }]));
+    setState('user', reconcile({ name: 'm', tags: ['t'] }));
+    setState('todos', 0, reconcile({ id: 1, title: 'z', done: true, note: 'n' }));
+    setState(reconcile({ todos: [], user: { name: 'r', tags: [] }, count: 3 }));
+    setState(reconcile({ todos: [{ id: 5, title: 'q', done: false }], user: { name: 'r', tags: ['a'] }, count: 4 }, { merge: true }));
+    expect(unwrap(state)).toEqual({ todos: [{ id: 5, title: 'q', done: false }], user: { name: 'r', tags: ['a'] }, count: 4 });
+    const typeOnly = (): void => {
+      // @ts-expect-error a field of the wrong type
+      setState('todos', reconcile([{ id: 1, title: 2, done: false }]));
+      // @ts-expect-error a missing required field
+      setState('todos', reconcile([{ id: 1, done: false }]));
+      // @ts-expect-error the wrong kind at the root
+      setState(reconcile({ count: 'x' }));
+    };
+    void typeOnly;
+    expectTypeOf(reconcile([{ id: 1 }])).returns.toEqualTypeOf<{ id: number }[]>();
+  });
+
+  test('produce typechecks at a path and at the root, and is applied', () => {
+    const [state, setState] = store<State>(initial());
+    setState('todos', produce((todos) => {
+      expectTypeOf(todos).toEqualTypeOf<Todo[]>();
+      todos.push({ id: 2, title: 'b', done: true });
+    }));
+    setState('user', produce((user) => {
+      expectTypeOf(user).toEqualTypeOf<{ name: string; tags: string[] }>();
+      user.tags.push('x');
+    }));
+    setState(produce((draft) => {
+      expectTypeOf(draft).toEqualTypeOf<State>();
+      draft.count++;
+    }));
+    expect(unwrap(state).todos.map((todo) => todo.id)).toEqual([1, 2]);
+    expect(unwrap(state).user.tags).toEqual(['x']);
+    expect(unwrap(state).count).toBe(1);
+  });
+});
+
+test('symbol keys are not reconciled: the data\'s are not copied, the state\'s are kept', () => {
+  const tag = Symbol('tag');
+  const [state, setState] = store<Record<PropertyKey, unknown>>({ a: 1, [tag]: 'kept' });
+  setState(reconcile<Record<PropertyKey, unknown>>({ b: 2, [Symbol.for('new')]: 'dropped' }));
+  expect(Reflect.ownKeys(unwrap(state))).toEqual(['b', tag]);
+  expect(unwrap(state)[tag]).toBe('kept');
 });

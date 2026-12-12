@@ -218,6 +218,8 @@ function input(value: unknown): unknown {
  *   `merge: true`: keys missing from the new data are kept and nested objects are
  *   merged; an explicit `undefined` still deletes, as in a `setState` patch.
  * - Equal data notifies nothing.
+ * - Only string keys are reconciled: symbol keys of the new data are not copied, and
+ *   symbol keys of the state are left as they are (also with `merge: false`).
  *
  * The input is only read, never mutated (frozen data is fine), and never stored:
  * new items and values are inserted as deep plain copies, so later changes to the
@@ -230,12 +232,15 @@ function input(value: unknown): unknown {
  * of the state is diffed at each of them, so it ends up holding the last of the
  * corresponding values of the input.
  *
+ * Typed as Solid's `reconcile<T extends U, U>`: `U` is the state at the setter's path
+ * and `T` the data, so inline literal data checks against the state's type.
+ *
  * Returns the state it was given, so `setState` merges nothing more. A root that
  * cannot take the new data in place (a different kind) gets a copy instead. It must be
  * given the setter's raw state: a store proxy (or a draft) is refused with a `TypeError`,
  * so read-only access to a store cannot be turned into a write.
  */
-export function reconcile<T>(value: T, options?: ReconcileOptions): (state: T) => T {
+export function reconcile<T extends U, U = T>(value: T, options?: ReconcileOptions): (state: U) => T {
   return (state) => {
     const reconciler = new Reconciler(options?.key ?? 'id', options?.merge ?? false);
     const next = input(value);
@@ -245,9 +250,9 @@ export function reconcile<T>(value: T, options?: ReconcileOptions): (state: T) =
     }
     const prev: unknown = state;
     // The root is always diffed in place when the kinds match, whatever its key.
-    if (prev === next) return state;
+    if (prev === next) return state as T;
     if (!isWrappable(prev) || !isPlain(next) || isArray(prev) !== isArray(next)) return reconciler.copy(next) as T;
     runUpdates(() => reconciler.diff(prev, next));
-    return state;
+    return state as T;
   };
 }
