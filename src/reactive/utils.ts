@@ -5,15 +5,30 @@ import type { Accessor, Setter } from './types.js';
 
 type Deps<S> = Accessor<S> | readonly Accessor<unknown>[];
 
+/** The values of a list of accessors, position by position (a tuple for a tuple of accessors). */
+export type DepValues<D extends readonly Accessor<unknown>[]> = { [K in keyof D]: ReturnType<D[K]> };
+
 function readDeps<S>(deps: Deps<S>): S {
   return (typeof deps === 'function' ? deps() : deps.map((dep) => dep())) as S;
 }
 
 /**
  * Wrap `fn` for use with `memo`/`effect`: only `deps` are tracked, `fn` runs
- * untracked. An array of deps yields an array of values. With `defer` the
- * first run only records the deps and returns `undefined`.
+ * untracked. An array of deps yields an array (a tuple) of values. `fn` gets the
+ * input, the previous input, and its own previous return value (R23; a value
+ * passed explicitly to the wrapper takes its place). With `defer` the first run
+ * only records the deps and returns `undefined`.
  */
+export function on<const D extends readonly Accessor<unknown>[], T>(
+  deps: D,
+  fn: (input: DepValues<D>, prevInput: DepValues<D> | undefined, prev: T | undefined) => T,
+  options?: { defer?: boolean },
+): (prev?: T) => T | undefined;
+export function on<S, T>(
+  deps: Accessor<S>,
+  fn: (input: S, prevInput: S | undefined, prev: T | undefined) => T,
+  options?: { defer?: boolean },
+): (prev?: T) => T | undefined;
 export function on<S, T>(
   deps: Deps<S>,
   fn: (input: S, prevInput: S | undefined, prev: T | undefined) => T,
@@ -21,29 +36,42 @@ export function on<S, T>(
 ): (prev?: T) => T | undefined {
   let first = true;
   let prevInput: S | undefined;
-  return (prev) => {
+  let prevValue: T | undefined;
+  return function (prev) {
     const input = readDeps(deps);
     const skip = first && options?.defer === true;
     const previousInput = prevInput;
     first = false;
     prevInput = input;
     if (skip) return undefined;
-    return untrack(() => fn(input, previousInput, prev));
+    // memo and effect call this without an argument: then fn gets its own last result.
+    const previous = arguments.length > 0 ? prev : prevValue;
+    return (prevValue = untrack(() => fn(input, previousInput, previous)));
   };
 }
 
 /**
  * Run `cb` when `source` changes. The callback is untracked and the initial
- * run is skipped unless `immediate`. Disposed with its owner or via the
- * returned function.
+ * run is skipped unless `immediate`. An array of sources gives `cb` an array
+ * (a tuple) of values. Disposed with its owner or via the returned function.
  */
+export function watch<const D extends readonly Accessor<unknown>[]>(
+  source: D,
+  cb: (next: DepValues<D>, prev: DepValues<D> | undefined) => void,
+  options?: { immediate?: boolean },
+): () => void;
+export function watch<S>(
+  source: Accessor<S>,
+  cb: (next: S, prev: S | undefined) => void,
+  options?: { immediate?: boolean },
+): () => void;
 export function watch<S>(
   source: Deps<S>,
   cb: (next: S, prev: S | undefined) => void,
   options?: { immediate?: boolean },
 ): () => void {
   return effect(
-    on<S, void>(source, (next, prev) => cb(next, prev), { defer: options?.immediate !== true }),
+    on<S, void>(source as Accessor<S>, (next, prev) => cb(next, prev), { defer: options?.immediate !== true }),
   );
 }
 
