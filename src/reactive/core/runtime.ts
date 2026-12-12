@@ -292,6 +292,10 @@ function pull(memo: Computation): void {
     if ((memo.flags & STATE) === DIRTY) runComputation(memo);
     else updateIfStale(memo);
   } catch (err) {
+    // Only reached for a memo that was not running (readSource throws first for one that
+    // is). A RangeError near the stack limit can skip the run's own finishRun, so clear
+    // RUNNING here, or every later read of this memo would report a cycle.
+    memo.flags &= ~RUNNING;
     failure = { err };
   }
   // Restore the depth seen on entry rather than decrementing: see "Stack overflow" in docs/engine.md.

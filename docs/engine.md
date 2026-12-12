@@ -150,9 +150,15 @@ frame's own restore step may be skipped. The engine stays usable because every f
 not a decrement, and every frame that switches the context (`runComputation`, `runRoot`, `untrack`, `runMount`)
 restores the saved owner and observer; `flush` clears `flushing` in `finally`. The outermost such frame is far from
 the limit, so it puts the state back whatever the deeper frames skipped. No `try` block was added for this: these
-frames already had one. Memos in the overflowed chain whose run did not finish may stay `RUNNING` (reading them again
-reports a cycle); new nodes are unaffected. Test: `carryover.test.ts` "after a stack overflow inside the engine, a new
-signal and effect still work".
+frames already had one. A memo whose run the overflow cut short may also have skipped its own `finishRun`, so `pull`'s
+`catch` clears `RUNNING` on the memo it was pulling (never a memo that is really running: `readSource` throws a cycle
+error before calling `pull` for one); otherwise every later read of it would report a cycle.
+
+The overflowed chain itself is not repaired: its memos, and the memos and effects that read it, can stop updating and
+show `undefined` (a memo cut short is left `CLEAN` without a value, and its dependency list may be incomplete), without
+a further error. They must be recreated. New nodes are unaffected. Tests: `carryover.test.ts` "after a stack overflow
+inside the engine, a new signal and effect still work"; `overflow.test.ts` "after a stack overflow, no memo of the
+overflowed chain is left reporting a cycle".
 
 ## Invariants
 
