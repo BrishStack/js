@@ -123,15 +123,25 @@ function detach(node: Owner): void {
   node.nextSibling = null;
 }
 
-/** Dispose a child during its parent's clean-up; its error goes to the parent's caller. */
+/**
+ * Dispose a child during its parent's clean-up. An error from its subtree goes to the
+ * child's own handler first (a `catchError` scope); one it does not take, or rethrows,
+ * is returned to the parent, which offers it to its own handler or its caller. Each level
+ * offers only its own handler, so no handler sees the same error twice.
+ */
 function disposeChild(node: Owner): Failure | null {
   if (node.disposed) return null;
   node.disposed = true;
   if ((node.flags & COMPUTATION) !== 0) unsubscribeAll(node as Computation);
+  const failure = cleanInner(node);
+  detach(node);
+  const handler = node.errorHandler;
+  if (failure === null || handler === null) return failure;
   try {
-    return cleanInner(node);
-  } finally {
-    detach(node);
+    handler(failure.err);
+    return null;
+  } catch (err) {
+    return { err };
   }
 }
 

@@ -25,9 +25,23 @@ export function runWithOwner<T>(owner: Owner | null, fn: () => T): T {
   return runWithNode(owner as OwnerNode | null, fn);
 }
 
+/**
+ * Run `fn` when the current owner is disposed or re-runs. Under an owner that is already
+ * disposed, `fn` runs at once (as a cleanup returned by `onMount` does); if it throws, the
+ * error goes to that owner's handler, or is thrown to the caller when no handler takes it.
+ */
 export function onCleanup(fn: () => void): void {
   const owner = getOwnerNode();
-  if (owner && !owner.disposed) (owner.cleanups ??= []).push(fn);
+  if (owner === null) return;
+  if (!owner.disposed) {
+    (owner.cleanups ??= []).push(fn);
+    return;
+  }
+  try {
+    fn();
+  } catch (err) {
+    if (!dispatchError(owner, err)) throw err;
+  }
 }
 
 export function onMount(fn: () => void | (() => void)): void {

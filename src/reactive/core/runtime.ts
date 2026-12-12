@@ -134,16 +134,17 @@ export function runRoot<T>(fn: (dispose: () => void) => T, prefix: string | unde
   root.root = { prefix: prefix ?? DEFAULT_PREFIX, counter: 0 };
   const previousOwner = currentOwner;
   const previousObserver = currentObserver;
+  const depth = holdDepth;
   currentOwner = root as Owner;
   currentObserver = null;
-  holdDepth++;
+  holdDepth = depth + 1;
   let result: T;
   try {
     result = fn(() => disposeNode(root));
   } catch (err) {
     currentOwner = previousOwner;
     currentObserver = previousObserver;
-    holdDepth--;
+    holdDepth = depth;
     // Dispose the failed root so its queued effects and mounts are skipped, then flush
     // work queued outside it. The root's error takes precedence over any error from either.
     try {
@@ -162,17 +163,20 @@ export function runRoot<T>(fn: (dispose: () => void) => T, prefix: string | unde
   }
   currentOwner = previousOwner;
   currentObserver = previousObserver;
-  if (--holdDepth === 0) flush();
+  holdDepth = depth;
+  if (depth === 0) flush();
   return result;
 }
 
 /** Run `fn` holding the scheduler; queued effects flush after the outermost root/batch. */
 export function runUpdates<T>(fn: () => T): T {
-  holdDepth++;
+  const depth = holdDepth;
+  holdDepth = depth + 1;
   try {
     return fn();
   } finally {
-    if (--holdDepth === 0) flush();
+    holdDepth = depth;
+    if (depth === 0) flush();
   }
 }
 
@@ -245,11 +249,13 @@ export function createComputationNode(fn: () => void, render: boolean): OwnerNod
   if (node.disposed) return node;
   if (render) {
     // Hold so writes made by the first run are flushed after it, not inside it.
-    holdDepth++;
+    const depth = holdDepth;
+    holdDepth = depth + 1;
     try {
       runComputation(node);
     } finally {
-      if (--holdDepth === 0) flush();
+      holdDepth = depth;
+      if (depth === 0) flush();
     }
   } else {
     userQueue.push(node);
@@ -278,7 +284,8 @@ export function readSource<T>(node: SourceNode<T>): T {
  * computes run after the read, not in the middle of the memo's fn.
  */
 function pull(memo: Computation): void {
-  holdDepth++;
+  const depth = holdDepth;
+  holdDepth = depth + 1;
   let failure: Failure | null = null;
   try {
     // A DIRTY memo runs directly: one stack frame less per level of a first read down a long chain.
@@ -287,7 +294,9 @@ function pull(memo: Computation): void {
   } catch (err) {
     failure = { err };
   }
-  if (--holdDepth === 0 && !flushing && (renderQueue.length > 0 || userQueue.length > 0)) {
+  // Restore the depth seen on entry rather than decrementing: see "Stack overflow" in docs/engine.md.
+  holdDepth = depth;
+  if (depth === 0 && !flushing && (renderQueue.length > 0 || userQueue.length > 0)) {
     if (failure === null) flush();
     else {
       try {

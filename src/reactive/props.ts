@@ -46,7 +46,8 @@ export function mergeProps<T extends readonly Source[]>(...sources: T): MergePro
       get() {
         for (let i = live.length - 1; i >= 0; i--) {
           const source = live[i] as Record<string | symbol, unknown>;
-          if (!(key in source)) continue;
+          // `in` first: on a store it subscribes to the key appearing; `hasOwn` drops inherited values.
+          if (!(key in source) || !Object.hasOwn(source, key)) continue;
           const value = source[key];
           if (value !== undefined) return value;
         }
@@ -71,6 +72,10 @@ export function splitProps<T extends object, const G extends readonly (readonly 
   props: T,
   ...keys: G
 ): SplitResult<T, G> {
+  // Own enumerable keys only, for the groups and for rest alike: an inherited or
+  // non-enumerable key is in neither.
+  const own = enumerableKeys(props);
+  const ownSet = new Set(own);
   const claimed = new Set<string | symbol>();
   const forward = (target: object, key: string | symbol): void => {
     Object.defineProperty(target, key, {
@@ -82,14 +87,14 @@ export function splitProps<T extends object, const G extends readonly (readonly 
   const result: object[] = keys.map((group) => {
     const picked = {};
     for (const key of group as readonly (string | symbol)[]) {
-      if (claimed.has(key) || !Object.hasOwn(props, key)) continue;
+      if (claimed.has(key) || !ownSet.has(key)) continue;
       claimed.add(key);
       forward(picked, key);
     }
     return picked;
   });
   const rest = {};
-  for (const key of enumerableKeys(props)) if (!claimed.has(key)) forward(rest, key);
+  for (const key of own) if (!claimed.has(key)) forward(rest, key);
   result.push(rest);
   return result as unknown as SplitResult<T, G>;
 }

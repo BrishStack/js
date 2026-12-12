@@ -107,12 +107,17 @@ with `Maximum update depth exceeded`.
 Computations are adopted by the current owner, other owners by the parent they are created with (normally the
 current owner). `cleanNode` (before a computation re-runs) disposes the
 children first, first to last, then runs the cleanups last to first; every step runs even if one throws, and the first
-error goes to `dispatchError` (or is thrown). `disposeNode` marks the node disposed, unsubscribes a computation from all
+error goes to `dispatchError` (or is thrown). A child disposed this way first offers an error from its subtree to its
+own handler (a `catchError` scope inside it takes its own cleanup errors); an error it does not take, or rethrows, goes
+up to the parent, and so on. Each level offers only its own handler, so no handler sees an error twice. `disposeNode` marks the node disposed, unsubscribes a computation from all
 its sources, cleans it, and detaches it from its parent; it is idempotent. A computation with no children and no
 cleanups skips this bookkeeping on re-run.
 
 Under a disposed owner, new owners and computations are created disposed and are not adopted: an effect never runs, a
 memo runs once (untracked, because its observer is disposed) when first read, and nothing stays live without a handle.
+`onCleanup` under a disposed owner runs the cleanup at once, as `onMount` does with a cleanup returned after its owner
+was disposed; if it throws, the error goes to `dispatchError` from that owner (a disposed node is detached, so usually
+only its own handler is left) and is thrown to the caller when no handler takes it.
 
 `runRoot` creates a root under the current owner, runs `fn` untracked and held. If `fn` throws, the root is disposed
 (so its queued effects and mounts are skipped), work queued outside it is flushed, and the root's error is rethrown in
@@ -135,6 +140,19 @@ handler took that error, `dispatchError` throws it itself.
   happens to a node in a CHECK walk when a memo run wrote a signal during its scan and the node either failed or hit
   the re-scan bound (a node that failed with no write during its scan is not flagged). Marking normally stops at a stale node; `STALE_SUBS` makes the
   next mark pass through, so the next write still reaches the effects instead of stopping at a memo left stale.
+
+## Stack overflow
+
+The first read of a long never-read memo chain recurses (see invariant 4), so a deep enough chain raises a
+`RangeError`. It can be raised anywhere near the stack limit, including inside a `catch` or `finally` block, so a
+frame's own restore step may be skipped. The engine stays usable because every frame that holds the scheduler (`pull`,
+`runUpdates`, `runRoot`, the first run in `createComputationNode`) saves `holdDepth` on entry and restores that value,
+not a decrement, and every frame that switches the context (`runComputation`, `runRoot`, `untrack`, `runMount`)
+restores the saved owner and observer; `flush` clears `flushing` in `finally`. The outermost such frame is far from
+the limit, so it puts the state back whatever the deeper frames skipped. No `try` block was added for this: these
+frames already had one. Memos in the overflowed chain whose run did not finish may stay `RUNNING` (reading them again
+reports a cycle); new nodes are unaffected. Test: `carryover.test.ts` "after a stack overflow inside the engine, a new
+signal and effect still work".
 
 ## Invariants
 
@@ -167,7 +185,8 @@ Each must hold after every public call. The tests named pin them (file under `te
    `effect.test.ts` "effect re-run disposes child roots first, then runs its own cleanups, then re-runs";
    `owner.test.ts` "cleanups run in reverse registration order on dispose", "a throwing cleanup does not stop the
    others; the error reaches catchError", "a child cleanup that disposes a later sibling during the parent dispose:
-   every cleanup runs once".
+   every cleanup runs once"; `carryover.test.ts` "a child scope's cleanup error reaches that child's own catchError
+   handler when the parent disposes it".
 9. **Disposed nodes never run, and nothing created under a disposed owner stays live.** Tests: `effect.test.ts` "an
    effect disposed during a flush before its turn does not run"; `owner.test.ts` "work scheduled in a root that is
    disposed earlier in the same flush does not run", "an effect or renderEffect created under it never runs and holds

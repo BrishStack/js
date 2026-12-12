@@ -335,8 +335,11 @@ Only string keys are reconciled: symbol keys of the new data are not copied, and
 - **`setState(fn)` is not a mutator.** `fn` returns a partial object to merge. To mutate, use `setState(produce(fn))`.
 - **`undefined` deletes a store key**, in patches, path writes and drafts.
 - **`undefined` does not override in `mergeProps`**: the earlier source's value shows through.
+- **`mergeProps` and `splitProps` see own enumerable properties only.** Inherited properties (from a prototype) are neither merged nor split: an inherited key you ask `splitProps` for is in neither the picked object nor the rest.
 - **A memo may write a signal it read** (to normalise a value, or fill a cache). It then runs again until a run leaves its inputs unchanged; after 100 runs in a row it throws an error saying the memo keeps invalidating itself.
 - **Scopes that are already disposed stay dead.** An effect, memo or root created under a disposed owner (for example with `runWithOwner` after the component is gone) is created disposed: an effect never runs, a memo is computed once when first read and never updates, and a root still runs its function but nothing created in it stays live.
+- **`onCleanup` under a disposed owner runs at once**, like a cleanup returned by `onMount` after its scope is gone. If it throws, the error goes to that owner's `catchError` handler, or is thrown when there is none.
+- **A `catchError` scope handles its own cleanup errors**, also when an outer scope disposes it. What its handler rethrows goes to the next handler out.
 - **Effect timing.** At the top level, `effect` runs immediately. Inside `createRoot`, `batch` or another effect it is queued and runs afterwards. `renderEffect` runs immediately.
 - **A keyed `mapArray` row keeps the item it was created with**, even when a new object with the same key arrives. Use a store with `reconcile`, or `indexArray`, to see new data.
 - **`createUniqueId` is deterministic per root**: two roots with the same prefix produce the same ids. Give each a different `prefix` if the ids share a page.
