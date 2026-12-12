@@ -627,8 +627,13 @@ describe('__proto__ keys', () => {
 describe('prototype pollution guards', () => {
   const objectProtoNames = Object.getOwnPropertyNames(Object.prototype);
   const arrayProtoNames = Object.getOwnPropertyNames(Array.prototype);
+  const functionProtoNames = Object.getOwnPropertyNames(Function.prototype);
   afterEach(() => {
-    for (const [proto, names] of [[Object.prototype, objectProtoNames], [Array.prototype, arrayProtoNames]] as const) {
+    for (const [proto, names] of [
+      [Object.prototype, objectProtoNames],
+      [Array.prototype, arrayProtoNames],
+      [Function.prototype, functionProtoNames],
+    ] as const) {
       for (const name of Object.getOwnPropertyNames(proto)) {
         if (!names.includes(name)) delete (proto as unknown as Record<string, unknown>)[name];
       }
@@ -639,7 +644,25 @@ describe('prototype pollution guards', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(objectProtoNames);
     expect(Object.getOwnPropertyNames(Array.prototype)).toEqual(arrayProtoNames);
+    expect(Object.getOwnPropertyNames(Function.prototype)).toEqual(functionProtoNames);
   };
+
+  test('a path never descends into a class instance or a Map', () => {
+    class Point { constructor(public x: number) {} }
+    const point = new Point(1);
+    const map = new Map<string, unknown>([['k', { v: 1 }]]);
+    const [state, setState] = store<{ point: Point; map: Map<string, unknown>; n: number }>({ point, map, n: 0 });
+    const untypedSet = setState as (...args: unknown[]) => void;
+    expect(() => untypedSet('point', 'x', 2)).toThrow(/Cannot set store path: "point" is not a plain object or array/);
+    expect(() => untypedSet('point', 'constructor', 'prototype', 'polluted', 1)).toThrow(TypeError);
+    expect(() => untypedSet('map', 'k', 'v', 2)).toThrow(/Cannot set store path: "map" is not a plain object or array/);
+    expect(() => untypedSet('map', 'set', 'polluted', 1)).toThrow(TypeError);
+    expect(point.x).toBe(1);
+    expect(map.get('k')).toEqual({ v: 1 });
+    expect(Object.keys(map)).toEqual([]);
+    expect(unwrap(state).point).toBe(point);
+    unpolluted();
+  });
 
   test('a path key that is not a string, number or symbol is rejected', () => {
     const [state, setState] = store<Record<string, unknown>>({ a: 1 });
