@@ -372,13 +372,22 @@ test('a markerless insert that renders nothing keeps its place for content that 
   const s = el('s');
   for (const [next, expected] of [
     [[], ['""', '"B"', 'hr']],
-    [[i, s], ['i', 's', '"B"', 'hr']],
+    [
+      [i, s],
+      ['i', 's', '"B"', 'hr'],
+    ],
     [false, ['""', '"B"', 'hr']],
     [i, ['i', '"B"', 'hr']],
     [undefined, ['""', '"B"', 'hr']],
     [document.createDocumentFragment(), ['""', '"B"', 'hr']],
-    [['x', 'y'], ['"x"', '"y"', '"B"', 'hr']],
-    [[null, [[]]], ['""', '"B"', 'hr']],
+    [
+      ['x', 'y'],
+      ['"x"', '"y"', '"B"', 'hr'],
+    ],
+    [
+      [null, [[]]],
+      ['""', '"B"', 'hr'],
+    ],
     ['z', ['"z"', '"B"', 'hr']],
   ] as [Renderable, string[]][]) {
     setA(next);

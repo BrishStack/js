@@ -24,7 +24,9 @@ interface Slot {
  * Without a marker the insert owns only the nodes it put in `parent`; siblings are left alone,
  * and a live insert keeps an empty Text node in its place while it renders nothing.
  * The nodes an insert put in `parent` belong to it: code outside must not move or remove them,
- * or a later update may throw (`NotFoundError`) when it uses them as reference nodes.
+ * or a later update may throw (`NotFoundError`) when it uses them as reference nodes. If outside
+ * code removes the insert's text node (or its empty placeholder), later text is written into that
+ * detached node and silently does not show.
  */
 export function insert(parent: Node, value: Renderable, marker?: Node | null): void {
   const slot: Slot = { parent, marker: marker ?? null, current: null, text: false };
