@@ -41,7 +41,7 @@ Everything here is exported by `@brishstack/js`.
 | `mergeProps` | Merge props objects without reading them early. |
 | `splitProps` | Split a props object by key without reading it early. |
 
-The types `Accessor`, `Setter`, `Signal`, `SignalOptions`, `Owner`, `Context`, `MergeProps` and `SplitResult` are exported too.
+The types `Accessor`, `Setter`, `Signal`, `SignalOptions`, `Owner`, `Context`, `DepValues` (the values of an array of accessors, as `on` and `watch` pass them), `MergeProps` and `SplitResult` are exported too.
 
 ### Signals, memos and effects
 

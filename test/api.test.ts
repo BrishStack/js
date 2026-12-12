@@ -3,6 +3,7 @@ import pkg from '../package.json' with { type: 'json' };
 import type {
   Accessor,
   Context,
+  DepValues,
   MergeProps,
   Owner,
   Setter,
@@ -70,6 +71,12 @@ test('the main entry exports the types of the props helpers', () => {
   expectTypeOf<SplitResult<{ a: number; b: string }, [['a']]>>().toEqualTypeOf<
     [Pick<{ a: number; b: string }, 'a'>, Omit<{ a: number; b: string }, 'a'>]
   >();
+});
+
+// Without this export a library emitting declarations cannot name what `on` returns for an array of deps.
+test('the main entry exports the type of on/watch array inputs', () => {
+  expectTypeOf<DepValues<readonly [Accessor<number>, Accessor<string>]>>().toEqualTypeOf<readonly [number, string]>();
+  expectTypeOf<DepValues<Accessor<boolean>[]>>().toEqualTypeOf<boolean[]>();
 });
 
 test('the store entry exports exactly store, produce, reconcile, unwrap', async () => {
