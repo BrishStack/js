@@ -9,10 +9,11 @@
  * CHECK walk are iterative (explicit stacks), so long memo chains do not grow the JS
  * stack; every node kind is created by one object literal with a fixed field order.
  *
- * Every piece of mutable engine state lives in this module, because this module is
- * what writes it: ES module imports are read-only bindings, so moving the context, the
+ * The hot mutable engine state lives in this module, because this module is what
+ * writes it: ES module imports are read-only bindings, so moving the context, the
  * hold depth or the queues to another module would put accessor calls on the hot path.
- * The ownership tree (`ownership.ts`) and the link lists (`links.ts`) keep no state.
+ * The link lists (`links.ts`) keep no state; the ownership tree (`ownership.ts`) keeps
+ * only the fallback unique-id counter, which nothing on the hot path touches.
  * See docs/engine.md for the whole picture and the invariants.
  */
 import { track, trimDeps } from './links.js';

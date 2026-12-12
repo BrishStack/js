@@ -11,8 +11,8 @@ is built this way, with measurements, is in [the algorithm decision](decisions/r
 | --- | --- | --- |
 | `core/types.ts` | Node shapes (`Owner`, `Source`, `Computation`, `Link`, `MountEntry`), the shapes the rest of the library sees (`OwnerNode`, `SourceNode`, `EqualsFn`), `DEFAULT_PREFIX`, `NO_CHILDREN`. | none |
 | `core/links.ts` | The dependency edges: `track` (subscribe the running computation, reusing links), `trimDeps` (drop links a run did not read again), `unsubscribeAll`. | none |
-| `core/ownership.ts` | The owner tree: `createOwnerNode`, `adopt`, `cleanNode`, `disposeNode`, `dispatchError`, `nextUniqueId`, and the `LISTED` flag bit. | none (`fallbackRoot` is a constant object whose counter it bumps) |
-| `core/runtime.ts` | Everything that writes engine state: the tracking context (`currentOwner`, `currentObserver`), the hold depth, sources and computations (`createSourceNode`, `createMemoNode`, `createComputationNode`, `readSource`, `writeSource`), marking, the CHECK walk, running computations, and the scheduler (queues, `flush`, `queueMount`, `runRoot`, `runUpdates`, `untrack`). The other flag bits. | all of it |
+| `core/ownership.ts` | The owner tree: `createOwnerNode`, `adopt`, `cleanNode`, `disposeNode`, `dispatchError`, `nextUniqueId`, and the `LISTED` flag bit. | one counter: `fallbackRoot.counter`, bumped by `nextUniqueId` when no owner up the tree is a root |
+| `core/runtime.ts` | Everything that writes the hot engine state: the tracking context (`currentOwner`, `currentObserver`), the hold depth, sources and computations (`createSourceNode`, `createMemoNode`, `createComputationNode`, `readSource`, `writeSource`), marking, the CHECK walk, running computations, and the scheduler (queues, `flush`, `queueMount`, `runRoot`, `runUpdates`, `untrack`). The other flag bits. | all the rest |
 
 The boundaries follow the state. ES module imports are read-only bindings, so state written from two modules would
 need accessor functions or a shared object on the hot path; instead every variable lives in the one module that
@@ -131,8 +131,9 @@ handler took that error, `dispatchError` throws it itself.
 - A memo whose run throws is not re-run even if it wrote what it read: its own error is reported. If that write left
   it stale, it gets `STALE_SUBS`, so the next write still reaches the readers that got the error.
 - **Abort repair.** When a flush aborts, `discardQueues` drops the queued work: each dropped effect is left `DIRTY` with
-  `STALE_SUBS`, and `flagStaleSources` gives `STALE_SUBS` to every stale memo upstream of them. The same happens to a
-  node whose CHECK walk failed or hit the re-scan bound. Marking normally stops at a stale node; `STALE_SUBS` makes the
+  `STALE_SUBS`, and `flagStaleSources` gives `STALE_SUBS` to every stale memo upstream of them. The same flagging
+  happens to a node in a CHECK walk when a memo run wrote a signal during its scan and the node either failed or hit
+  the re-scan bound (a node that failed with no write during its scan is not flagged). Marking normally stops at a stale node; `STALE_SUBS` makes the
   next mark pass through, so the next write still reaches the effects instead of stopping at a memo left stale.
 
 ## Invariants
@@ -178,7 +179,8 @@ Each must hold after every public call. The tests named pin them (file under `te
 11. **A failed or aborted update never strands a node.** Every node left stale is reached by the next write. Tests:
     `effect.test.ts` "after a max-depth abort, the next write reaches an effect behind a memo the abort left stale",
     "an effect reading a memo that throws reports to its catchError and re-runs once the memo recovers", "when one memo
-    source of an effect throws, its other memo sources are still brought up to date".
+    source of an effect throws, its other memo sources are still brought up to date"; `memo-writes.test.ts` "a memo
+    source that writes a signal and then throws during a CHECK walk: later writes still reach the reader".
 12. **Every loop is bounded.** Why: user code that keeps writing what it reads must fail loudly, not hang. Tests:
     `effect.test.ts` "an effect that always writes a signal it reads throws /Maximum update depth exceeded/ after 10000
     flush rounds"; `memo-writes.test.ts` "a memo that never settles throws /memo keeps invalidating itself/ after a
@@ -191,6 +193,10 @@ Each must hold after every public call. The tests named pin them (file under `te
 14. **A failing root leaves nothing behind.** Its effects and mounts never run, work queued outside it still runs, and
     its own error is the one thrown. Test: `effect.test.ts` "a root whose fn throws is disposed: its effects and mounts
     never run, effects queued outside still run, and the root's error is rethrown".
+15. **A CHECK walk scans every source even if a memo source disposes the node being checked.** Why: disposal clears
+    the node's links, so the scan must not depend on them after running a source; the remaining stale memo sources
+    would otherwise stay `DIRTY` and stop later marks. Test: `memo-writes.test.ts` "a memo source that disposes its
+    reader during a CHECK walk: the scan still visits the next source".
 
 Not pinned by a unit test but guarded by `npm run bench` and `npm run size`: steady-state updates allocate nothing
 (links are reused, queues swap with spares), one hidden class per node kind, and no accessor calls or imported

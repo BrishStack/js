@@ -4,7 +4,8 @@
  * form an intrusive doubly linked list and cleanups are allocated on first use, so a
  * computation without children or cleanups allocates neither.
  *
- * No module state: which owner is current lives in `runtime.ts`, which writes it.
+ * Its only module state is the fallback unique-id counter (`fallbackRoot`); which owner
+ * is current lives in `runtime.ts`, which writes it.
  */
 import { unsubscribeAll } from './links.js';
 import { COMPUTATION } from './runtime.js';
