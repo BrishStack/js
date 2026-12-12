@@ -1,0 +1,412 @@
+import { createOwnerNode, disposeNode, type OwnerNode } from './graph.js';
+import { getOwner, onCleanup, runWithOwner } from './owner.js';
+import { memo, signal, untrack } from './signal.js';
+import type { Accessor, Setter } from './types.js';
+
+type ListInput<T> = readonly T[] | undefined | null | false;
+type Failure = { err: unknown };
+
+const EMPTY: readonly never[] = [];
+
+/** Dispose `node`, keeping the first unhandled cleanup error in `failure` instead of throwing. */
+function disposeInto(node: OwnerNode, failure: Failure | null): Failure | null {
+  try {
+    disposeNode(node);
+  } catch (err) {
+    return failure ?? { err };
+  }
+  return failure;
+}
+
+/** Dispose `node` after another error; its own cleanup errors are dropped (the first error is reported). */
+function disposeQuietly(node: OwnerNode): void {
+  try {
+    disposeNode(node);
+  } catch {
+    // Dropped: the error that caused this disposal is the one reported.
+  }
+}
+
+/** Run `fn` in a new row owner under `parent`; on a throw the owner is disposed and the error rethrown. */
+function runInRow<U>(parent: OwnerNode | null, fn: () => U, rows: (OwnerNode | null)[], at: number): U {
+  const node = createOwnerNode(parent);
+  rows[at] = node;
+  try {
+    return runWithOwner(node, fn);
+  } catch (err) {
+    rows[at] = null;
+    disposeQuietly(node);
+    throw err;
+  }
+}
+
+/**
+ * Map a reactive list to rows, one row per item (by identity, or by `options.key`).
+ *
+ * - `mapFn` runs untracked, once per item, inside the row's own owner (a child of the
+ *   owner current when `mapArray` was called, so context and error handlers apply). The
+ *   row is disposed when its item leaves the list or that owner is disposed.
+ * - Reordering reuses rows without calling `mapFn`; the returned array keeps the same
+ *   row values. When nothing moved, the previous array is returned (no notification).
+ * - `index` is created only when `mapFn` declares a second parameter, and is updated
+ *   when the row moves.
+ * - With `key`, a new object whose key matches an existing row reuses that row; the row
+ *   keeps the item it was created with (use a store with `reconcile`, or `indexArray`, to
+ *   see the new object). Duplicate items or keys each get their own row.
+ * - `undefined`, `null`, `false` and `[]` give `[]`, or `[fallback()]` when a fallback is
+ *   given (in its own owner, disposed when items arrive).
+ * - New rows are created before leaving rows are disposed. If `mapFn` throws, the rows
+ *   created by that update are disposed, the previous rows stay as they were, and the
+ *   error goes to the reader through the usual error path; the next change starts from
+ *   the previous list.
+ */
+export function mapArray<T, U>(
+  list: Accessor<ListInput<T>>,
+  mapFn: (item: T, index: Accessor<number>) => U,
+  options?: { key?: (item: T, index: number) => unknown; fallback?: Accessor<U> },
+): Accessor<U[]> {
+  const owner = getOwner() as OwnerNode | null;
+  const keyFn = options?.key;
+  const fallback = options?.fallback;
+  const hasIndex = mapFn.length > 1;
+
+  // Current rows, by position. `keys` holds the items themselves when there is no key fn.
+  let len = 0;
+  let mapped: U[] = [];
+  let keys: unknown[] = [];
+  let owners: (OwnerNode | null)[] = [];
+  let setters: (Setter<number> | null)[] = [];
+  let fallbackOwner: OwnerNode | null = null;
+  // Spare buffers, swapped with the current ones on each update.
+  let nextKeys: unknown[] = [];
+  let nextOwners: (OwnerNode | null)[] = [];
+  let nextSetters: (Setter<number> | null)[] = [];
+  // Scratch for the middle section: key → first new position, the next position with the
+  // same key, and for each new position the old position it takes (-1: a new row).
+  const positions = new Map<unknown, number>();
+  const chain: number[] = [];
+  const sources: number[] = [];
+  const removed: number[] = [];
+
+  let input: readonly T[] = EMPTY;
+  let rowItem: T;
+  let rowIndex = 0;
+  const runMapper = (): U => {
+    if (!hasIndex) return (mapFn as (item: T) => U)(rowItem);
+    const [index, setIndex] = signal(rowIndex);
+    nextSetters[rowIndex] = setIndex;
+    return mapFn(rowItem, index);
+  };
+  const runFallback = (): U => fallback!();
+  const fallbackSlot: (OwnerNode | null)[] = [null];
+  function createFallback(): U {
+    const value = runInRow(owner, runFallback, fallbackSlot, 0);
+    fallbackOwner = fallbackSlot[0]!;
+    fallbackSlot[0] = null;
+    return value;
+  }
+
+  function createRow(item: T, at: number): U {
+    rowItem = item;
+    rowIndex = at;
+    return runInRow(owner, runMapper, nextOwners, at);
+  }
+
+  function reconcile(): U[] {
+    const items = input;
+    input = EMPTY;
+    const newLen = items.length;
+
+    if (newLen === 0) {
+      if (len === 0 && (fallbackOwner !== null || fallback === undefined)) return mapped;
+      const next: U[] = fallback === undefined ? [] : [createFallback()];
+      let failure: Failure | null = null;
+      for (let i = 0; i < len; i++) failure = disposeInto(owners[i]!, failure);
+      len = 0;
+      keys.length = 0;
+      owners.length = 0;
+      setters.length = 0;
+      mapped = next;
+      if (failure !== null) throw failure.err;
+      return mapped;
+    }
+
+    let newKeys: readonly unknown[] = items;
+    if (keyFn !== undefined) {
+      for (let j = 0; j < newLen; j++) nextKeys[j] = keyFn(items[j]!, j);
+      nextKeys.length = newLen;
+      newKeys = nextKeys;
+    }
+
+    // Common prefix and suffix.
+    const min = len < newLen ? len : newLen;
+    let start = 0;
+    while (start < min && keys[start] === newKeys[start]) start++;
+    let end = len - 1;
+    let newEnd = newLen - 1;
+    while (end >= start && newEnd >= start && keys[end] === newKeys[newEnd]) {
+      end--;
+      newEnd--;
+    }
+    if (start > end && start > newEnd) return mapped;
+
+    // Match the middle: old [start, end] against new [start, newEnd].
+    const middle = newEnd - start + 1;
+    let removedCount = 0;
+    if (start > end) {
+      // Insertion only.
+      for (let j = 0; j < middle; j++) sources[j] = -1;
+    } else if (start > newEnd) {
+      // Removal only.
+      for (let i = start; i <= end; i++) removed[removedCount++] = i;
+    } else if (end === newEnd && middle >= 2 && keys[start] === newKeys[newEnd] && keys[end] === newKeys[start] && sameRange(keys, newKeys, start + 1, end - 1)) {
+      // Two items swapped.
+      sources[0] = end;
+      for (let j = 1; j < middle - 1; j++) sources[j] = start + j;
+      sources[middle - 1] = start;
+    } else {
+      // Keys to positions. Equal keys are chained in order so duplicates each keep a row.
+      for (let j = newEnd; j >= start; j--) {
+        const key = newKeys[j];
+        const first = positions.get(key);
+        chain[j - start] = first === undefined ? -1 : first;
+        positions.set(key, j);
+        sources[j - start] = -1;
+      }
+      for (let i = start; i <= end; i++) {
+        const key = keys[i];
+        const j = positions.get(key);
+        if (j !== undefined && j !== -1) {
+          sources[j - start] = i;
+          positions.set(key, chain[j - start]!);
+        } else {
+          removed[removedCount++] = i;
+        }
+      }
+      positions.clear();
+    }
+
+    // Build the new rows. Nothing below changes the current state until every row exists.
+    const next = new Array<U>(newLen);
+    const shift = newLen - len;
+    nextOwners.length = newLen;
+    if (hasIndex) nextSetters.length = newLen;
+    for (let j = 0; j < start; j++) {
+      next[j] = mapped[j]!;
+      nextOwners[j] = owners[j]!;
+      if (hasIndex) nextSetters[j] = setters[j]!;
+    }
+    for (let j = newEnd + 1; j < newLen; j++) {
+      const i = j - shift;
+      next[j] = mapped[i]!;
+      nextOwners[j] = owners[i]!;
+      if (hasIndex) nextSetters[j] = setters[i]!;
+    }
+    let j = start;
+    try {
+      for (; j <= newEnd; j++) {
+        const i = start > end ? -1 : sources[j - start]!;
+        if (i >= 0) {
+          next[j] = mapped[i]!;
+          nextOwners[j] = owners[i]!;
+          if (hasIndex) nextSetters[j] = setters[i]!;
+        } else {
+          next[j] = createRow(items[j]!, j);
+        }
+      }
+    } catch (err) {
+      for (let k = start; k < j; k++) {
+        if (start > end || sources[k - start] === -1) disposeQuietly(nextOwners[k]!);
+      }
+      nextOwners.length = 0;
+      nextSetters.length = 0;
+      rowItem = undefined as T;
+      throw err;
+    }
+    rowItem = undefined as T;
+
+    // Commit.
+    let failure: Failure | null = null;
+    for (let r = 0; r < removedCount; r++) {
+      const i = removed[r]!;
+      failure = disposeInto(owners[i]!, failure);
+      owners[i] = null;
+      if (hasIndex) setters[i] = null;
+    }
+    if (fallbackOwner !== null) {
+      failure = disposeInto(fallbackOwner, failure);
+      fallbackOwner = null;
+    }
+    if (hasIndex) {
+      if (start <= end) {
+        for (let k = start; k <= newEnd; k++) {
+          const i = sources[k - start]!;
+          if (i >= 0 && i !== k) nextSetters[k]!(k);
+        }
+      }
+      if (shift !== 0) for (let k = newEnd + 1; k < newLen; k++) nextSetters[k]!(k);
+    }
+    if (keyFn !== undefined) {
+      const spare = keys;
+      keys = nextKeys;
+      nextKeys = spare;
+    } else {
+      for (let k = start; k < newLen; k++) keys[k] = items[k];
+      keys.length = newLen;
+    }
+    const spareOwners = owners;
+    owners = nextOwners;
+    nextOwners = spareOwners;
+    if (hasIndex) {
+      const spareSetters = setters;
+      setters = nextSetters;
+      nextSetters = spareSetters;
+    }
+    len = newLen;
+    mapped = next;
+    if (failure !== null) throw failure.err;
+    return mapped;
+  }
+
+  onCleanup(() => {
+    // The rows are children of the owner and are disposed with it; drop the references.
+    len = 0;
+    mapped = [];
+    keys = [];
+    owners = [];
+    setters = [];
+    nextKeys = [];
+    nextOwners = [];
+    nextSetters = [];
+    fallbackOwner = null;
+  });
+
+  return memo(() => {
+    input = list() || EMPTY;
+    return untrack(reconcile);
+  });
+}
+
+function sameRange(a: readonly unknown[], b: readonly unknown[], from: number, to: number): boolean {
+  for (let k = from; k <= to; k++) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+/**
+ * Map a reactive list to rows, one row per position. `mapFn` gets an accessor for the
+ * item at its position and the position itself; it runs untracked, once per position,
+ * inside the row's own owner (as in `mapArray`). A changed item updates the row's
+ * accessor and keeps the row; shrinking disposes only the trailing rows; growing calls
+ * `mapFn` only for the new positions. Empty input and the fallback work as in
+ * `mapArray`. If `mapFn` throws while growing, the rows created by that update are
+ * disposed and the existing rows keep their items.
+ */
+export function indexArray<T, U>(
+  list: Accessor<ListInput<T>>,
+  mapFn: (item: Accessor<T>, index: number) => U,
+  options?: { fallback?: Accessor<U> },
+): Accessor<U[]> {
+  const owner = getOwner() as OwnerNode | null;
+  const fallback = options?.fallback;
+
+  let len = 0;
+  let mapped: U[] = [];
+  let owners: (OwnerNode | null)[] = [];
+  let setters: Setter<T>[] = [];
+  let fallbackOwner: OwnerNode | null = null;
+
+  let input: readonly T[] = EMPTY;
+  let rowItem: T;
+  let rowIndex = 0;
+  const runMapper = (): U => {
+    const [item, setItem] = signal(rowItem);
+    setters[rowIndex] = setItem;
+    return mapFn(item, rowIndex);
+  };
+  const runFallback = (): U => fallback!();
+  const fallbackSlot: (OwnerNode | null)[] = [null];
+  function createFallback(): U {
+    const value = runInRow(owner, runFallback, fallbackSlot, 0);
+    fallbackOwner = fallbackSlot[0]!;
+    fallbackSlot[0] = null;
+    return value;
+  }
+
+  function reconcile(): U[] {
+    const items = input;
+    input = EMPTY;
+    const newLen = items.length;
+
+    if (newLen === 0) {
+      if (len === 0 && (fallbackOwner !== null || fallback === undefined)) return mapped;
+      const next: U[] = fallback === undefined ? [] : [createFallback()];
+      let failure: Failure | null = null;
+      for (let i = 0; i < len; i++) failure = disposeInto(owners[i]!, failure);
+      len = 0;
+      owners.length = 0;
+      setters.length = 0;
+      mapped = next;
+      if (failure !== null) throw failure.err;
+      return mapped;
+    }
+
+    let next = mapped;
+    if (newLen > len) {
+      next = new Array<U>(newLen);
+      for (let i = 0; i < len; i++) next[i] = mapped[i]!;
+      let j = len;
+      try {
+        for (; j < newLen; j++) {
+          rowItem = items[j]!;
+          rowIndex = j;
+          next[j] = runInRow(owner, runMapper, owners, j);
+        }
+      } catch (err) {
+        for (let k = len; k < j; k++) disposeQuietly(owners[k]!);
+        owners.length = len;
+        setters.length = len;
+        rowItem = undefined as T;
+        throw err;
+      }
+      rowItem = undefined as T;
+    } else if (newLen < len) {
+      next = mapped.slice(0, newLen);
+    }
+
+    // Update the kept positions. A function item is wrapped so the setter stores it as a value.
+    const kept = len < newLen ? len : newLen;
+    for (let i = 0; i < kept; i++) {
+      const item = items[i]!;
+      if (typeof item === 'function') setters[i]!(() => item);
+      else setters[i]!(item);
+    }
+
+    let failure: Failure | null = null;
+    for (let i = newLen; i < len; i++) failure = disposeInto(owners[i]!, failure);
+    if (newLen < len) {
+      owners.length = newLen;
+      setters.length = newLen;
+    }
+    if (fallbackOwner !== null) {
+      failure = disposeInto(fallbackOwner, failure);
+      fallbackOwner = null;
+    }
+    len = newLen;
+    mapped = next;
+    if (failure !== null) throw failure.err;
+    return mapped;
+  }
+
+  onCleanup(() => {
+    len = 0;
+    mapped = [];
+    owners = [];
+    setters = [];
+    fallbackOwner = null;
+  });
+
+  return memo(() => {
+    input = list() || EMPTY;
+    return untrack(reconcile);
+  });
+}
