@@ -47,8 +47,10 @@ function runInRow<U>(parent: OwnerNode | null, fn: () => U, rows: (OwnerNode | n
  *
  * - a handler (`catchError`) around the `mapArray` call takes the error, and this read
  *   returns the live rows;
- * - otherwise the error is thrown to the reader, and the memo is marked stale so the
- *   next read returns the live rows without retrying the failed list.
+ * - otherwise the error is thrown to the reader. The memo keeps its previous value (which
+ *   may hold disposed rows) and stays subscribed, so a plain `stale` flag makes the
+ *   accessor return the live rows instead until the memo next runs successfully. Nothing
+ *   reactive is written from inside the memo's own run.
  */
 function listMemo<T, U>(
   list: Accessor<ListInput<T>>,
@@ -56,8 +58,7 @@ function listMemo<T, U>(
   reconcile: (items: readonly T[], fail: (err: unknown) => U[]) => U[],
   current: () => U[],
 ): Accessor<U[]> {
-  const [version, bump] = signal<undefined>(undefined, { equals: false });
-  let failed: readonly T[] | null = null;
+  let stale = false;
   let input: readonly T[] = EMPTY;
   const fail = (err: unknown): U[] => {
     let handled = false;
@@ -68,22 +69,21 @@ function listMemo<T, U>(
       err = next;
     }
     if (handled) return current();
-    failed = input;
-    bump(undefined);
+    stale = true;
     throw err;
   };
   const run = (): U[] => reconcile(input, fail);
-  return memo(() => {
-    version();
-    const items = list() || EMPTY;
-    if (items === failed) {
-      failed = null;
-      return current();
-    }
-    failed = null;
-    input = items;
-    return untrack(run);
+  const read = memo(() => {
+    input = list() || EMPTY;
+    const rows = untrack(run);
+    input = EMPTY;
+    stale = false;
+    return rows;
   });
+  return () => {
+    const rows = read();
+    return stale ? current() : rows;
+  };
 }
 
 /**
@@ -111,8 +111,10 @@ function listMemo<T, U>(
  * `index` updated). Unhandled cleanup errors of leaving rows are treated the same way,
  * after the update completes. The error goes to a `catchError` around the `mapArray`
  * call (that read then returns the surviving rows) or else is thrown to the reader (the
- * next read returns the surviving rows). The fallback is not shown for an empty set of
- * survivors. The next list change reconciles against the survivors as usual.
+ * next read returns the surviving rows, without retrying the failed list). The fallback
+ * is not shown for an empty set of survivors. The next list change reconciles against
+ * the survivors as usual, for direct readers and for effects alike; this includes the
+ * same array mutated in place and re-sent through an `equals: false` signal.
  */
 export function mapArray<T, U>(
   list: Accessor<ListInput<T>>,

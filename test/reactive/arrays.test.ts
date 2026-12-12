@@ -519,6 +519,21 @@ describe('mapArray', () => {
     expect(created).toEqual(['a', 'b', 'c', 'd']);
   });
 
+  test('mapArray: after a failure, the same array mutated and re-sent (equals: false) is reconciled', () => {
+    const [list, setList] = signal<readonly string[]>(['a'], { equals: false });
+    const mapped = mapArray(list, (item) => {
+      if (item === 'bad') throw new Error('bad item');
+      return item.toUpperCase();
+    });
+    expect(mapped()).toEqual(['A']);
+    const same = ['a', 'bad'];
+    setList(same);
+    expect(() => mapped()).toThrow('bad item');
+    same[1] = 'b';
+    setList(same);
+    expect(mapped()).toEqual(['A', 'B']);
+  });
+
   test('mapArray: a throwing key function leaves every row untouched and the next change works', () => {
     const [list, setList] = signal<List<{ id: number }>>([{ id: 1 }, { id: 2 }]);
     const cleaned: number[] = [];
@@ -778,4 +793,73 @@ describe('indexArray', () => {
     expect(after[0]).toBe(first);
     expect(after.map((item) => item())).toEqual(['y', 'ok']);
   });
+});
+
+describe('effect readers after a failed update', () => {
+  const variants = [
+    {
+      name: 'mapArray',
+      make: (list: Accessor<List<string>>) =>
+        mapArray(list, (item) => {
+          if (item === 'bad') throw new Error('bad');
+          return item;
+        }),
+    },
+    {
+      name: 'indexArray',
+      make: (list: Accessor<List<string>>) =>
+        indexArray(list, (item) => {
+          if (item() === 'bad') throw new Error('bad');
+          return item;
+        }),
+    },
+  ] as const;
+  const show = (rows: readonly unknown[]) => rows.map((row) => (typeof row === 'function' ? (row as Accessor<string>)() : row));
+
+  for (const { name, make } of variants) {
+    test(`${name}: an effect reading inside try/catch runs again on the next change after a failure`, () => {
+      const [list, setList] = signal<List<string>>(['a']);
+      const seen: unknown[] = [];
+      createRoot(() => {
+        const mapped = make(list);
+        effect(() => {
+          try {
+            seen.push(show(mapped()));
+          } catch (err) {
+            seen.push(`error ${(err as Error).message}`);
+          }
+        });
+      });
+      expect(seen).toEqual([['a']]);
+      // The engine brings the memo up to date while checking the effect, before the effect's
+      // own try/catch runs, so the unhandled error leaves through the write.
+      expect(() => setList(['a', 'bad'])).toThrow('bad');
+      expect(seen).toEqual([['a']]);
+      setList(['c', 'd']);
+      expect(seen).toEqual([['a'], ['c', 'd']]);
+      setList(['e']);
+      expect(seen).toEqual([['a'], ['c', 'd'], ['e']]);
+    });
+
+    test(`${name}: an effect in a catchError root (no try/catch) runs again on the next change after a failure`, () => {
+      const [list, setList] = signal<List<string>>(['a']);
+      const seen: unknown[] = [];
+      const errors: string[] = [];
+      createRoot(() => {
+        const mapped = make(list);
+        catchError(() => {
+          effect(() => { seen.push(show(mapped())); });
+        }, (err) => errors.push((err as Error).message));
+      });
+      expect(seen).toEqual([['a']]);
+      setList(['a', 'bad']);
+      expect(errors).toEqual(['bad']);
+      expect(seen).toEqual([['a']]);
+      setList(['c', 'd']);
+      expect(seen).toEqual([['a'], ['c', 'd']]);
+      setList(['e']);
+      expect(seen).toEqual([['a'], ['c', 'd'], ['e']]);
+      expect(errors).toEqual(['bad']);
+    });
+  }
 });
