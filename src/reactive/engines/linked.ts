@@ -478,6 +478,10 @@ export function untrack<T>(fn: () => T): T {
   }
 }
 
+export function isTracking(): boolean {
+  return currentObserver !== null && !currentObserver.disposed;
+}
+
 /**
  * Subscribe the running `observer` to `source`. Reads that repeat the previous run's
  * order reuse its links in place; a source already read in this run is skipped.

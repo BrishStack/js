@@ -63,6 +63,8 @@ export interface EngineApi {
   runUpdates<T>(fn: () => T): T;
   /** Run `fn` without subscribing the running computation to what it reads. */
   untrack<T>(fn: () => T): T;
+  /** True while a live computation is running and subscribes to what it reads (false inside `untrack`). */
+  isTracking(): boolean;
 }
 
 /** Runtime names every engine module must export (types excluded). */
@@ -83,4 +85,5 @@ export const ENGINE_API_NAMES = [
   'createComputationNode',
   'runUpdates',
   'untrack',
+  'isTracking',
 ] as const satisfies readonly (keyof EngineApi)[];
