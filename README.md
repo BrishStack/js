@@ -23,11 +23,11 @@ Everything here is exported by `@brishstack/js`.
 | `renderEffect` | An effect that runs immediately and, on updates, before `effect`s. Returns a dispose function. |
 | `batch` | Group writes so that effects run once, after the group. |
 | `untrack` | Read without subscribing. |
-| `createRoot` | Start an ownership scope that lives until you dispose it. |
+| `createRoot` | Start an ownership scope with its own dispose function. A root created inside another scope is also disposed with that scope. |
 | `getOwner` | The current ownership scope. |
 | `runWithOwner` | Run a function inside a saved scope. |
 | `onCleanup` | Run a function before the current computation re-runs, or when its scope is disposed. |
-| `onMount` | Run a function once, after the current root or batch. |
+| `onMount` | Run a function once, after the current root or batch. A function it returns is a cleanup, run when the scope is disposed. |
 | `catchError` | Handle errors thrown in a scope and in what it creates. |
 | `createContext` | A value that is passed down the ownership tree. |
 | `useContext` | Read the nearest provided value of a context. |
@@ -175,7 +175,22 @@ console.log(ids().join(' ')); // logs "form-0 form-1"
 console.log(ids().join(' ')); // logs "form-0 form-1"
 ```
 
-`on` also takes an array of accessors, and `{ defer: true }` to skip the first run. `watch` skips the first run unless given `{ immediate: true }`.
+`on(deps, fn)` calls `fn(input, prevInput, prev)`: the current value of `deps`, its value at the previous run (`undefined` the first time), and what `fn` itself returned the previous time (`undefined` the first time).
+It also takes an array of accessors (then `input` is an array of their values, typed as a tuple), and `{ defer: true }` to skip the first run.
+`watch` skips the first run unless given `{ immediate: true }`, and also takes an array of accessors.
+
+```ts
+import { memo, on, signal } from '@brishstack/js';
+
+const [n, setN] = signal(1);
+const total = memo(on(n, (value, prevValue, prevTotal: number | undefined) => (prevTotal ?? 0) + value));
+console.log(total()); // logs "1"
+setN(2);
+console.log(total()); // logs "3"
+```
+
+`createSelector(source, equals)` takes an optional `equals(key, value)` that decides whether `key` counts as selected for the source's current `value` (default `key === value`).
+With a custom `equals`, every key in use is re-checked on each change.
 
 ### Lists
 
@@ -312,6 +327,7 @@ console.log(JSON.stringify(unwrap(state).todos[1])); // logs "{"id":1,"text":"wr
 ```
 
 `reconcile` matches array items by `id` unless you pass `{ key }`, and removes keys that the new data lacks unless you pass `{ merge: true }`.
+Only string keys are reconciled: symbol keys of the new data are not copied, and symbol keys already in the state are left alone.
 
 ## Behaviour worth knowing
 
@@ -319,6 +335,8 @@ console.log(JSON.stringify(unwrap(state).todos[1])); // logs "{"id":1,"text":"wr
 - **`setState(fn)` is not a mutator.** `fn` returns a partial object to merge. To mutate, use `setState(produce(fn))`.
 - **`undefined` deletes a store key**, in patches, path writes and drafts.
 - **`undefined` does not override in `mergeProps`**: the earlier source's value shows through.
+- **A memo may write a signal it read** (to normalise a value, or fill a cache). It then runs again until a run leaves its inputs unchanged; after 100 runs in a row it throws an error saying the memo keeps invalidating itself.
+- **Scopes that are already disposed stay dead.** An effect, memo or root created under a disposed owner (for example with `runWithOwner` after the component is gone) is created disposed: an effect never runs, a memo is computed once when first read and never updates, and a root still runs its function but nothing created in it stays live.
 - **Effect timing.** At the top level, `effect` runs immediately. Inside `createRoot`, `batch` or another effect it is queued and runs afterwards. `renderEffect` runs immediately.
 - **A keyed `mapArray` row keeps the item it was created with**, even when a new object with the same key arrives. Use a store with `reconcile`, or `indexArray`, to see new data.
 - **`createUniqueId` is deterministic per root**: two roots with the same prefix produce the same ids. Give each a different `prefix` if the ids share a page.
