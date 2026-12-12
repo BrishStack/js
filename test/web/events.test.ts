@@ -331,3 +331,26 @@ test('use runs the directive in the owner with a live argument', () => {
   dispose();
   expect(seen.at(-1)).toBe('clean');
 });
+
+test('a throwing handler leaves no overrides on the event', () => {
+  delegateEvents(['ping', 'click']);
+  const button = mount();
+  addEventListener(
+    button,
+    'click',
+    () => {
+      throw new Error('boom');
+    },
+    true,
+  );
+  const event = new MouseEvent('click', { bubbles: true });
+  const onError = (e: ErrorEvent) => e.preventDefault();
+  window.addEventListener('error', onError);
+  // Browsers report the error to window; happy-dom throws it from the dispatch.
+  try {
+    button.dispatchEvent(event);
+  } catch {}
+  window.removeEventListener('error', onError);
+  expect(Object.hasOwn(event, 'currentTarget')).toBe(false);
+  expect(Object.hasOwn(event, 'target')).toBe(false);
+});

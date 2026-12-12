@@ -79,3 +79,35 @@ test('mouseenter and focus fire natively from real input', async () => {
   expect(calls).toEqual(['mouseenter', 'focus']);
   dispose();
 });
+
+test('a slotted element stays the target for handlers on the host and above, as natively', async () => {
+  delegateEvents(['click']);
+  const wrapper = document.body.appendChild(document.createElement('div'));
+  const host = wrapper.appendChild(document.createElement('div'));
+  host.attachShadow({ mode: 'open' }).innerHTML = '<div><slot></slot></div>';
+  const button = host.appendChild(document.createElement('button'));
+  button.textContent = 'go';
+  const inside = host.shadowRoot!.firstChild as HTMLElement;
+  const native: unknown[] = [];
+  const delegated: unknown[] = [];
+  for (const el of [button, inside, host, wrapper]) {
+    el.addEventListener('click', (e) => native.push(e.target));
+    addEventListener(el, 'click', (e) => delegated.push(e.target), true);
+  }
+  await userEvent.click(button);
+  expect(native).toEqual([button, button, button, button]);
+  expect(delegated).toEqual(native);
+});
+
+test('an element that removes itself inside a shadow root is not shown to ancestors of the host', async () => {
+  delegateEvents(['click']);
+  const wrapper = document.body.appendChild(document.createElement('div'));
+  const host = wrapper.appendChild(document.createElement('div'));
+  const button = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('button'));
+  button.textContent = 'go';
+  let target: unknown;
+  addEventListener(button, 'click', () => button.remove(), true);
+  addEventListener(wrapper, 'click', (e) => (target = e.target), true);
+  await userEvent.click(button);
+  expect(target).toBe(host);
+});

@@ -31,22 +31,31 @@ export function delegateEvents(names: readonly string[], doc: Document = documen
 function dispatch(e: Event): void {
   const key = `$$${e.type}`;
   const path = e.composedPath() as (Node & { [key: string]: unknown })[];
-  // Outside a shadow root the browser shows its host as the target; follow that on the way up.
-  let target: unknown = path[0];
-  for (const node of path) {
-    const handler = node[key] as EventHandler | undefined;
-    if (handler && !node.disabled) {
-      Object.defineProperty(e, 'target', { configurable: true, value: target });
-      Object.defineProperty(e, 'currentTarget', { configurable: true, value: node });
-      if (typeof handler === 'function') handler.call(node, e);
-      else handler.handleEvent(e);
-      if (e.cancelBubble) break;
+  // Outside a shadow root that holds the target, the browser shows the root's host as the target; a
+  // slotted target only passes through the root and stays. Decided before any handler can move it.
+  let target = path[0] as Node;
+  const targets = path.map((node) => {
+    const shown = target;
+    if (node.nodeType === 11 && node.contains(target)) target = (node as unknown as ShadowRoot).host;
+    return shown;
+  });
+  try {
+    for (let i = 0; i < path.length; i++) {
+      const node = path[i]!;
+      const handler = node[key] as EventHandler | undefined;
+      if (handler && !node.disabled) {
+        Object.defineProperty(e, 'target', { configurable: true, value: targets[i] });
+        Object.defineProperty(e, 'currentTarget', { configurable: true, value: node });
+        if (typeof handler === 'function') handler.call(node, e);
+        else handler.handleEvent(e);
+        if (e.cancelBubble) break;
+      }
     }
-    if (node.nodeType === 11) target = (node as unknown as ShadowRoot).host;
+  } finally {
+    // Give the event its own getters back.
+    delete (e as { target?: unknown }).target;
+    delete (e as { currentTarget?: unknown }).currentTarget;
   }
-  // Give the event its own getters back.
-  delete (e as { target?: unknown }).target;
-  delete (e as { currentTarget?: unknown }).currentTarget;
 }
 
 /**
