@@ -49,6 +49,33 @@ jobs:
       - run: npm run build
       - run: npm pack --dry-run
 
+  bench:
+    name: Speed gate (ratio to solid-js)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run bench
+
+  size:
+    name: Size gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run size
+
   dco:
     name: DCO sign-off
     if: github.event_name == 'pull_request'

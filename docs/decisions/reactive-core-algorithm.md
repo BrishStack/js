@@ -57,7 +57,9 @@ Baseline: **solid-js 2.0.5** (the installed version; with
 `node_modules/solid-js/dist/solid.js`, its browser build. The package's
 default Node entry (`dist/server.js`) is the server build and has no
 reactivity. Solid 2 defers effects until `flush()`, so each Solid update is
-`set(v); flush()`; ours flushes synchronously. Effects are
+`set(v); flush()` (since the size and speed gates were added, the harness writes
+it as `flush(() => set(v))`, which queues no microtask); ours flushes
+synchronously. Effects are
 `createEffect(compute, effectFn)` in Solid and `effect(() => effectFn(compute()))`
 in ours.
 

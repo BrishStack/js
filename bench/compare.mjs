@@ -10,9 +10,15 @@
 // that is repeated for several rounds, interleaving the libraries, and the
 // median of the rounds is reported.
 //
+// The speed gate: the process exits 1 unless the geometric mean of
+// (our time / Solid time) over the scenarios is at most BENCH_MAX_MEAN and
+// every single ratio is at most BENCH_MAX_SCENARIO.
+//
 // Environment:
-//   BENCH_ROUNDS     rounds per pair (default 3).
-//   BENCH_SCENARIOS  comma-separated scenario ids to run (default: all).
+//   BENCH_MAX_MEAN      gate on the geometric mean (default 1.0).
+//   BENCH_MAX_SCENARIO  gate on each scenario (default 1.25).
+//   BENCH_ROUNDS        rounds per pair (default 3).
+//   BENCH_SCENARIOS     comma-separated scenario ids to run (default: all).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
@@ -35,7 +41,12 @@ async function loadLibrary(name) {
   if (name === 'solid') {
     const S = await import(pathToFileURL(root + SOLID_ENTRY).href);
     return {
-      signal: (value) => S.createSignal(value),
+      signal: (value) => {
+        const [read, set] = S.createSignal(value);
+        // A bare set() queues a microtask, and this synchronous harness would
+        // pile up one per write until the worker exits: write inside flush().
+        return [read, (next) => S.flush(() => set(next))];
+      },
       memo: (fn) => S.createMemo(fn),
       effect: (compute, sink) => {
         S.createEffect(compute, sink);
@@ -356,11 +367,21 @@ function format(ms) {
   return us >= 100 ? `${us.toFixed(0)} us` : `${us.toFixed(2)} us`;
 }
 
+function limit(name, fallback) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!(value > 0)) throw new Error(`${name} must be a positive number, got "${process.env[name]}"`);
+  return value;
+}
+
 function main() {
+  const maxMean = limit('BENCH_MAX_MEAN', 1.0);
+  const maxScenario = limit('BENCH_MAX_SCENARIO', 1.25);
   const libs = ['brishstack', 'solid'];
   const ours = libs.filter((l) => l !== 'solid');
   const rounds = Number(process.env.BENCH_ROUNDS ?? 3);
   const wanted = process.env.BENCH_SCENARIOS?.split(',').map((s) => s.trim());
+  const unknown = wanted?.filter((id) => !scenarios.some((s) => s.id === id)) ?? [];
+  if (unknown.length) throw new Error(`BENCH_SCENARIOS: unknown scenario "${unknown.join('", "')}"`);
   const selected = wanted ? scenarios.filter((s) => wanted.includes(s.id)) : scenarios;
 
   const solidVersion = JSON.parse(readFileSync(`${root}node_modules/solid-js/package.json`, 'utf8')).version;
@@ -399,9 +420,10 @@ function main() {
   console.log('');
   ours.forEach((l, k) => {
     const worst = Math.max(...selected.map((s) => results.get(s.id).get(l) / results.get(s.id).get('solid')));
-    const pass = geo[k] <= 1.0 && worst <= 1.25;
+    const pass = geo[k] <= maxMean && worst <= maxScenario;
+    if (!pass) process.exitCode = 1;
     console.log(
-      `${l}: geometric mean ${geo[k].toFixed(2)} (gate <= 1.00), worst scenario ${worst.toFixed(2)} (gate <= 1.25): ${pass ? 'PASS' : 'FAIL'}`,
+      `${l}: geometric mean ${geo[k].toFixed(2)} (gate <= ${maxMean.toFixed(2)}), worst scenario ${worst.toFixed(2)} (gate <= ${maxScenario.toFixed(2)}): ${pass ? 'PASS' : 'FAIL'}`,
     );
   });
 }
