@@ -83,3 +83,16 @@ test('render appends after existing children and dispose empties the container',
   dispose();
   expect(container.innerHTML).toBe('');
 });
+
+test('dispose empties the container, the empty placeholder of a markerless insert included', () => {
+  const container = document.createElement('div');
+  const [show, setShow] = signal(true);
+  const dispose = render(() => () => (show() ? 'on' : null), container);
+  setShow(false);
+  expect(container.childNodes).toHaveLength(1);
+  expect(container.textContent).toBe('');
+  dispose();
+  expect(container.childNodes).toHaveLength(0);
+  setShow(true);
+  expect(container.childNodes).toHaveLength(0);
+});

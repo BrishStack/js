@@ -21,7 +21,10 @@ interface Slot {
  * Render `value` into `parent`, before `marker` (or at the end when there is no marker).
  * A function is an accessor: it runs in a render effect and the DOM follows its value; nested
  * functions (in arrays, or returned by an accessor) are read inside that effect too.
- * Without a marker the insert owns only the nodes it put in `parent`; siblings are left alone.
+ * Without a marker the insert owns only the nodes it put in `parent`; siblings are left alone,
+ * and a live insert keeps an empty Text node in its place while it renders nothing.
+ * The nodes an insert put in `parent` belong to it: code outside must not move or remove them,
+ * or a later update may throw (`NotFoundError`) when it uses them as reference nodes.
  */
 export function insert(parent: Node, value: Renderable, marker?: Node | null): void {
   const slot: Slot = { parent, marker: marker ?? null, current: null, text: false };
@@ -56,6 +59,8 @@ function update(slot: Slot, value: Renderable, owner: OwnerNode | null): void {
       next = (value as Node).nodeType === 11 ? fragmentNodes(value as Node) : (value as Node);
     }
   } else {
+    // An effect disposed by its own accessor (an unmount during the update) must not write again.
+    if (owner?.disposed) return;
     const data = typeof value === 'string' ? value : String(value);
     if (slot.text) {
       const node = slot.current as Text;
@@ -65,8 +70,18 @@ function update(slot: Slot, value: Renderable, owner: OwnerNode | null): void {
     next = document.createTextNode(data);
     text = true;
   }
-  // An effect disposed by its own accessor (an unmount during the update) must not write again.
   if (owner?.disposed) return;
+  if (next === null && slot.marker === null && owner !== null) {
+    // A live insert without a marker keeps an empty Text node while it renders nothing, so
+    // content that comes back lands in the same place among its siblings.
+    if (slot.text) {
+      const node = slot.current as Text;
+      if (node.data !== '') node.data = '';
+      return;
+    }
+    next = document.createTextNode('');
+    text = true;
+  }
   apply(slot, next);
   slot.text = text;
 }
@@ -79,7 +94,8 @@ function fragmentNodes(fragment: Node): Node | Node[] | null {
 
 /**
  * Flatten `items` into `nodes`, calling accessors and turning text into Text nodes. A string
- * at the same position as an unchanged Text node of the previous render reuses that node.
+ * at the same position as an unchanged Text node that an insert created in the previous render
+ * reuses that node (a Text node the caller passed in is never taken for a string).
  */
 function normalize(items: readonly Renderable[], nodes: Node[], prev: Node[] | null): void {
   for (let i = 0; i < items.length; i++) {
@@ -95,12 +111,18 @@ function normalize(items: readonly Renderable[], nodes: Node[], prev: Node[] | n
     } else {
       const data = typeof item === 'string' ? item : String(item);
       const old = prev === null ? undefined : prev[nodes.length];
-      nodes.push(
-        old !== undefined && old.nodeType === 3 && (old as Text).data === data ? old : document.createTextNode(data),
-      );
+      if (old !== undefined && (old as Text).data === data && created.has(old)) nodes.push(old);
+      else {
+        const node = document.createTextNode(data);
+        created.add(node);
+        nodes.push(node);
+      }
     }
   }
 }
+
+// Text nodes that `normalize` created, so only those are reused for an equal string.
+const created = new WeakSet<Node>();
 
 // Reused by `unique`, which calls no user code, so it is never re-entered.
 const seen = new Set<Node>();

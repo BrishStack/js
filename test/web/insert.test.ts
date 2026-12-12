@@ -222,20 +222,26 @@ test('array reconciliation matches the expected order for random permutations, i
     return seed / 0x7fffffff;
   };
   for (const withMarker of [true, false]) {
-    const { parent, head, marker, tail } = region();
+    // With a marker: <header>, items, marker, <footer>. Without one: <header>, items (or the
+    // empty placeholder), and the marker and <footer> appended after the insert was created.
+    const parent = el('div');
+    const head = el('header');
+    const marker = document.createComment('');
+    const tail = el('footer');
+    parent.append(head);
+    if (withMarker) parent.append(marker, tail);
     const [list, setList] = signal<Node[]>([]);
     createRoot(() => insert(parent, list, withMarker ? marker : undefined));
+    if (!withMarker) parent.append(marker, tail);
     for (let round = 0; round < 300; round++) {
-      const next = pool.filter(() => random() < 0.6).sort(() => random() - 0.5);
+      const next = pool.filter(() => random() < (round % 10 === 0 ? 0.05 : 0.6)).sort(() => random() - 0.5);
       setList(next);
-      const items = Array.from(parent.childNodes).filter((n) => pool.includes(n as HTMLElement));
-      expect(items).toEqual(next);
-      expect(parent.firstChild).toBe(head);
-      if (withMarker) {
-        expect(parent.childNodes[next.length + 1]).toBe(marker);
-        expect(parent.lastChild).toBe(tail);
-      }
-      expect(parent.childNodes).toHaveLength(next.length + 3);
+      const children = Array.from(parent.childNodes);
+      const placeholder = !withMarker && next.length === 0;
+      const expected: Node[] = [head, ...next, ...(placeholder ? [children[1]!] : []), marker, tail];
+      expect(children).toEqual(expected);
+      for (let k = 0; k < expected.length; k++) expect(children[k]).toBe(expected[k]);
+      if (placeholder) expect(children[1]!.nodeType === 3 && children[1]!.textContent === '').toBe(true);
     }
   }
 });
@@ -257,7 +263,9 @@ test('without a marker, insert keeps its content in place and leaves unrelated s
   setValue([el('u')]);
   expect(shape(parent)).toEqual(['header', 'u', 'footer']);
   setValue(null);
-  expect(shape(parent)).toEqual(['header', 'footer']);
+  expect(shape(parent)).toEqual(['header', '""', 'footer']);
+  setValue('back');
+  expect(shape(parent)).toEqual(['header', '"back"', 'footer']);
   expect(parent.firstChild).toBe(before);
   expect(parent.lastChild).toBe(after);
 });
@@ -325,4 +333,85 @@ test('a Text node passed in is replaced, never edited, when a string follows it'
   setValue('again');
   expect(mine.data).toBe('mine');
   expect(parent.textContent).toBe('again');
+});
+
+test('a caller Text node is never reused for an equal string', () => {
+  const parent = el('div');
+  const u = document.createTextNode('x');
+  const b = el('b');
+  const [value, setValue] = signal<Renderable>([u, b]);
+  createRoot(() => insert(parent, value));
+  setValue(['x', b, u]);
+  expect(shape(parent)).toEqual(['"x"', 'b', '"x"']);
+  expect(parent.firstChild).not.toBe(u);
+  expect(parent.lastChild).toBe(u);
+  setValue(['x', b]);
+  expect(shape(parent)).toEqual(['"x"', 'b']);
+  expect(parent.firstChild).not.toBe(u);
+  expect(u.parentNode).toBe(null);
+});
+
+test('a markerless insert that renders nothing keeps its place for content that comes back', () => {
+  const parent = el('div');
+  const [a, setA] = signal<Renderable>('A');
+  const [b] = signal<Renderable>('B');
+  createRoot(() => {
+    insert(parent, a);
+    insert(parent, b);
+  });
+  const sibling = el('hr');
+  parent.append(sibling);
+  expect(shape(parent)).toEqual(['"A"', '"B"', 'hr']);
+
+  setA(null);
+  expect(shape(parent)).toEqual(['""', '"B"', 'hr']);
+  setA('A2');
+  expect(shape(parent)).toEqual(['"A2"', '"B"', 'hr']);
+
+  const i = el('i');
+  const s = el('s');
+  for (const [next, expected] of [
+    [[], ['""', '"B"', 'hr']],
+    [[i, s], ['i', 's', '"B"', 'hr']],
+    [false, ['""', '"B"', 'hr']],
+    [i, ['i', '"B"', 'hr']],
+    [undefined, ['""', '"B"', 'hr']],
+    [document.createDocumentFragment(), ['""', '"B"', 'hr']],
+    [['x', 'y'], ['"x"', '"y"', '"B"', 'hr']],
+    [[null, [[]]], ['""', '"B"', 'hr']],
+    ['z', ['"z"', '"B"', 'hr']],
+  ] as [Renderable, string[]][]) {
+    setA(next);
+    expect(shape(parent)).toEqual(expected);
+    expect(parent.lastChild).toBe(sibling);
+  }
+});
+
+test('a markerless live insert that starts empty holds its place from the start', () => {
+  const parent = el('div');
+  const [a, setA] = signal<Renderable>(null);
+  createRoot(() => {
+    insert(parent, a);
+    insert(parent, 'B');
+  });
+  setA('A');
+  expect(shape(parent)).toEqual(['"A"', '"B"']);
+});
+
+test('a text insert disposed while its accessor runs leaves its text as it was', () => {
+  const parent = el('div');
+  const [value, setValue] = signal('a');
+  let dispose!: () => void;
+  createRoot((d) => {
+    dispose = d;
+    insert(parent, () => {
+      const v = value();
+      if (v === 'stop') dispose();
+      return v;
+    });
+  });
+  const node = parent.firstChild!;
+  setValue('stop');
+  expect(parent.firstChild).toBe(node);
+  expect(node.textContent).toBe('a');
 });
