@@ -245,8 +245,10 @@ describe('produce', () => {
 describe('produce: prototype pollution guards', () => {
   const objectProtoNames = Object.getOwnPropertyNames(Object.prototype);
   const arrayProtoNames = Object.getOwnPropertyNames(Array.prototype);
+  const functionProtoNames = Object.getOwnPropertyNames(Function.prototype);
   afterEach(() => {
-    for (const [proto, names] of [[Object.prototype, objectProtoNames], [Array.prototype, arrayProtoNames]] as const) {
+    const protos = [[Object.prototype, objectProtoNames], [Array.prototype, arrayProtoNames], [Function.prototype, functionProtoNames]] as const;
+    for (const [proto, names] of protos) {
       for (const name of Object.getOwnPropertyNames(proto)) {
         if (!names.includes(name)) delete (proto as unknown as Record<string, unknown>)[name];
       }
@@ -257,7 +259,75 @@ describe('produce: prototype pollution guards', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(objectProtoNames);
     expect(Object.getOwnPropertyNames(Array.prototype)).toEqual(arrayProtoNames);
+    expect(Object.getOwnPropertyNames(Function.prototype)).toEqual(functionProtoNames);
   };
+
+  test.each([
+    ['an object', (): Record<string, unknown> => ({ a: 1 })],
+    ['an array', (): Record<string, unknown> => [1, 2] as unknown as Record<string, unknown>],
+  ])('in %s draft, inherited __proto__ and constructor read as undefined: data-driven keys cannot reach a global prototype', (_, make) => {
+    const [state, setState] = store<{ d: Record<string, unknown> }>({ d: make() });
+    // the gadget `draft[k1][k2] = v` and `draft[k1][k2][k3] = v` with keys from data
+    const keys = JSON.parse('[["__proto__","polluted"],["constructor","prototype","polluted"]]') as string[][];
+    for (const path of keys) {
+      setState(produce((draft) => {
+        let target: unknown = draft.d;
+        for (let i = 0; i < path.length - 1; i++) target = (target as Record<string, unknown> | undefined)?.[path[i]!];
+        expect(target).toBeUndefined();
+      }));
+      expect(() => setState(produce((draft) => {
+        let target = draft.d as Record<string, unknown>;
+        for (let i = 0; i < path.length - 1; i++) target = target[path[i]!] as Record<string, unknown>;
+        target[path.at(-1)!] = 1;
+      }))).toThrow(TypeError);
+    }
+    // the direct forms
+    expect(() => setState(produce((draft) => { (draft.d.__proto__ as Record<string, unknown>).x = 1; }))).toThrow(TypeError);
+    expect(() => setState(produce((draft) => {
+      ((draft.d.constructor as { prototype: Record<string, unknown> }).prototype).x = 1;
+    }))).toThrow(TypeError);
+    expect(Object.getPrototypeOf(unwrap(state).d)).toBe(Array.isArray(unwrap(state).d) ? Array.prototype : Object.prototype);
+    unpolluted();
+  });
+
+  test('a built-in prototype stored as a value is not handed out by a draft', () => {
+    const [, setState] = store<Record<string, unknown>>({ n: { p: Object.prototype } });
+    setState(produce((draft) => {
+      expect((draft.n as Record<string, unknown>).p).toBeUndefined();
+    }));
+    unpolluted();
+  });
+
+  test('array methods still work on an array draft (map, filter, slice, splice, concat)', () => {
+    const [state, setState] = store({ list: [1, 2, 3, 4] });
+    let mapped: number[] = [];
+    let filtered: number[] = [];
+    let sliced: number[] = [];
+    let removed: number[] = [];
+    let concatenated: number[] = [];
+    setState(produce((draft) => {
+      mapped = draft.list.map((x) => x * 2);
+      filtered = draft.list.filter((x) => x % 2 === 0);
+      sliced = draft.list.slice(1, 3);
+      removed = draft.list.splice(0, 1);
+      concatenated = draft.list.concat([9]);
+    }));
+    for (const result of [mapped, filtered, sliced, removed, concatenated]) {
+      expect(Object.getPrototypeOf(result)).toBe(Array.prototype);
+      expect(Array.isArray(result)).toBe(true);
+    }
+    expect(mapped).toEqual([2, 4, 6, 8]);
+    expect(filtered).toEqual([2, 4]);
+    expect(sliced).toEqual([2, 3]);
+    expect(removed).toEqual([1]);
+    expect(concatenated).toEqual([2, 3, 4, 9]);
+    expect(unwrap(state).list).toEqual([2, 3, 4]);
+    // an own constructor key on data is an ordinary key
+    const [obj, setObj] = store<Record<string, unknown>>({ constructor: { name: 'own' } });
+    setObj(produce((draft) => { (draft.constructor as { name: string }).name = 'changed'; }));
+    expect(unwrap(obj).constructor).toEqual({ name: 'changed' });
+    unpolluted();
+  });
 
   test('JSON-parsed __proto__ and constructor data written through a draft stay own keys', () => {
     const [state, setState] = store<Record<string, unknown>>({ list: [] });

@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest';
 import { indexArray, mapArray } from '../../src/reactive/arrays.js';
 import { catchError, createContext, createRoot, onCleanup, useContext } from '../../src/reactive/owner.js';
 import { effect, signal } from '../../src/reactive/signal.js';
+import { $TRACK } from '../../src/reactive/track.js';
 import { createUniqueId } from '../../src/reactive/utils.js';
+import { isTracking } from '../../src/reactive/graph.js';
 import type { Accessor } from '../../src/reactive/types.js';
 
 type List<T> = readonly T[] | undefined | null | false;
@@ -862,4 +864,29 @@ describe('effect readers after a failed update', () => {
       expect(errors).toEqual(['bad']);
     });
   }
+});
+
+describe('$TRACK', () => {
+  test('mapArray and indexArray read $TRACK on the list once per run, in tracked context; a plain array gains nothing', () => {
+    const plain = [1, 2];
+    const reads: boolean[] = [];
+    // a probe recording reads of $TRACK (a plain array just misses the symbol on its prototype chain)
+    const probe = new Proxy(plain, {
+      get(target, key, receiver) {
+        if (key === $TRACK) reads.push(isTracking());
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    const [list, setList] = signal<number[]>(probe);
+    createRoot(() => {
+      const mapped = mapArray(list, (x) => x * 10);
+      const indexed = indexArray(list, (x) => x);
+      effect(() => { mapped(); indexed(); });
+    });
+    expect(reads).toEqual([true, true]);
+    setList([3]);
+    expect(reads).toEqual([true, true]);
+    expect(Reflect.ownKeys(plain)).toEqual(['0', '1', 'length']);
+    expect((plain as unknown as Record<symbol, unknown>)[$TRACK]).toBeUndefined();
+  });
 });

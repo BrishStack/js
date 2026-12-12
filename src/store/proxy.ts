@@ -1,4 +1,5 @@
 import { createSourceNode, isTracking, readSource, writeSource, type SourceNode } from '../reactive/graph.js';
+import { $TRACK } from '../reactive/track.js';
 
 /**
  * The store's proxy layer and its internal surface (not public API): `store.ts`
@@ -9,7 +10,9 @@ import { createSourceNode, isTracking, readSource, writeSource, type SourceNode 
  * `unwrap(proxy)` is a constant-time lookup.
  *
  * Tracking: each raw object gets, lazily, a dictionary of per-property tracking
- * nodes plus one `KEYS` node for `ownKeys` (iteration, `Object.keys`, spread).
+ * nodes plus one `KEYS` node for `ownKeys` (iteration, `Object.keys`, spread),
+ * and, for arrays, one `$TRACK` node notified by every change to the array (what
+ * `mapArray`/`indexArray` subscribe to, instead of one node per index).
  * A node is created only on a read made while a computation is tracking; reads
  * outside one allocate nothing. Nodes are created and read, never written, during
  * a read, so a computation's run never writes a source.
@@ -57,6 +60,11 @@ class StoreHandler implements ProxyHandler<Raw> {
 
   get(target: Raw, key: PropertyKey, receiver: unknown): unknown {
     if (key === $RAW) return target;
+    // `$TRACK` (read by mapArray/indexArray) subscribes to every in-place change of an array.
+    if (key === $TRACK) {
+      if (isTracking()) readSource(nodeFor(this, $TRACK));
+      return undefined;
+    }
     // `receiver` (the proxy) is `this` for getters on the raw object, so their reads track.
     const value: unknown = Reflect.get(target, key, receiver);
     // Inherited array methods (`map`, `push`, ...) are not tracked. Everything else is,
@@ -169,6 +177,7 @@ export function setProperty(raw: Raw, key: PropertyKey, value: unknown): void {
     if (nodes !== null) {
       notify(nodes, key);
       notify(nodes, KEYS);
+      if (Array.isArray(raw)) notify(nodes, $TRACK);
     }
     return;
   }
@@ -183,6 +192,7 @@ export function setProperty(raw: Raw, key: PropertyKey, value: unknown): void {
   notify(nodes, key);
   if (!had) notify(nodes, KEYS);
   if (isArray) {
+    notify(nodes, $TRACK);
     const newLength = raw.length;
     if (newLength === oldLength) return;
     if (key !== 'length') notify(nodes, 'length');

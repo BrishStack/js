@@ -1,5 +1,7 @@
 import { runUpdates } from '../reactive/graph.js';
-import { $RAW, isWrappable, rawOf, setProperty, unwrap, type Raw } from './proxy.js';
+import { $RAW, isBuiltinPrototype, isWrappable, rawOf, setProperty, unwrap, type Raw } from './proxy.js';
+
+const hasOwn = Object.hasOwn;
 
 const NOT_A_PROXY = 'produce(fn) is passed to setState: it cannot write through a store proxy or draft';
 
@@ -20,7 +22,12 @@ class DraftHandler implements ProxyHandler<Raw> {
 
   get(target: Raw, key: PropertyKey, receiver: unknown): unknown {
     if (key === $RAW) return target;
+    // Inherited `__proto__` and `constructor` lead to the global prototypes (`draft[k1][k2] = v`
+    // with keys from data): they read as undefined. Own keys of those names are ordinary data.
+    // Array methods still work: species creation treats an undefined constructor as `Array`.
+    if ((key === '__proto__' || key === 'constructor') && !hasOwn(target, key)) return undefined;
     const value: unknown = Reflect.get(target, key, receiver);
+    if (isBuiltinPrototype(value)) return undefined;
     return isWrappable(value) ? draftOf(value, this.drafts) : value;
   }
 

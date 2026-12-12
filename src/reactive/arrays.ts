@@ -1,6 +1,7 @@
 import { createOwnerNode, dispatchError, disposeNode, type OwnerNode } from './graph.js';
 import { getOwner, onCleanup, runWithOwner } from './owner.js';
 import { memo, signal, untrack } from './signal.js';
+import { $TRACK } from './track.js';
 import type { Accessor, Setter } from './types.js';
 
 type ListInput<T> = readonly T[] | undefined | null | false;
@@ -75,6 +76,8 @@ function listMemo<T, U>(
   const run = (): U[] => reconcile(input, fail);
   const read = memo(() => {
     input = list() || EMPTY;
+    // Subscribe to in-place changes of a store array (one node); a miss on a plain array.
+    void (input as { readonly [$TRACK]?: unknown })[$TRACK];
     const rows = untrack(run);
     input = EMPTY;
     stale = false;

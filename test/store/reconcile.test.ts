@@ -163,8 +163,7 @@ describe('reconcile', () => {
     const texts: string[] = [];
     let rows!: () => { id: number }[];
     const dispose = createRoot((d) => {
-      // The spread subscribes to the array's items: reconcile changes the array in place.
-      rows = mapArray(() => [...state.items], (item) => {
+      rows = mapArray(() => state.items, (item) => {
         created.push(item.id);
         onCleanup(() => disposed.push(item.id));
         // a fine-grained reader inside the row
