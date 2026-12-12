@@ -25,7 +25,7 @@ npm test
 | `npm run build` | Compile `src` to `dist/`. |
 | `npm run lint` | Lint with Biome. |
 | `npm run format` | Format with Biome (writes files). |
-| `npm run check` | Lint and check formatting with Biome, without writing. CI runs this. |
+| `npm run check` | Lint and check formatting with Biome, without writing; warnings fail too. CI runs this. |
 | `npm run bench` | Speed gate against solid-js. Build first. |
 | `npm run size` | Min+gzip size gate. Build first. |
 
