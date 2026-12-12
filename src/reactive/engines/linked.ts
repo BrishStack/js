@@ -453,7 +453,9 @@ function pull(memo: Computation): void {
   holdDepth++;
   let failure: Failure | null = null;
   try {
-    updateIfStale(memo);
+    // A DIRTY memo runs directly: one stack frame less per level of a first read down a long chain.
+    if ((memo.flags & STATE) === DIRTY) runComputation(memo);
+    else updateIfStale(memo);
   } catch (err) {
     failure = { err };
   }
