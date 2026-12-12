@@ -1,5 +1,5 @@
 import { runUpdates } from '../reactive/graph.js';
-import { isPlain, ownValue, setProperty, unwrap, wrap, type Raw } from './proxy.js';
+import { isPlain, ownValue, rawOf, setProperty, unwrap, wrap, type Raw } from './proxy.js';
 
 /** Keys of a store node: indices (and `length`) for arrays, property keys for objects. */
 export type StoreKey<T> = T extends readonly unknown[] ? number | 'length' : T extends object ? keyof T : never;
@@ -108,9 +108,10 @@ export function mergeInto(raw: Raw, patch: Raw): void {
 function updateRoot(raw: Raw, arg: unknown): void {
   const patch = typeof arg === 'function' ? (arg as (prev: Raw) => unknown)(raw) : arg;
   if (patch === undefined || patch === null) return;
+  // The state itself (its raw object or proxy, as produce and reconcile return) is never merged
+  // into itself; checked before `unwrap`, which would walk the whole (proxy-free) raw graph.
+  if (patch === raw || rawOf(patch) === raw) return;
   const value = unwrap(patch);
-  // The state itself (its raw object or proxy, as produce and reconcile return) is never merged into itself.
-  if (value === raw) return;
   // A patch is only read, so a frozen one is fine.
   if (!isPlain(value)) throw new TypeError('A store patch must be a plain object or array');
   mergeInto(raw, value);
@@ -150,7 +151,13 @@ function updateAt(target: Raw, key: PropertyKey, args: readonly unknown[], i: nu
     return;
   }
   let value = args[i + 1];
-  if (typeof value === 'function') value = (value as (prev: unknown) => unknown)(ownValue(target, key));
+  if (typeof value === 'function') {
+    const prev = ownValue(target, key);
+    value = (value as (prev: unknown) => unknown)(prev);
+    // An updater returning the raw value it was given (as produce and reconcile do) changes
+    // nothing; checked before `unwrap`, which would walk the whole (proxy-free) raw graph.
+    if (prev !== undefined && Object.is(value, prev)) return;
+  }
   setProperty(target, key, unwrap(value));
 }
 
