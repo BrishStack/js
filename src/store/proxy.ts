@@ -1,4 +1,5 @@
-import { createSourceNode, isTracking, readSource, writeSource, type SourceNode } from '../reactive/graph.js';
+import { createSourceNode, isTracking, readSource, writeSource } from '../reactive/core/runtime.js';
+import type { SourceNode } from '../reactive/core/types.js';
 import { $TRACK } from '../reactive/track.js';
 
 /**

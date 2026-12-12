@@ -1,4 +1,4 @@
-import { runUpdates } from '../reactive/graph.js';
+import { runUpdates } from '../reactive/core/runtime.js';
 import { isPlain, isWrappable, ownValue, rawOf, setProperty, type Raw } from './proxy.js';
 
 const hasOwn = Object.hasOwn;

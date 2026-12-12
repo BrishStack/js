@@ -4,7 +4,7 @@ export type Setter<T> = (next: T | ((prev: T) => T)) => T;
 
 export type Signal<T> = [Accessor<T>, Setter<T>];
 
-/** Public handle to an ownership scope. Internals live in `graph.ts`. */
+/** Public handle to an ownership scope. Internals live in `core/types.ts`. */
 export interface Owner {
   parent: Owner | null;
   name?: string;

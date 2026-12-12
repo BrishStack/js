@@ -4,7 +4,7 @@ import { catchError, createContext, createRoot, onCleanup, useContext } from '..
 import { effect, signal } from '../../src/reactive/signal.js';
 import { $TRACK } from '../../src/reactive/track.js';
 import { createUniqueId } from '../../src/reactive/utils.js';
-import { isTracking } from '../../src/reactive/graph.js';
+import { isTracking } from '../../src/reactive/core/runtime.js';
 import type { Accessor } from '../../src/reactive/types.js';
 
 type List<T> = readonly T[] | undefined | null | false;

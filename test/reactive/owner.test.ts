@@ -9,7 +9,8 @@ import {
   runWithOwner,
   useContext,
 } from '../../src/reactive/owner.js';
-import { nextUniqueId, type OwnerNode } from '../../src/reactive/graph.js';
+import { nextUniqueId } from '../../src/reactive/core/ownership.js';
+import type { OwnerNode } from '../../src/reactive/core/types.js';
 import { mapArray } from '../../src/reactive/arrays.js';
 import { effect, memo, renderEffect, signal } from '../../src/reactive/signal.js';
 import type { Owner } from '../../src/reactive/types.js';

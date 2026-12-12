@@ -1,4 +1,4 @@
-import { nextUniqueId } from './graph.js';
+import { nextUniqueId } from './core/ownership.js';
 import { getOwner, onCleanup } from './owner.js';
 import { effect, renderEffect, signal, untrack } from './signal.js';
 import type { Accessor, Setter } from './types.js';

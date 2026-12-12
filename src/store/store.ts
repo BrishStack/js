@@ -1,4 +1,4 @@
-import { runUpdates } from '../reactive/graph.js';
+import { runUpdates } from '../reactive/core/runtime.js';
 import { isPlain, ownValue, rawOf, setProperty, unwrap, wrap, type Raw } from './proxy.js';
 
 /** Keys of a store node: indices (and `length`) for arrays, property keys for objects. */

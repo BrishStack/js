@@ -1,13 +1,13 @@
+import { disposeNode } from './core/ownership.js';
 import {
   createComputationNode,
   createMemoNode,
   createSourceNode,
-  disposeNode,
   readSource,
   runUpdates,
   untrack as untrackNode,
   writeSource,
-} from './graph.js';
+} from './core/runtime.js';
 import type { Accessor, Signal } from './types.js';
 
 export interface SignalOptions<T> {

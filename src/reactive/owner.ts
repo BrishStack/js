@@ -1,12 +1,6 @@
-import {
-  createOwnerNode,
-  dispatchError,
-  getOwnerNode,
-  queueMount,
-  runRoot,
-  setOwnerNode,
-  type OwnerNode,
-} from './graph.js';
+import { createOwnerNode, dispatchError } from './core/ownership.js';
+import { getOwnerNode, queueMount, runRoot, setOwnerNode } from './core/runtime.js';
+import type { OwnerNode } from './core/types.js';
 import type { Context, Owner } from './types.js';
 
 export function createRoot<T>(fn: (dispose: () => void) => T, options?: { prefix?: string }): T {

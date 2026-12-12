@@ -1,4 +1,5 @@
-import { createOwnerNode, dispatchError, disposeNode, type OwnerNode } from './graph.js';
+import { createOwnerNode, dispatchError, disposeNode } from './core/ownership.js';
+import type { OwnerNode } from './core/types.js';
 import { getOwner, onCleanup, runWithOwner } from './owner.js';
 import { memo, signal, untrack } from './signal.js';
 import { $TRACK } from './track.js';
