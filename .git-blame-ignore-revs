@@ -1,0 +1,5 @@
+# Revisions that only reformat code. Use with:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format the codebase with Biome
+92787b767b687d26391ae27bed83745112588b5c
