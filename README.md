@@ -364,6 +364,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off r
 
 - [Design](docs/specs/2026-12-11-brishstack-js-design.md)
 - [Reactive core algorithm decision](docs/decisions/reactive-core-algorithm.md)
+- [The reactive engine](docs/engine.md): modules, algorithm and invariants, for contributors
 
 ## Licence
 
