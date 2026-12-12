@@ -49,6 +49,30 @@ jobs:
       - run: npm run build
       - run: npm pack --dry-run
 
+  check:
+    name: Lint and format (Biome)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  coverage:
+    name: Coverage thresholds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run coverage
+
   bench:
     name: Speed gate (ratio to solid-js)
     runs-on: ubuntu-latest
