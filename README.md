@@ -1,0 +1,348 @@
+# @brishstack/js
+
+A fine-grained reactive UI library for the BrishStack frontend stack.
+
+## Status
+
+Milestone 1: the reactive core and the store. The package is **not released yet** (private, version 0.0.0).
+DOM rendering, the compiler, async resources, server rendering and hydration are later milestones.
+
+On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about 4.5 times faster than solid-js 2.0.5 (geometric mean, Node 26, Apple M1).
+These are micro-benchmarks of signals, memos and effects, not a measure of page-level performance.
+See [the engine decision](docs/decisions/reactive-core-algorithm.md) for the method and numbers.
+
+## Reactive core
+
+Everything here is exported by `@brishstack/js`.
+
+| Export | What it does |
+|---|---|
+| `signal` | A reactive value, returned as `[read, write]`. |
+| `memo` | A cached derived value, computed lazily when read. |
+| `effect` | Run a function now or after the current root or batch, and again when what it read changes. Returns a dispose function. |
+| `renderEffect` | An effect that runs immediately and, on updates, before `effect`s. Returns a dispose function. |
+| `batch` | Group writes so that effects run once, after the group. |
+| `untrack` | Read without subscribing. |
+| `createRoot` | Start an ownership scope that lives until you dispose it. |
+| `getOwner` | The current ownership scope. |
+| `runWithOwner` | Run a function inside a saved scope. |
+| `onCleanup` | Run a function before the current computation re-runs, or when its scope is disposed. |
+| `onMount` | Run a function once, after the current root or batch. |
+| `catchError` | Handle errors thrown in a scope and in what it creates. |
+| `createContext` | A value that is passed down the ownership tree. |
+| `useContext` | Read the nearest provided value of a context. |
+| `on` | Wrap a function for `memo` or `effect` so that only the listed dependencies are tracked. |
+| `watch` | Call back when a source changes. Returns a dispose function. |
+| `createSelector` | An "is this key selected?" test that only re-runs the readers of the old and the new key. |
+| `createUniqueId` | A deterministic id, counted per root. |
+| `mapArray` | Map a list to rows, one per item, reusing rows by identity or by key. |
+| `indexArray` | Map a list to rows, one per position. |
+| `children` | Resolve nested accessors and arrays of children. |
+| `mergeProps` | Merge props objects without reading them early. |
+| `splitProps` | Split a props object by key without reading it early. |
+
+The types `Accessor`, `Setter`, `Signal`, `SignalOptions`, `Owner`, `Context`, `MergeProps` and `SplitResult` are exported too.
+
+### Signals, memos and effects
+
+```ts
+import { batch, effect, memo, signal, untrack } from '@brishstack/js';
+
+const [count, setCount] = signal(1);
+const [step] = signal(10);
+const double = memo(() => count() * 2);
+
+const dispose = effect(() => {
+  console.log(`double ${double()}, step ${untrack(step)}`);
+}); // logs "double 2, step 10"
+
+setCount(2); // logs "double 4, step 10"
+setCount((n) => n + 1); // logs "double 6, step 10"
+
+batch(() => {
+  setCount(4);
+  setCount(5);
+}); // logs "double 10, step 10"
+
+dispose();
+setCount(6); // the effect is gone
+console.log(double()); // logs "12"
+```
+
+`signal` and `memo` take `{ equals }`: a comparison function (default `Object.is`), or `false` to notify on every write.
+
+```ts
+import { effect, renderEffect, signal } from '@brishstack/js';
+
+const [items, setItems] = signal(['a'], { equals: false });
+
+effect(() => console.log('effect', items().length)); // logs "effect 1"
+renderEffect(() => console.log('render', items().length)); // logs "render 1"
+
+setItems((list) => {
+  list.push('b');
+  return list;
+}); // logs "render 2" logs "effect 2"
+```
+
+### Ownership, cleanup, errors and context
+
+Effects and memos created inside a root or another computation belong to it and are disposed with it.
+`effect` ignores what its function returns: register teardown with `onCleanup`.
+
+```ts
+import { createRoot, effect, getOwner, onCleanup, onMount, runWithOwner, signal } from '@brishstack/js';
+import type { Owner } from '@brishstack/js';
+
+const [room, setRoom] = signal('a');
+let owner: Owner | null = null;
+
+const dispose = createRoot((dispose) => {
+  owner = getOwner();
+  onMount(() => console.log('mounted')); // runs when the root's function has returned
+  effect(() => {
+    const name = room();
+    console.log('join', name);
+    onCleanup(() => console.log('leave', name));
+  });
+  console.log('setup done'); // logs "setup done"
+  return dispose;
+}); // logs "mounted" logs "join a"
+
+setRoom('b'); // logs "leave a" logs "join b"
+
+runWithOwner(owner, () => onCleanup(() => console.log('root disposed')));
+dispose(); // logs "leave b" logs "root disposed"
+```
+
+```ts
+import { catchError, createContext, effect, signal, useContext } from '@brishstack/js';
+
+const [value, setValue] = signal(1);
+
+catchError(
+  () => {
+    effect(() => {
+      if (value() > 1) throw new Error('too big');
+      console.log('value', value());
+    }); // logs "value 1"
+  },
+  (err) => console.log('caught', (err as Error).message),
+);
+setValue(2); // logs "caught too big"
+
+const Theme = createContext('light');
+
+Theme.Provider({
+  value: 'dark',
+  get children() {
+    console.log(useContext(Theme)); // logs "dark"
+    return null;
+  },
+});
+console.log(useContext(Theme)); // logs "light"
+```
+
+Without the compiler, `children` of a `Provider` must be a getter, as above, so that it is evaluated inside the provider.
+
+### Watching, selecting and ids
+
+```ts
+import { createRoot, createSelector, createUniqueId, effect, on, signal, watch } from '@brishstack/js';
+
+const [a, setA] = signal(1);
+const [b, setB] = signal(2);
+
+effect(on(a, (value) => console.log('a', value, 'b', b()))); // logs "a 1 b 2"
+setB(3); // b is not a dependency
+setA(4); // logs "a 4 b 3"
+
+const stop = watch(a, (next, prev) => console.log(`a went from ${prev} to ${next}`));
+setA(5); // logs "a 5 b 3" logs "a went from 4 to 5"
+stop();
+
+const [selected, setSelected] = signal(1);
+createRoot(() => {
+  const isSelected = createSelector(selected);
+  for (const id of [1, 2, 3]) {
+    effect(() => console.log(id, isSelected(id)));
+  }
+}); // logs "1 true" logs "2 false" logs "3 false"
+setSelected(2); // logs "1 false" logs "2 true"
+
+const ids = () => createRoot(() => [createUniqueId(), createUniqueId()], { prefix: 'form-' });
+console.log(ids().join(' ')); // logs "form-0 form-1"
+console.log(ids().join(' ')); // logs "form-0 form-1"
+```
+
+`on` also takes an array of accessors, and `{ defer: true }` to skip the first run. `watch` skips the first run unless given `{ immediate: true }`.
+
+### Lists
+
+```ts
+import { createRoot, effect, indexArray, mapArray, onCleanup, signal } from '@brishstack/js';
+
+const [users, setUsers] = signal([{ id: 1, name: 'Ada' }]);
+
+createRoot(() => {
+  const rows = mapArray(
+    users,
+    (user, index) => {
+      onCleanup(() => console.log('removed', user.name));
+      return () => `${index()}:${user.name}`;
+    },
+    { key: (user) => user.id },
+  );
+  effect(() => console.log(rows().map((row) => row()).join(' ')));
+}); // logs "0:Ada"
+
+setUsers([{ id: 2, name: 'Bo' }, { id: 1, name: 'Ada' }]); // logs "0:Bo 1:Ada"
+setUsers([{ id: 2, name: 'Bo' }, { id: 1, name: 'Grace' }]); // the key matches: the row keeps its original item
+setUsers([{ id: 1, name: 'Grace' }]); // logs "removed Bo" logs "0:Ada"
+
+const [letters, setLetters] = signal(['x', 'y']);
+
+createRoot(() => {
+  const rows = indexArray(letters, (letter, position) => () => `${position}=${letter()}`);
+  effect(() => console.log(rows().map((row) => row()).join(' ')));
+}); // logs "0=x 1=y"
+
+setLetters(['y', 'x', 'z']); // logs "0=y 1=x 2=z"
+```
+
+Both take a `fallback` option for an empty list.
+
+### Props and children
+
+```ts
+import { children, createRoot, mergeProps, signal, splitProps } from '@brishstack/js';
+
+const [label, setLabel] = signal('Save');
+const props = {
+  get label() {
+    return label();
+  },
+  color: undefined,
+  id: 'save',
+};
+
+const merged = mergeProps({ color: 'blue', size: 'm' }, props);
+console.log(merged.label, merged.color, merged.size); // logs "Save blue m"
+
+const [local, rest] = splitProps(merged, ['label', 'color']);
+setLabel('Saved');
+console.log(local.label, local.color); // logs "Saved blue"
+console.log(Object.keys(rest).join(' ')); // logs "size id"
+
+createRoot(() => {
+  const resolved = children(() => [() => label(), [false, null, 'now']]);
+  console.log(resolved.toArray().join(' ')); // logs "Saved now"
+});
+```
+
+## Store
+
+Everything here is exported by `@brishstack/js/store`.
+
+| Export | What it does |
+|---|---|
+| `store` | A reactive nested object or array, returned as `[state, setState]`. Reads are tracked per property. |
+| `produce` | Update a store by mutating a draft. |
+| `reconcile` | Diff new data into a store, keeping the objects that match. |
+| `unwrap` | The raw data behind a store. |
+
+The types `SetStoreFunction`, `StoreAt`, `StoreKey`, `StorePatch`, `StorePathPart`, `StoreValue` and `ReconcileOptions` are exported too.
+
+### Reading and setting
+
+`state` is read-only. `setState` takes a patch to merge, a function returning a patch, or a path followed by a value or updater.
+A path part is a key, an array of keys, or (on arrays) a filter function.
+
+```ts
+import { effect } from '@brishstack/js';
+import { store } from '@brishstack/js/store';
+
+const [state, setState] = store({
+  title: 'Todos',
+  draft: 'x',
+  todos: [{ text: 'write', done: false }],
+});
+
+effect(() => console.log(state.title)); // logs "Todos"
+effect(() => console.log(state.todos.filter((todo) => todo.done).length, 'done')); // logs "0 done"
+
+setState({ title: 'Tasks' }); // logs "Tasks"
+setState((prev) => ({ title: `My ${prev.title}` })); // logs "My Tasks"
+setState('todos', 0, 'done', true); // logs "1 done"
+setState('todos', (todos) => [...todos, { text: 'ship', done: false }]); // logs "1 done"
+setState('todos', (todo) => !todo.done, 'done', true); // logs "2 done"
+
+setState({ draft: undefined });
+console.log('draft' in state); // logs "false"
+```
+
+### `produce`, `reconcile` and `unwrap`
+
+```ts
+import { effect } from '@brishstack/js';
+import { produce, reconcile, store, unwrap } from '@brishstack/js/store';
+
+const [state, setState] = store({ todos: [{ id: 1, text: 'write', done: false }] });
+
+effect(() => console.log(state.todos.map((todo) => todo.text).join(', '))); // logs "write"
+
+setState(
+  produce((draft) => {
+    draft.todos[0].done = true;
+    draft.todos.push({ id: 2, text: 'ship', done: false });
+  }),
+); // logs "write, ship"
+
+const first = state.todos[0];
+setState(
+  'todos',
+  reconcile([
+    { id: 2, text: 'ship it', done: false },
+    { id: 1, text: 'write', done: true },
+  ]),
+); // logs "ship it, write"
+console.log(state.todos[1] === first); // logs "true"
+
+console.log(JSON.stringify(unwrap(state).todos[1])); // logs "{"id":1,"text":"write","done":true}"
+```
+
+`reconcile` matches array items by `id` unless you pass `{ key }`, and removes keys that the new data lacks unless you pass `{ merge: true }`.
+
+## Behaviour worth knowing
+
+- **A function passed to a setter is an updater.** To store a function in a signal, write `set(() => fn)`. The same holds for the last argument of a store path.
+- **`setState(fn)` is not a mutator.** `fn` returns a partial object to merge. To mutate, use `setState(produce(fn))`.
+- **`undefined` deletes a store key**, in patches, path writes and drafts.
+- **`undefined` does not override in `mergeProps`**: the earlier source's value shows through.
+- **Effect timing.** At the top level, `effect` runs immediately. Inside `createRoot`, `batch` or another effect it is queued and runs afterwards. `renderEffect` runs immediately.
+- **A keyed `mapArray` row keeps the item it was created with**, even when a new object with the same key arrives. Use a store with `reconcile`, or `indexArray`, to see new data.
+- **`createUniqueId` is deterministic per root**: two roots with the same prefix produce the same ids. Give each a different `prefix` if the ids share a page.
+- **The store writes into your object.** `store(data)` wraps `data` itself, without copying. Only plain objects and arrays are tracked; class instances, `Map`, `Set` and frozen values are not.
+- **Load one copy.** Signals from one copy of the package are not tracked by another; a second copy logs a warning.
+
+## Development
+
+Requires Node 22 or later.
+
+```sh
+npm ci
+npm test            # unit tests
+npm run typecheck   # set TSC=/path/to/tsc to check with another TypeScript
+npm run build       # compile to dist/
+npm run bench       # speed gate against solid-js (build first)
+npm run size        # min+gzip size gate (build first)
+```
+
+## Documentation
+
+- [Design](docs/specs/2026-12-11-brishstack-js-design.md)
+- [Reactive core algorithm decision](docs/decisions/reactive-core-algorithm.md)
+
+## Licence
+
+[MIT](LICENSE)
