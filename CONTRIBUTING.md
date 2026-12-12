@@ -1,0 +1,75 @@
+# Contributing to @brishstack/js
+
+Thank you for helping. This file covers setup, the scripts, and the rules every change has to meet.
+Before changing anything under `src/reactive/core/`, read [the engine document](docs/engine.md):
+it lists the modules, the algorithm and the invariants the tests pin down.
+
+## Setup
+
+Node 22 or later (CI runs 22, 24 and 26).
+
+```sh
+git clone <your fork>
+cd js
+npm ci
+npm test
+```
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm test` | Run the unit tests (Vitest). |
+| `npm run coverage` | Run the tests with V8 coverage; fails below the thresholds in `vitest.config.ts`. Reports go to `coverage/`. |
+| `npm run typecheck` | Type-check `src` and `test`. Set `TSC=/path/to/tsc` to check with another TypeScript (CI checks 5 and 7). |
+| `npm run build` | Compile `src` to `dist/`. |
+| `npm run lint` | Lint with Biome. |
+| `npm run format` | Format with Biome (writes files). |
+| `npm run check` | Lint and check formatting with Biome, without writing. CI runs this. |
+| `npm run bench` | Speed gate against solid-js. Build first. |
+| `npm run size` | Min+gzip size gate. Build first. |
+
+Before you push, run:
+
+```sh
+npm run check && npm test && npm run coverage && npm run typecheck && npm run build && npm run size && npm run bench
+```
+
+## Tests first
+
+Write the failing test before the fix or the feature, and see it fail for the reason you expect.
+A bug fix comes with a test that fails without it. Do not change an existing assertion to make a
+change pass: if a behaviour really has to change, say so in the pull request and in the README.
+
+## Gates
+
+CI fails a pull request when any of these fails:
+
+- **Speed** (`npm run bench`): against solid-js on the scenarios in `bench/compare.mjs`, the
+  geometric mean of the time ratios must be at most 1.00 and the worst scenario at most 1.25.
+  Benchmarks are noisy: run twice before trusting a small change, and say in the pull request
+  what you measured if a scenario got slower.
+- **Size** (`npm run size`): the main entry at most 6144 B min+gzip, and the store at most 3072 B
+  on top of it. Do not raise a limit to make a change fit.
+- **Coverage** (`npm run coverage`): the thresholds in `vitest.config.ts`.
+- **Lint and format** (`npm run check`). Mechanical reformats go in their own commit, listed in
+  `.git-blame-ignore-revs` (run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once).
+- **Types**: TypeScript 5 and 7, on Node 22, 24 and 26.
+
+## Sign-off (DCO)
+
+Every commit must be signed off under the [Developer Certificate of Origin](https://developercertificate.org/):
+
+```sh
+git commit -s
+```
+
+This adds `Signed-off-by: Your Name <you@example.com>`, matching the commit author. CI checks
+every commit in a pull request. To sign off commits you already made:
+`git rebase --signoff <base>` and then `git push --force-with-lease`.
+
+## Releases
+
+Before any release is pushed, the full CI matrix (Node 22, 24 and 26 with TypeScript 5 and 7)
+and the release toolchain job (npm@latest: `npm ci`, test, build, `npm pack --dry-run`) must be
+green on the commit being released. A release is never pushed on a red or partial run.
