@@ -417,6 +417,8 @@ function checkWalk(node: Computation): void {
       // source (descend), or when `current` became DIRTY (re-running it re-reads the rest).
       while (link !== null) {
         const source = link.source;
+        // Read the next link first: a memo run below may dispose `current`, which clears its links.
+        const next: Link | null = link.nextDep;
         if ((source.flags & MEMO) !== 0) {
           const memo = source as Computation;
           const memoState = memo.flags & STATE;
@@ -433,7 +435,7 @@ function checkWalk(node: Computation): void {
             break;
           }
         }
-        link = link.nextDep;
+        link = next;
       }
       if (link !== null) {
         // `link.source` is a CHECK memo: check it first, then resume after it.

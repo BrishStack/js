@@ -329,4 +329,61 @@ describe('a memo that writes a signal it read', () => {
     expect(seen).toEqual([50]);
     expect(runs).toBe(51);
   });
+
+  test('a memo source that writes a signal and then throws during a CHECK walk: later writes still reach the reader', () => {
+    const [t, setT] = signal(0);
+    const [s, setS] = signal(0);
+    const read = memo(() => s());
+    const failing = memo(() => {
+      if (t() === 1) {
+        setS(100);
+        throw new Error('boom');
+      }
+      return t();
+    });
+    const errors: string[] = [];
+    const seen: number[] = [];
+    createRoot(() => {
+      catchError(
+        () => {
+          effect(() => {
+            seen.push(read());
+            failing();
+          });
+        },
+        (err) => errors.push((err as Error).message),
+      );
+    });
+    expect(seen).toEqual([0]);
+    setT(1);
+    expect(errors).toEqual(['boom']);
+    expect(seen).toEqual([0]);
+    setS(5);
+    expect(seen).toEqual([0, 5]);
+  });
+
+  test('a memo source that disposes its reader during a CHECK walk: the scan still visits the next source', () => {
+    const [s, setS] = signal(0);
+    let disposeReader = () => {};
+    let bRuns = 0;
+    const a = memo(() => {
+      const v = s();
+      if (v === 1) disposeReader();
+      return v;
+    });
+    const b = memo(() => {
+      bRuns++;
+      return s();
+    });
+    createRoot((dispose) => {
+      disposeReader = dispose;
+      effect(() => {
+        a();
+        b();
+      });
+    });
+    expect(bRuns).toBe(1);
+    setS(1);
+    expect(bRuns).toBe(2);
+  });
 });
