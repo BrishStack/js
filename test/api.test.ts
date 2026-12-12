@@ -93,9 +93,21 @@ test('the store entry exports exactly store, produce, reconcile, unwrap', async 
   expect(Object.keys(entry).sort()).toEqual(['produce', 'reconcile', 'store', 'unwrap']);
 });
 
-test('the web entry exports exactly template, insert, render', async () => {
+test('the web entry exports exactly the documented names', async () => {
   const entry = await import('../src/web/index.js');
-  expect(Object.keys(entry).sort()).toEqual(['insert', 'render', 'template']);
+  expect(Object.keys(entry).sort()).toEqual(
+    [
+      'template',
+      'insert',
+      'render',
+      'setAttribute',
+      'setProp',
+      'className',
+      'classList',
+      'style',
+      'sanitizeUrl',
+    ].sort(),
+  );
 });
 
 test('the main and web entries export the same render', async () => {
