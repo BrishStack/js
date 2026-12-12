@@ -106,6 +106,9 @@ test('the web entry exports exactly the documented names', async () => {
       'classList',
       'style',
       'sanitizeUrl',
+      'delegateEvents',
+      'addEventListener',
+      'use',
     ].sort(),
   );
 });
