@@ -2,6 +2,12 @@
 
 Date: 2026-12-12. Status: decided, the **linked** engine.
 
+> **Update after milestone 1 (cleanup):** with the comparison over, the engine seam
+> was removed. `engines/linked.ts` now lives in `src/reactive/core/` split by
+> responsibility (`types.ts`, `links.ts`, `ownership.ts`, `runtime.ts`), and
+> `engines/api.ts`, `graph.ts` and `test/reactive/engine-api.test.ts` are gone. The
+> paths below are as they were when this was decided. See [the engine document](../engine.md).
+
 ## Question
 
 The plan (call 6, Task 3b) builds the reactive core twice behind one internal
