@@ -58,6 +58,11 @@ test('the main entry exports exactly the documented names', async () => {
       'splitProps',
       'render',
       'Dynamic',
+      'Show',
+      'Switch',
+      'Match',
+      'For',
+      'Index',
     ].sort(),
   );
 });

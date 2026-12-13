@@ -175,7 +175,11 @@ function apply(slot: Slot, next: Node | Node[] | null): void {
     const a = isArray(current) ? current : [current];
     const last = a[a.length - 1]!;
     const after = slot.marker ?? (last.parentNode === parent ? last.nextSibling : null);
+    // Moving a node takes the focus from it (or from inside it): give it back.
+    const root = parent.getRootNode() as Document;
+    const focused = root.activeElement as HTMLElement | null;
     reconcile(parent, a, isArray(next) ? next : [next], after);
+    if (focused !== root.activeElement && parent.contains(focused)) focused!.focus({ preventScroll: true });
   }
   slot.current = next;
 }

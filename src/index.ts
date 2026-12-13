@@ -20,4 +20,8 @@ export type { MergeProps, SplitResult } from './reactive/props.js';
 export type { Accessor, Context, Owner, Setter, Signal } from './reactive/types.js';
 export { render } from './web/render.js';
 export { Dynamic } from './components/dynamic.js';
+export { For, Index } from './components/for.js';
+export { Show } from './components/show.js';
+export type { BranchChildren } from './components/show.js';
+export { Match, Switch } from './components/switch.js';
 export type { Component, Renderable } from './web/types.js';
