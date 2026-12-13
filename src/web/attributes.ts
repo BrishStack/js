@@ -27,7 +27,7 @@ export function sanitizeUrl(raw: string): string {
 
 /**
  * Set the attribute `name`. `null`, `undefined` and `false` remove it and `true` sets it empty.
- * URL attributes are sanitised; `to`, `from` and `values` become `#` if any `;`-separated part is a
+ * URL attributes (and `data`) are sanitised; `to`, `from` and `values` become `#` if any `;`-separated part is a
  * script URL. `on…` names are ignored (listeners are never attributes), and so is `srcdoc`, which
  * runs its value as a document: like `innerHTML`, it can only be set explicitly, as `prop:srcdoc`.
  * `value` (on elements that have the property) and `prop:name` set properties instead.
@@ -53,7 +53,8 @@ export function setAttribute(el: Element, name: string, value: unknown): void {
     return;
   }
   let text = value === true ? '' : String(value);
-  if (URL_NAMES.test(lower)) text = sanitizeUrl(text);
+  // `data` too (`<object data>`); only as an attribute, so `prop:data` of a custom element keeps its object.
+  if (URL_NAMES.test(lower) || lower === 'data') text = sanitizeUrl(text);
   else if (ANIMATION_NAMES.test(lower) && text.split(';').some((part) => sanitizeUrl(part) !== part)) text = '#';
   if (xlink) el.setAttributeNS(XLINK, name, text);
   else el.setAttribute(name, text);

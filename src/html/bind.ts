@@ -37,27 +37,42 @@ interface Template {
 const cache = new WeakMap<TemplateStringsArray, Template>();
 
 function prepare(strings: TemplateStringsArray, namespace: 'svg' | 'mathml' | undefined): Template {
+  // Only a template literal's own strings are parsed as markup: a forged or parsed array (from
+  // JSON, or user text) must not reach the parser through the `bs` policy.
+  if (!Array.isArray(strings) || !Object.hasOwn(strings, 'raw') || !Object.isFrozen(strings)) {
+    throw new TypeError('@brishstack/js: html must be called as a tagged template');
+  }
   const { content, bindings, top } = compile(strings, namespace);
   const prepared = bindings.map(([path, name, parts]): Prepared => {
     let kind = WRITE;
     let arg: string | Write | null = null;
+    // Names match in any case, as HTML attribute names do; the part after a prefix keeps its case.
+    const lower = name?.toLowerCase();
+    const prefix = lower?.slice(0, 5);
     if (name === null) kind = NODE;
-    else if (/^on/i.test(name)) {
+    else if (lower!.startsWith('on')) {
       // `on:name` is native with the exact name; `onName` is lowercased and delegated if it can be.
       const exact = name[2] === ':';
-      arg = exact ? name.slice(3) : name.slice(2).toLowerCase();
+      arg = exact ? name.slice(3) : lower!.slice(2);
       kind = !exact && DELEGATED.test(arg) ? DELEGATE : LISTEN;
       if (kind === DELEGATE) delegateEvents([arg]);
-    } else if (name === 'ref') kind = REF;
-    else if (name.startsWith('use:')) kind = USE;
+    } else if (lower === 'ref') kind = REF;
+    else if (lower!.startsWith('use:')) kind = USE;
     else if (name === '...') kind = SPREAD;
-    else if (name === 'class' || name === 'className') arg = className;
-    else if (name === 'style' || name === 'classList') {
+    else if (lower === 'class' || lower === 'classname') arg = className;
+    else if (lower === 'style' || lower === 'classlist') {
       // Their writers compare with the last object: a copy, so one changed in place still differs.
       kind = COPY;
-      arg = name === 'style' ? style : classList;
+      arg = lower === 'style' ? style : classList;
     } else {
-      const attribute = name.startsWith('attr:') ? name.slice(5) : name;
+      const attribute =
+        prefix === 'attr:'
+          ? name.slice(5)
+          : prefix === 'prop:'
+            ? `prop:${name.slice(5)}`
+            : lower === 'value'
+              ? lower
+              : name;
       arg = (el: Element, value: unknown) => setAttribute(el, attribute, value);
     }
     return [path, kind, arg, parts];
@@ -112,7 +127,7 @@ function tag(namespace?: 'svg' | 'mathml'): Tag {
       } else if (kind === USE) {
         // `use:name=${directive}` or `use:name=${[directive, arg]}`; an arg that is not a function is wrapped.
         const [directive, input] = Array.isArray(value) ? value : [value];
-        use(directive, el, typeof input === 'function' ? input : () => input);
+        if (typeof directive === 'function') use(directive, el, typeof input === 'function' ? input : () => input);
       } else if (kind === SPREAD) {
         if (value) spread(el, value as Record<string, unknown>, { skipChildren: true });
       } else {

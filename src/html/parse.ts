@@ -34,7 +34,6 @@ const SPECIAL = /^(on|prop:|attr:|use:|ref$|classlist$|\.\.\.$)/i;
 const RAW_TEXT = /^(script|style|xmp|iframe|noembed|noframes|noscript|plaintext|textarea|title)$/;
 const RCDATA = /^(textarea|title)$/;
 const SPACE = /[\t\n\f\r ]/;
-const TOKEN = /\$bs(\d+)\$/;
 
 // Tokenizer states.
 const DATA = 0;
@@ -54,11 +53,12 @@ function fail(where: string, before: string): never {
 }
 
 /**
- * The markup of `strings` with a marker for each slot: a comment `<!--$bsN$-->` for a node, the text
- * `$bsN$` in an attribute value or in a textarea or title. An attribute that has a slot or a special
- * name is renamed `$bsK`, where `names[K]` is its written name.
+ * The markup of `strings` with a marker for each slot: a comment `<!--$<key>N$-->` for a node, the
+ * text `$<key>N$` in an attribute value or in a textarea or title. An attribute that has a slot or a
+ * special name is renamed `$<key>K`, where `names[K]` is its written name. `key` is random for each
+ * literal, so static text in the template cannot pass for a marker.
  */
-export function markup(strings: readonly string[], names: string[]): string {
+export function markup(strings: readonly string[], names: string[], key: string): string {
   let out = '';
   let state = DATA;
   let tag = '';
@@ -70,7 +70,7 @@ export function markup(strings: readonly string[], names: string[]): string {
 
   const endAttr = () => {
     if (slotted || SPECIAL.test(name)) {
-      out = `${out.slice(0, nameAt)}$bs${names.push(name) - 1}${out.slice(nameAt + name.length)}`;
+      out = `${out.slice(0, nameAt)}$${key}${names.push(name) - 1}${out.slice(nameAt + name.length)}`;
     }
     state = BEFORE_ATTR;
   };
@@ -185,7 +185,7 @@ export function markup(strings: readonly string[], names: string[]): string {
       out += c;
     }
     if (i === strings.length - 1) break;
-    const token = `$bs${i}$`;
+    const token = `$${key}${i}$`;
     if (state === DATA) out += `<!--${token}-->`;
     else if (state === QUOTED || state === UNQUOTED || state === BEFORE_VALUE) {
       if (state === BEFORE_VALUE) state = UNQUOTED;
@@ -208,14 +208,18 @@ export function markup(strings: readonly string[], names: string[]): string {
   return out;
 }
 
-/** `value` split at its slot markers: static text at even indexes, slot numbers at odd ones. */
-function split(value: string): (string | number)[] {
-  return value.split(/\$bs(\d+)\$/).map((part, k) => (k & 1 ? +part : part));
-}
-
 export function compile(strings: readonly string[], namespace?: 'svg' | 'mathml'): Compiled {
   const names: string[] = [];
-  const root = parse(markup(strings, names), namespace);
+  // Lowercase letters and digits only: the parser lowercases attribute names.
+  const key = `bs${Math.random().toString(36).slice(2, 10)}`;
+  // Patterns built from this key alone, never from the template's text.
+  const marker = `\\$${key}(\\d+)`;
+  const token = new RegExp(`${marker}\\$`);
+  const comment = new RegExp(`^${marker}\\$$`);
+  const renamed = new RegExp(`^${marker}$`);
+  /** `value` split at its slot markers: static text at even indexes, slot numbers at odd ones. */
+  const split = (value: string) => value.split(token).map((part, k) => (k & 1 ? +part : part));
+  const root = parse(markup(strings, names, key), namespace);
   const content = (root.nodeType === 11 ? root : root.parentNode) as DocumentFragment;
   // Whitespace around the roots is the template's indentation.
   for (const end of ['firstChild', 'lastChild'] as const) {
@@ -231,10 +235,11 @@ export function compile(strings: readonly string[], namespace?: 'svg' | 'mathml'
   let found = 0;
   const add = (el: Element, path: number[], name: string, value: string) => {
     const parts = split(value);
+    const lower = name.toLowerCase();
     found += parts.length >> 1;
-    (name === 'ref' || name.startsWith('use:')
+    (lower === 'ref' || lower.startsWith('use:')
       ? directives
-      : name === 'value' && el.localName === 'select'
+      : lower === 'value' && el.localName === 'select'
         ? selects
         : attributes
     ).push([path, name, parts]);
@@ -244,7 +249,7 @@ export function compile(strings: readonly string[], namespace?: 'svg' | 'mathml'
     for (let node = parent.firstChild; node; node = node.nextSibling, k++) {
       const at = [...path, k];
       if (node.nodeType === 8) {
-        const match = /^\$bs(\d+)\$$/.exec((node as Comment).data);
+        const match = comment.exec((node as Comment).data);
         if (match) {
           (node as Comment).data = '';
           nodes.push([at, null, ['', +match[1]!, '']]);
@@ -253,14 +258,14 @@ export function compile(strings: readonly string[], namespace?: 'svg' | 'mathml'
       } else if (node.nodeType === 1) {
         const el = node as Element;
         for (const { name, value } of Array.from(el.attributes)) {
-          const match = /^\$bs(\d+)$/.exec(name);
+          const match = renamed.exec(name);
           if (match) {
             el.removeAttribute(name);
             add(el, at, names[+match[1]!]!, value);
           }
         }
         const text = el.textContent!;
-        if (RCDATA.test(el.localName) && TOKEN.test(text)) {
+        if (RCDATA.test(el.localName) && token.test(text)) {
           add(el, at, el.localName === 'title' ? 'prop:textContent' : 'value', text);
           el.textContent = '';
         } else walk(el, at);

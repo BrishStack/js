@@ -348,6 +348,52 @@ test('a slot the parser drops throws instead of going missing', () => {
   expect(() => html`<p><html lang=${'x'}></html></p>`).toThrow(/@brishstack\/js: html: .*drops it/);
 });
 
+test('html, svg and mathml must be called as tagged templates', () => {
+  const forged = ['<img src=x onerror="globalThis.pwned=1">'];
+  const withRaw = Object.assign(['<b>x</b>'], { raw: ['<b>x</b>'] });
+  for (const tag of [html, svg, mathml]) {
+    expect(() => tag(forged as unknown as TemplateStringsArray)).toThrow(/tagged template/);
+    expect(() => tag(withRaw as unknown as TemplateStringsArray)).toThrow(/tagged template/);
+    expect(() => tag(JSON.parse('["<b>x</b>"]'))).toThrow(/tagged template/);
+    expect(() => tag('<b>x</b>' as unknown as TemplateStringsArray)).toThrow(/tagged template/);
+  }
+  expect((html`<b>ok</b>` as Element).textContent).toBe('ok');
+  expect((globalThis as { pwned?: unknown }).pwned).toBeUndefined();
+});
+
+test('static text that looks like a marker never takes a slot', () => {
+  const box = mount(
+    () => html`<p title="$bs1$${'a'}" data-x="$bs0$">$bs0$<!--$bs0$--><!--$bs1$-->${'b'}</p><i $bs0="1" $bs1></i>`,
+  );
+  const p = box.querySelector('p')!;
+  expect(p.getAttribute('title')).toBe('$bs1$a');
+  expect(p.getAttribute('data-x')).toBe('$bs0$');
+  expect(p.textContent).toBe('$bs0$b');
+  expect(Array.from(p.childNodes, (n) => n.nodeType)).toEqual([3, 8, 8, 3]);
+  expect(box.querySelector('i')!.getAttribute('$bs0')).toBe('1');
+});
+
+test('special attribute names match in any case', () => {
+  const refs: Element[] = [];
+  const box = mount(
+    () =>
+      html`<p Ref=${(el: Element) => refs.push(el)} CLASS=${'c'} classlist=${{ on: true }} STYLE=${{ color: 'red' }} Prop:title=${'t'} ATTR:data-y=${'y'} USE:x=${(el: Element) => refs.push(el)}></p><select VALUE=${'b'}><option value="a">a</option><option value="b">b</option></select>`,
+  );
+  const p = box.querySelector('p')!;
+  expect(refs).toEqual([p, p]);
+  expect(p.className).toBe('c on');
+  expect(p.style.color).toBe('red');
+  expect(p.title).toBe('t');
+  expect(p.getAttribute('data-y')).toBe('y');
+  expect(Array.from(p.attributes, (a) => a.name).sort()).toEqual(['class', 'data-y', 'style', 'title']);
+  expect(box.querySelector('select')!.value).toBe('b');
+});
+
+test('use: with no directive does nothing', () => {
+  const box = mount(() => html`<p use:a use:b=${null} use:c=${[undefined, 1]}></p>`);
+  expect(box.querySelector('p')!.attributes).toHaveLength(0);
+});
+
 test('svg fragments create SVG elements', () => {
   const [r, setR] = signal(2);
   const box = mount(() => html`<svg>${svg`<circle r=${r}/><g><rect viewBox="0 0 1 1" /></g>`}</svg>`);

@@ -170,6 +170,7 @@ test('URL attributes neutralise javascript:, JaVaScRiPt:, leading spaces, tabs a
     ['img', 'src'],
     ['form', 'action'],
     ['button', 'formaction'],
+    ['object', 'data'],
   ] as const) {
     for (const url of DANGEROUS) {
       const node = el(tag);
