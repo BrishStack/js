@@ -21,6 +21,22 @@ export const DELEGATED =
  */
 export const HOST: unique symbol = Symbol();
 
+/** One symbol for each event type: where an element keeps its delegated handler, out of markup's reach. */
+const keys = new Map<string, symbol>();
+
+type PathNode = Node & { [key: symbol]: unknown; [HOST]?: Node; disabled?: unknown };
+
+// Through the getters of `Node`: an element named `parentNode` or `nodeType` shadows the property
+// of its `<form>`, or of `document`.
+function read(node: Node, name: 'parentNode' | 'nodeType'): unknown {
+  return Reflect.get(Node.prototype, name, node);
+}
+
+// The window ends a path and is no `Node`. Only a window is its own `window`, whatever the markup.
+function isShadowRoot(node: Node): node is ShadowRoot {
+  return (node as unknown as Window).window !== (node as unknown) && read(node, 'nodeType') === 11;
+}
+
 /**
  * Listen once on `doc` for each event type in `names`, for the handlers that `addEventListener`
  * delegates. Calling it again adds nothing: a document holds one listener per type.
@@ -36,17 +52,19 @@ export function delegateEvents(names: readonly string[], doc: Document = documen
  * The path is read before any handler runs, so a handler may remove its own element.
  */
 function dispatch(e: Event): void {
-  const key = `$$${e.type}`;
-  const path = e.composedPath() as (Node & { [key: string]: unknown; [HOST]?: Node })[];
+  const key = keys.get(e.type);
+  // No element has a delegated handler for this type.
+  if (!key) return;
+  const path = e.composedPath() as PathNode[];
   for (let i = 0; i < path.length; i++) {
     const host = path[i]![HOST];
     if (!host) continue;
     path.length = i + 1;
     // Content that holds its own marker leads back into the path: stop there.
-    let node = host.parentNode as unknown as (typeof path)[number] | null;
+    let node = read(host, 'parentNode') as PathNode | null;
     while (node && !path.includes(node)) {
       path.push(node);
-      node = (node.parentNode || (node as unknown as ShadowRoot).host) as unknown as typeof node;
+      node = (read(node, 'parentNode') || (isShadowRoot(node) ? node.host : null)) as PathNode | null;
     }
   }
   // Outside a shadow root that holds the target, the browser shows the root's host as the target; a
@@ -54,18 +72,19 @@ function dispatch(e: Event): void {
   let target = path[0] as Node;
   const targets = path.map((node) => {
     const shown = target;
-    if (node.nodeType === 11 && node.contains(target)) target = (node as unknown as ShadowRoot).host;
+    if (isShadowRoot(node) && node.contains(target)) target = node.host;
     return shown;
   });
   try {
     for (let i = 0; i < path.length; i++) {
       const node = path[i]!;
       const handler = node[key] as EventHandler | undefined;
-      if (handler && !node.disabled) {
+      const plain = typeof handler === 'function';
+      const run: unknown = plain ? handler : handler?.handleEvent;
+      if (typeof run === 'function' && node.disabled !== true) {
         Object.defineProperty(e, 'target', { configurable: true, value: targets[i] });
         Object.defineProperty(e, 'currentTarget', { configurable: true, value: node });
-        if (typeof handler === 'function') handler.call(node, e);
-        else handler.handleEvent(e);
+        run.call(plain ? node : handler, e);
         if (e.cancelBubble) break;
       }
     }
@@ -85,7 +104,9 @@ function dispatch(e: Event): void {
  */
 export function addEventListener(el: Element, name: string, handler: EventHandler, delegate?: boolean): void {
   if (delegate) {
-    (el as unknown as Record<string, unknown>)[`$$${name}`] = handler;
+    let key = keys.get(name);
+    if (!key) keys.set(name, (key = Symbol()));
+    (el as unknown as Record<symbol, unknown>)[key] = handler;
     return;
   }
   // An optional handler prop that was not given.

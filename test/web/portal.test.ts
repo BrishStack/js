@@ -203,7 +203,7 @@ test('markup named like a host link does not reroute or loop the walk', () => {
   addEventListener(outer, 'click', () => calls.push('outer'), true);
   addEventListener(document.body, 'click', () => calls.push('body'), true);
   fire(button);
-  delete (document.body as unknown as { $$click?: unknown }).$$click;
+  addEventListener(document.body, 'click', null as unknown as () => void, true);
   expect(calls).toEqual(['button', 'form', 'outer', 'body']);
 });
 
