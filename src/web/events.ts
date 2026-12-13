@@ -25,12 +25,21 @@ export function delegateEvents(names: readonly string[], doc: Document = documen
 }
 
 /**
- * Call the delegated handlers from the event's target up to the document, as bubbling would.
+ * Call the delegated handlers from the event's target up to the document, as bubbling would; from a
+ * portal's wrapper the way goes on where the Portal was placed (`_$host`), as in the component tree.
  * The path is read before any handler runs, so a handler may remove its own element.
  */
 function dispatch(e: Event): void {
   const key = `$$${e.type}`;
   const path = e.composedPath() as (Node & { [key: string]: unknown })[];
+  for (let i = 0; i < path.length; i++) {
+    const host = path[i]!._$host as Node | undefined;
+    if (!host) continue;
+    path.length = i + 1;
+    for (let node = host.parentNode; node; node = node.parentNode || (node as unknown as ShadowRoot).host) {
+      path.push(node as Node as (typeof path)[number]);
+    }
+  }
   // Outside a shadow root that holds the target, the browser shows the root's host as the target; a
   // slotted target only passes through the root and stays. Decided before any handler can move it.
   let target = path[0] as Node;

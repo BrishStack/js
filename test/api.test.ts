@@ -63,6 +63,7 @@ test('the main entry exports exactly the documented names', async () => {
       'Match',
       'For',
       'Index',
+      'Portal',
     ].sort(),
   );
 });

@@ -21,6 +21,7 @@ export type { Accessor, Context, Owner, Setter, Signal } from './reactive/types.
 export { render } from './web/render.js';
 export { Dynamic } from './components/dynamic.js';
 export { For, Index } from './components/for.js';
+export { Portal } from './components/portal.js';
 export { Show } from './components/show.js';
 export type { BranchChildren } from './components/show.js';
 export { Match, Switch } from './components/switch.js';
