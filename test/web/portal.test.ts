@@ -190,3 +190,68 @@ test('nested portals bubble through each placement', () => {
   dispose = undefined;
   expect(portals()).toEqual([]);
 });
+
+test('markup named like a host link does not reroute or loop the walk', () => {
+  delegateEvents(['click']);
+  const outer = document.body.appendChild(document.createElement('div'));
+  outer.innerHTML = '<form><input name="_$host"><button type="button">go</button></form><i id="_$host"></i>';
+  const form = outer.firstChild as HTMLElement;
+  const button = form.lastChild as HTMLElement;
+  const calls: string[] = [];
+  addEventListener(button, 'click', () => calls.push('button'), true);
+  addEventListener(form, 'click', () => calls.push('form'), true);
+  addEventListener(outer, 'click', () => calls.push('outer'), true);
+  addEventListener(document.body, 'click', () => calls.push('body'), true);
+  fire(button);
+  delete (document.body as unknown as { $$click?: unknown }).$$click;
+  expect(calls).toEqual(['button', 'form', 'outer', 'body']);
+});
+
+test('portal content that holds its own marker does not loop', () => {
+  delegateEvents(['click']);
+  const content = el('div');
+  const button = content.appendChild(el('button', 'go'));
+  const calls: string[] = [];
+  mount(() => {
+    content.append(createComponent(Portal, { children: content }) as Node);
+    return null;
+  });
+  addEventListener(button, 'click', () => calls.push('button'), true);
+  addEventListener(content, 'click', () => calls.push('content'), true);
+  fire(button);
+  expect(calls).toEqual(['button', 'content']);
+});
+
+test('what runs while the content moves does not subscribe the move', () => {
+  const a = document.body.appendChild(document.createElement('div'));
+  const b = document.body.appendChild(document.createElement('div'));
+  const [target, setTarget] = signal<Node>(a);
+  const [other, setOther] = signal(0);
+  let reads = 0;
+  if (!customElements.get('x-reader')) {
+    customElements.define(
+      'x-reader',
+      class extends HTMLElement {
+        read?: () => void;
+        connectedCallback() {
+          this.read?.();
+        }
+      },
+    );
+  }
+  const reader = document.createElement('x-reader') as HTMLElement & { read?: () => void };
+  reader.read = () => other();
+  mount(() =>
+    createComponent(Portal, {
+      get mount() {
+        reads++;
+        return target();
+      },
+      children: reader,
+    }),
+  );
+  setTarget(b);
+  const before = reads;
+  setOther(1);
+  expect(reads).toBe(before);
+});

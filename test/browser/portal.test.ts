@@ -111,3 +111,32 @@ test('a real click through nested portals follows each placement, and stopPropag
   await userEvent.click(go);
   expect(seen).toEqual([]);
 });
+
+test('a form control or an id named like a host link does not freeze or double real clicks', async () => {
+  delegateEvents(['click']);
+  const outer = document.body.appendChild(document.createElement('div'));
+  outer.innerHTML = '<form><input name="_$host"><button type="button">go</button></form><i id="_$host"></i>';
+  const form = outer.firstChild as HTMLElement;
+  const go = form.lastChild as HTMLElement;
+  const calls: string[] = [];
+  addEventListener(go, 'click', () => calls.push('button'), true);
+  addEventListener(form, 'click', () => calls.push('form'), true);
+  addEventListener(outer, 'click', () => calls.push('outer'), true);
+  await userEvent.click(go);
+  expect(calls).toEqual(['button', 'form', 'outer']);
+});
+
+test('portal content that holds its own marker does not loop on a real click', async () => {
+  delegateEvents(['click']);
+  const content = document.createElement('div');
+  const go = content.appendChild(button());
+  const calls: string[] = [];
+  dispose = render(() => {
+    content.append(createComponent(Portal, { children: content }) as Node);
+    return null;
+  }, document.body);
+  addEventListener(go, 'click', () => calls.push('button'), true);
+  addEventListener(content, 'click', () => calls.push('content'), true);
+  await userEvent.click(go);
+  expect(calls).toEqual(['button', 'content']);
+});
