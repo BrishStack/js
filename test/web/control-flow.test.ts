@@ -13,6 +13,7 @@ import {
   signal,
   useContext,
 } from '../../src/index.js';
+import { createComponent } from '../../src/web/index.js';
 import { produce, store } from '../../src/store/index.js';
 
 let dispose: (() => void) | undefined;
@@ -373,4 +374,105 @@ test('a zero-argument function passed as when or each warns in development', () 
   } finally {
     warn.mockRestore();
   }
+});
+
+/** A multi-root row or branch, as `template()` gives for markup with several roots. */
+function pair(text: string): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  fragment.append(el('i', text), el('u', text));
+  return fragment;
+}
+
+test('For keeps the nodes of multi-root rows through reorder, append and remove', () => {
+  const [list, setList] = signal(['a', 'b']);
+  const box = mount(() =>
+    For({
+      get each() {
+        return list();
+      },
+      children: pair,
+    }),
+  );
+  const [ia, ua, ib, ub] = box.children;
+  setList(['b', 'a']);
+  expect([...box.children]).toEqual([ib, ub, ia, ua]);
+  setList(['b', 'a', 'c']);
+  expect(box.textContent).toBe('bbaacc');
+  expect([...box.children].slice(0, 4)).toEqual([ib, ub, ia, ua]);
+  setList(['a', 'c']);
+  expect(box.textContent).toBe('aacc');
+  expect([...box.children].slice(0, 2)).toEqual([ia, ua]);
+});
+
+test('Index keeps the nodes of multi-root rows, and For its multi-root fallback', () => {
+  const [list, setList] = signal(['a']);
+  const box = mount(() => [
+    Index({
+      get each() {
+        return list();
+      },
+      fallback: pair('-'),
+      children: (item) => pair(item()),
+    }),
+    For({ each: [], fallback: pair('f'), children: () => null }),
+    () => list().length,
+  ]);
+  const [i, u] = box.children;
+  setList(['b', 'c']);
+  expect(box.textContent).toBe('aaccff2');
+  expect([...box.children].slice(0, 2)).toEqual([i, u]);
+  setList([]);
+  expect(box.textContent).toBe('--ff0');
+  setList(['d']);
+  expect(box.textContent).toBe('ddff1');
+});
+
+test('Show keeps a multi-root branch beside a live sibling', () => {
+  const [on, setOn] = signal(true);
+  const [n, setN] = signal(0);
+  const box = mount(() => [
+    Show({
+      get when() {
+        return on();
+      },
+      get fallback() {
+        return pair('n');
+      },
+      get children() {
+        return pair('y');
+      },
+    }),
+    () => n(),
+  ]);
+  const [i, u] = box.children;
+  setN(1);
+  expect([...box.children]).toEqual([i, u]);
+  expect(box.textContent).toBe('yy1');
+  setOn(false);
+  setN(2);
+  expect(box.textContent).toBe('nn2');
+  setOn(true);
+  setN(3);
+  expect(box.textContent).toBe('yy3');
+});
+
+test('a Show child made with createComponent is created once', () => {
+  const [n, setN] = signal(0);
+  let runs = 0;
+  const Child = () => {
+    runs++;
+    n();
+    return el('b', 'child');
+  };
+  const box = mount(() =>
+    Show({
+      when: true,
+      get children() {
+        return createComponent(Child, {});
+      },
+    }),
+  );
+  setN(1);
+  setN(2);
+  expect([runs, box.textContent]).toEqual([1, 'child']);
 });

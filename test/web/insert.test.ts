@@ -424,3 +424,63 @@ test('a text insert disposed while its accessor runs leaves its text as it was',
   expect(parent.firstChild).toBe(node);
   expect(node.textContent).toBe('a');
 });
+
+test('a fragment in an array keeps its nodes when the array is inserted again', () => {
+  const parent = el('div');
+  const fragment = document.createDocumentFragment();
+  fragment.append(el('i'), el('u'));
+  const [n, setN] = signal(0);
+  createRoot(() => insert(parent, [fragment, () => n()]));
+  const [i, u] = parent.childNodes;
+  setN(1);
+  expect(shape(parent)).toEqual(['i', 'u', '"1"']);
+  expect([parent.childNodes[0], parent.childNodes[1]]).toEqual([i, u]);
+});
+
+test('a cached fragment returned by an accessor keeps its nodes', () => {
+  const parent = el('div');
+  const fragment = document.createDocumentFragment();
+  fragment.append(el('i'), el('u'));
+  const [on, setOn] = signal(true);
+  createRoot(() => insert(parent, () => (on() ? fragment : null)));
+  setOn(false);
+  expect(shape(parent)).toEqual(['""']);
+  setOn(true);
+  expect(shape(parent)).toEqual(['i', 'u']);
+});
+
+let seenByElement: () => unknown = () => null;
+customElements.define(
+  'bs-reads-signal',
+  class extends HTMLElement {
+    connectedCallback() {
+      seenByElement();
+    }
+  },
+);
+
+test('signals read by handlers during a reorder do not subscribe the insert', () => {
+  const parent = document.body.appendChild(el('div'));
+  const [other, setOther] = signal(0);
+  seenByElement = other;
+  const input = document.createElement('input');
+  input.addEventListener('focus', () => void other());
+  input.addEventListener('blur', () => void other());
+  const element = document.createElement('bs-reads-signal');
+  const [order, setOrder] = signal([input, element, el('b')]);
+  let runs = 0;
+  const dispose = createRoot((d) => {
+    insert(parent, () => {
+      runs++;
+      return order();
+    });
+    return d;
+  });
+  input.focus();
+  setOrder([element, order()[2] as HTMLElement, input]);
+  expect(runs).toBe(2);
+  setOther(1);
+  expect(runs).toBe(2);
+  dispose();
+  parent.remove();
+});

@@ -1,5 +1,6 @@
 import { splitProps } from '../reactive/props.js';
 import { memo, untrack } from '../reactive/signal.js';
+import { createComponent } from '../web/component.js';
 import { spread } from '../web/spread.js';
 import type { Component, Renderable } from '../web/types.js';
 
@@ -17,8 +18,8 @@ export function Dynamic<P extends object>(
   return memo(() => {
     const tag = component();
     // Untracked: only a change of `component` renders again.
+    if (typeof tag === 'function') return createComponent(tag, rest);
     return untrack(() => {
-      if (typeof tag === 'function') return tag(rest);
       if (!tag) return null;
       let el: Element = document.createElement(tag);
       // Firefox does not count `image` as unknown.

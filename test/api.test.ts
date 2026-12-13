@@ -105,6 +105,7 @@ test('the web entry exports exactly the documented names', async () => {
     [
       'template',
       'insert',
+      'createComponent',
       'render',
       'setAttribute',
       'setProp',

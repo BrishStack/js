@@ -18,6 +18,7 @@ function settle(row: Renderable): Renderable {
 /**
  * One row per item of `each`, by identity or by `key`: reordering moves rows instead of creating
  * them. `item` is a plain value and `index` an accessor. `fallback` shows while there are no items.
+ * With `key`, a reused row keeps the item it was created with, even when a new object has its key.
  */
 export function For<T>(props: {
   each: Each<T>;

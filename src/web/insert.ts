@@ -1,5 +1,6 @@
 import { createComputationNode, getOwnerNode } from '../reactive/core/runtime.js';
 import type { OwnerNode } from '../reactive/core/types.js';
+import { untrack } from '../reactive/signal.js';
 import type { Renderable } from './types.js';
 
 const isArray = Array.isArray;
@@ -53,12 +54,12 @@ function update(slot: Slot, value: Renderable, owner: OwnerNode | null): void {
   if (value == null || typeof value === 'boolean') {
     next = null;
   } else if (typeof value === 'object') {
-    if (isArray(value)) {
+    if (isArray(value) || (value as Node).nodeType === 11) {
       const nodes: Node[] = [];
-      normalize(value, nodes, isArray(slot.current) ? slot.current : null);
+      normalize(isArray(value) ? value : [value], nodes, isArray(slot.current) ? slot.current : null);
       next = nodes.length === 0 ? null : nodes.length === 1 ? nodes[0]! : unique(nodes);
     } else {
-      next = (value as Node).nodeType === 11 ? fragmentNodes(value as Node) : (value as Node);
+      next = value as Node;
     }
   } else {
     // An effect disposed by its own accessor (an unmount during the update) must not write again.
@@ -84,14 +85,19 @@ function update(slot: Slot, value: Renderable, owner: OwnerNode | null): void {
     next = document.createTextNode('');
     text = true;
   }
-  apply(slot, next);
+  // Moving or removing nodes runs handlers at once (blur, focus, custom elements): what they read
+  // must not subscribe this insert.
+  untrack(() => apply(slot, next));
   slot.text = text;
 }
 
-/** The children of a fragment, as one value (inserting a fragment empties it). */
-function fragmentNodes(fragment: Node): Node | Node[] | null {
-  const nodes = fragment.childNodes;
-  return nodes.length === 0 ? null : nodes.length === 1 ? nodes[0]! : Array.from(nodes);
+// Inserting a fragment empties it, but the same object is read again (a cached row or branch, an
+// array beside an accessor): its nodes are kept here.
+const fragments = new WeakMap<Node, Node[]>();
+
+function fragmentNodes(fragment: Node): readonly Node[] {
+  if (fragment.firstChild !== null) fragments.set(fragment, Array.from(fragment.childNodes));
+  return fragments.get(fragment) ?? [];
 }
 
 /**
@@ -107,8 +113,7 @@ function normalize(items: readonly Renderable[], nodes: Node[], prev: Node[] | n
     if (typeof item === 'object') {
       if (isArray(item)) normalize(item, nodes, prev);
       else if ((item as Node).nodeType === 11) {
-        const children = (item as Node).childNodes;
-        for (let k = 0; k < children.length; k++) nodes.push(children[k]!);
+        for (const node of fragmentNodes(item as Node)) nodes.push(node);
       } else nodes.push(item as Node);
     } else {
       const data = typeof item === 'string' ? item : String(item);
