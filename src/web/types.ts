@@ -41,7 +41,10 @@ export declare namespace JSX {
   /** An enumerated attribute, spelled out because `false` would remove it. */
   type Enum<V extends string> = V | '' | null | undefined;
 
-  type Strs<K extends string> = { [P in K]?: Str };
+  /** Text attributes that may also be written bare (`download`), which sets them empty. */
+  type BareName = 'download' | 'crossorigin';
+
+  type Strs<K extends string> = { [P in K]?: P extends BareName ? Str | true : Str };
   type Nums<K extends string> = { [P in K]?: Num };
   type Bools<K extends string> = { [P in K]?: Bool };
 
@@ -236,7 +239,9 @@ export declare namespace JSX {
     className?: Str | boolean;
     classList?: Record<string, unknown> | null | undefined;
     style?: string | { [property: string]: Num } | null | undefined;
-    id?: Str;
+    /** Parses markup: never give it untrusted text. No `undefined`, which would be written as text. */
+    innerHTML?: string;
+    id?: Num;
     role?: Str;
     tabindex?: Num;
     lang?: Str;
@@ -250,7 +255,7 @@ export declare namespace JSX {
     accesskey?: Str;
     autocapitalize?: Str;
     autocorrect?: Enum<'on' | 'off'>;
-    contenteditable?: Enum<'true' | 'false' | 'plaintext-only'>;
+    contenteditable?: Enum<'true' | 'false' | 'plaintext-only'> | true;
     dir?: Enum<'ltr' | 'rtl' | 'auto'>;
     draggable?: Enum<'true' | 'false'>;
     enterkeyhint?: Str;
@@ -264,7 +269,7 @@ export declare namespace JSX {
     itemref?: Str;
     itemscope?: Bool;
     itemtype?: Str;
-    popover?: Enum<'auto' | 'manual' | 'hint'>;
+    popover?: Enum<'auto' | 'manual' | 'hint'> | true;
     spellcheck?: Enum<'true' | 'false'>;
     title?: Str;
     translate?: Enum<'yes' | 'no'>;
@@ -293,7 +298,7 @@ export declare namespace JSX {
     // Also the SVG `<a>`, which shares the name.
     a: HTML<HTMLAnchorElement, LinkStrs | 'xlink:href'> & SVGPresentation;
     area: HTML<HTMLAreaElement, LinkStrs | 'alt' | 'coords' | 'shape'>;
-    audio: HTML<HTMLAudioElement, MediaStrs, never, MediaBools>;
+    audio: HTML<HTMLAudioElement, MediaStrs | 'controlslist', never, MediaBools | 'disableremoteplayback'>;
     base: HTML<HTMLBaseElement, 'href' | 'target'>;
     blockquote: HTML<HTMLQuoteElement, 'cite'>;
     body: HTML<HTMLBodyElement>;
@@ -347,7 +352,7 @@ export declare namespace JSX {
       | 'placeholder'
       | 'src',
       'value' | 'max' | 'maxlength' | 'min' | 'minlength' | 'size' | 'step' | 'width' | 'height',
-      'checked' | 'disabled' | 'formnovalidate' | 'multiple' | 'readonly' | 'required'
+      'checked' | 'disabled' | 'formnovalidate' | 'multiple' | 'readonly' | 'required' | 'webkitdirectory'
     >;
     ins: HTML<HTMLModElement, 'cite' | 'datetime'>;
     label: HTML<HTMLLabelElement, 'for'>;
@@ -414,7 +419,7 @@ export declare namespace JSX {
     track: HTML<HTMLTrackElement, 'src' | 'kind' | 'label' | 'srclang', never, 'default'>;
     video: HTML<
       HTMLVideoElement,
-      MediaStrs | 'poster',
+      MediaStrs | 'poster' | 'controlslist',
       'width' | 'height',
       MediaBools | 'playsinline' | 'disablepictureinpicture' | 'disableremoteplayback'
     >;
@@ -492,6 +497,10 @@ export declare namespace JSX {
     Strs<
       | 'xmlns'
       | 'xmlns:xlink'
+      | 'xml:space'
+      | 'version'
+      | 'mask-type'
+      | 'attributeType'
       | 'xlink:href'
       | 'xlink:title'
       | 'href'
@@ -614,7 +623,7 @@ export declare namespace JSX {
       | 'max'
       | 'repeatCount'
     > &
-    Bools<'preserveAlpha'>;
+    Bools<'preserveAlpha'> & { focusable?: Enum<'true' | 'false' | 'auto'> };
 
   // The names HTML has too (`a`, `script`, `style`, `title`) are typed as HTML, as `Dynamic` creates them.
   type SVGElements = {

@@ -138,6 +138,67 @@ export const components = (
   </>
 );
 
+declare const markup: string;
+export const innerHtml = (
+  <>
+    <div innerHTML={markup} />
+    <svg innerHTML={markup} />
+    <math innerHTML={markup} />
+  </>
+);
+
+export const bare = (
+  <>
+    <a href="/f" download />
+    <a href="/f" download="name" />
+    <img src="i" alt="" crossorigin />
+    <video crossorigin controlslist="nodownload" disableremoteplayback />
+    <audio disableremoteplayback controlslist="nodownload" />
+    <div popover />
+    <div contenteditable />
+    <div id={1} />
+    <input type="file" webkitdirectory />
+    <svg version="1.1" focusable="false" xml:space="preserve">
+      <mask mask-type="alpha" />
+      <animate attributeType="XML" />
+    </svg>
+  </>
+);
+
+declare const tag: 'a' | 'button';
+declare const anyTag: string;
+declare const either: Component<{ text: string }> | string;
+declare const maybe: 'div' | null | undefined;
+
+export const dynamic = (
+  <>
+    <Dynamic
+      component="div"
+      class="a"
+      onClick={(e) => expectTypeOf(e.currentTarget).toEqualTypeOf<EventTarget & HTMLDivElement>()}
+      ref={(el) => expectTypeOf(el).toEqualTypeOf<HTMLDivElement>()}
+    >
+      text
+    </Dynamic>
+    <Dynamic component="input" value="v" onInput={(e) => e.currentTarget.value} />
+    <Dynamic
+      component={tag}
+      href="/x"
+      type="button"
+      onClick={(e) =>
+        expectTypeOf(e.currentTarget).toEqualTypeOf<EventTarget & (HTMLAnchorElement | HTMLButtonElement)>()
+      }
+      ref={(el) => expectTypeOf(el).toEqualTypeOf<HTMLAnchorElement | HTMLButtonElement>()}
+    />
+    <Dynamic component={maybe} title="t" />
+    <Dynamic component={null} />
+    <Dynamic component={Label} text="a" />
+    <Dynamic component={anyTag} anything={1} />
+    <Dynamic component="my-element" anything={1} />
+    <Dynamic component={either} text="a" />
+  </>
+);
+
 export const mistakes = (
   <>
     {/* @ts-expect-error unknown attribute */}
@@ -160,5 +221,21 @@ export const mistakes = (
     <Label />
     {/* @ts-expect-error the wrong context value */}
     <Theme.Provider value={1} />
+    {/* @ts-expect-error `undefined` would be written as text */}
+    <div innerHTML={undefined} />
+    {/* @ts-expect-error an unknown attribute on a Dynamic tag */}
+    <Dynamic component="div" colour="x" />
+    {/* @ts-expect-error an unknown attribute on a union of Dynamic tags */}
+    <Dynamic component={tag} colour="x" />
+    {/* @ts-expect-error a handler for another kind of event */}
+    <Dynamic component="div" onClick={(e: KeyboardEvent) => e.key} />
+    {/* @ts-expect-error `Dynamic` sets attributes: write prop:innerHTML */}
+    <Dynamic component="div" innerHTML={markup} />
+    {/* @ts-expect-error a missing prop of a Dynamic component */}
+    <Dynamic component={Label} />
+    {/* @ts-expect-error a wrong prop of a Dynamic component */}
+    <Dynamic component={Label} text={1} />
+    {/* @ts-expect-error a bare attribute that takes text */}
+    <div title />
   </>
 );
