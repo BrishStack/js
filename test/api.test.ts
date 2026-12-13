@@ -57,6 +57,7 @@ test('the main entry exports exactly the documented names', async () => {
       'mergeProps',
       'splitProps',
       'render',
+      'Dynamic',
     ].sort(),
   );
 });
@@ -109,6 +110,7 @@ test('the web entry exports exactly the documented names', async () => {
       'delegateEvents',
       'addEventListener',
       'use',
+      'spread',
     ].sort(),
   );
 });
