@@ -1,7 +1,7 @@
 import { onCleanup } from '../reactive/owner.js';
 import { renderEffect, untrack } from '../reactive/signal.js';
 import { classList, className, setAttribute, style } from './attributes.js';
-import { addEventListener, DELEGATED, delegateEvents, type EventHandler, use } from './events.js';
+import { addEventListener, attach, DELEGATED, delegateEvents, type EventHandler, use } from './events.js';
 import { insert } from './insert.js';
 import type { Renderable } from './types.js';
 
@@ -70,9 +70,5 @@ function listen(el: Element, key: string, value: EventHandler | undefined, off: 
   if (!exact && DELEGATED.test(name)) {
     delegateEvents([name]);
     addEventListener(el, name, handler!, true);
-  } else if (handler) {
-    const options = typeof handler === 'object' ? handler : undefined;
-    el.addEventListener(name, handler, options);
-    off[key] = () => el.removeEventListener(name, handler, options);
-  }
+  } else if (handler) off[key] = attach(el, name, handler);
 }

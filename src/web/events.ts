@@ -38,12 +38,23 @@ function isShadowRoot(node: Node): node is ShadowRoot {
 }
 
 /**
+ * Add `handler` to `target`, with the options of a handler object; returns the remover. Through
+ * `EventTarget`: an element named `addEventListener` shadows the method of its `<form>`, or of
+ * `document`.
+ */
+export function attach(target: EventTarget, name: string, handler: EventHandler): () => void {
+  const options = typeof handler === 'object' ? handler : undefined;
+  EventTarget.prototype.addEventListener.call(target, name, handler, options);
+  return () => EventTarget.prototype.removeEventListener.call(target, name, handler, options);
+}
+
+/**
  * Listen once on `doc` for each event type in `names`, for the handlers that `addEventListener`
  * delegates. Calling it again adds nothing: a document holds one listener per type.
  */
 export function delegateEvents(names: readonly string[], doc: Document = document): void {
   // The DOM ignores a listener that is already there.
-  for (const name of names) doc.addEventListener(name, dispatch);
+  for (const name of names) attach(doc, name, dispatch);
 }
 
 /**
@@ -110,10 +121,7 @@ export function addEventListener(el: Element, name: string, handler: EventHandle
     return;
   }
   // An optional handler prop that was not given.
-  if (!handler) return;
-  const options = typeof handler === 'object' ? handler : undefined;
-  el.addEventListener(name, handler, options);
-  onCleanup(() => el.removeEventListener(name, handler, options));
+  if (handler) onCleanup(attach(el, name, handler));
 }
 
 /**

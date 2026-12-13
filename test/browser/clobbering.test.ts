@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
-import { Portal, render } from '../../src/index.js';
-import { addEventListener, createComponent, delegateEvents } from '../../src/web/index.js';
+import { createRoot, Portal, render } from '../../src/index.js';
+import { addEventListener, createComponent, delegateEvents, spread } from '../../src/web/index.js';
 
 // Markup can shadow a property of `document` or of a `<form>` with an element of that name. None of
 // it may change which delegated handlers run. Clicks are `el.click()`: the locator behind
@@ -113,4 +113,55 @@ test('a handler that cannot be called is skipped', () => {
   window.removeEventListener('error', onError);
   expect(errors).toEqual([]);
   expect(calls).toEqual(['button', 'app']);
+});
+
+test('<img name="addEventListener"> does not stop delegation or spread', () => {
+  const { app, user } = setup();
+  user.innerHTML = '<img name="addEventListener"><img name="removeEventListener">';
+  delegateEvents(['click']);
+  const go = add(app, 'button');
+  createRoot((d) => {
+    dispose = d;
+    spread(go, { onClick: () => calls.push('button') });
+  });
+  go.click();
+  expect(calls).toEqual(['button', 'app']);
+});
+
+/** A form whose controls shadow both listener methods. It never submits: Firefox would, on a made-up event. */
+function shadowingForm(): HTMLFormElement {
+  const form = add(setup().app, 'form');
+  form.addEventListener('submit', (e) => e.preventDefault());
+  form.insertAdjacentHTML('beforeend', '<input name="addEventListener"><input name="removeEventListener">');
+  return form;
+}
+
+const submit = (form: Element) => form.dispatchEvent(new Event('submit', { cancelable: true }));
+
+for (const key of ['on:submit', 'onSubmit']) {
+  test(`${key} from spread works on a form with controls named like the listener methods`, () => {
+    const form = shadowingForm();
+    createRoot((d) => {
+      dispose = d;
+      spread(form, { [key]: () => calls.push('submit') });
+    });
+    submit(form);
+    dispose!();
+    dispose = undefined;
+    submit(form);
+    expect(calls).toEqual(['submit']);
+  });
+}
+
+test('addEventListener works on a form with controls named like the listener methods', () => {
+  const form = shadowingForm();
+  createRoot((d) => {
+    dispose = d;
+    addEventListener(form, 'submit', () => calls.push('submit'));
+  });
+  submit(form);
+  dispose!();
+  dispose = undefined;
+  submit(form);
+  expect(calls).toEqual(['submit']);
 });

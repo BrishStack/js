@@ -23,7 +23,6 @@ const fire = (el: EventTarget, type: string, init: EventInit = { bubbles: true, 
 test('one document listener per type for 1,000 rows', () => {
   const doc = document.implementation.createHTMLDocument();
   const spy = vi.spyOn(EventTarget.prototype, 'addEventListener');
-  const onDoc = vi.spyOn(doc, 'addEventListener');
   delegateEvents(['click', 'input'], doc);
   const handler = vi.fn();
   const rows = Array.from({ length: 1000 }, () => {
@@ -31,7 +30,8 @@ test('one document listener per type for 1,000 rows', () => {
     addEventListener(row, 'click', handler, true);
     return row;
   });
-  expect(onDoc.mock.calls.map((call) => call[0])).toEqual(['click', 'input']);
+  const onDoc = spy.mock.calls.filter((_, i) => spy.mock.contexts[i] === doc);
+  expect(onDoc.map((call) => call[0])).toEqual(['click', 'input']);
   // No row has a listener of its own (in browsers the document's calls pass through this spy too).
   expect(spy.mock.contexts.filter((context) => context !== doc)).toEqual([]);
   // Delegating the same type again adds no second listener, so a handler runs once.
@@ -140,10 +140,11 @@ test('focus, blur, scroll and mouseenter are attached natively', () => {
   }
   for (const name of ['focus', 'blur', 'scroll', 'mouseenter']) {
     const el = mount<HTMLElement>('div');
-    const spy = vi.spyOn(el, 'addEventListener');
+    const spy = vi.spyOn(EventTarget.prototype, 'addEventListener');
     const handler = vi.fn();
     addEventListener(el, name, handler, DELEGATED.test(name));
-    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.contexts).toEqual([el]);
+    spy.mockRestore();
     fire(el, name, {});
     expect(handler).toHaveBeenCalledTimes(1);
   }
