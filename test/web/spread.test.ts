@@ -289,3 +289,52 @@ test('Dynamic creates SVG tags in the SVG namespace', () => {
   expect(circle.localName).toBe('circle');
   expect(circle.getAttribute('class')).toBe('g');
 });
+
+test('prefixed unsafe keys and attr:prop: keys are ignored', () => {
+  const el = mount<HTMLDivElement & { pwn?: unknown }>();
+  const props: Record<string, unknown> = { 'attr:prop:innerHTML': '<img>', 'attr:prop:title': 't' };
+  for (const prefix of ['prop:', 'attr:', 'attr:prop:', 'prop:attr:']) {
+    for (const name of ['__proto__', 'constructor', 'prototype']) props[prefix + name] = { pwn: 1 };
+  }
+  rooted(() => spread(el, props));
+  expect(Object.getPrototypeOf(el)).toBe(HTMLDivElement.prototype);
+  expect(el.constructor).toBe(HTMLDivElement);
+  expect(el.pwn).toBeUndefined();
+  expect(el.childNodes.length).toBe(0);
+  expect(el.getAttributeNames()).toEqual([]);
+});
+
+test('a removed key named like an Object member is cleared, not set to the inherited function', () => {
+  const el = mount();
+  const [on, setOn] = signal(true);
+  const source = (): Record<string, unknown> => (on() ? { valueOf: 'a', toString: 'b' } : {});
+  const props = new Proxy({} as Record<string, unknown>, {
+    ownKeys: () => Object.keys(source()),
+    getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+    get: (_, key) => source()[key as string],
+  });
+  rooted(() => spread(el, props));
+  expect(el.getAttributeNames().sort()).toEqual(['tostring', 'valueof']);
+  setOn(false);
+  expect(el.getAttributeNames()).toEqual([]);
+});
+
+test('Dynamic creates every SVG element in the SVG namespace and keeps HTML tags HTML', () => {
+  const create = (component: string) => {
+    const host = mount();
+    render(() => Dynamic({ component }), host);
+    return host.firstElementChild!;
+  };
+  const svgTags =
+    'svg g path circle ellipse line rect polyline polygon text tspan textPath defs use symbol marker mask pattern ' +
+    'clipPath linearGradient radialGradient stop image foreignObject switch view desc metadata filter feBlend ' +
+    'feColorMatrix feComposite feFlood feGaussianBlur feMerge feMergeNode feOffset feTurbulence';
+  for (const tag of svgTags.split(' ')) {
+    const el = create(tag);
+    expect(el, tag).toBeInstanceOf(SVGElement);
+    expect(el.localName).toBe(tag);
+  }
+  for (const tag of ['div', 'my-el', 'a', 'title', 'style', 'script']) {
+    expect(create(tag).namespaceURI, tag).toBe('http://www.w3.org/1999/xhtml');
+  }
+});

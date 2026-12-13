@@ -7,8 +7,9 @@ import type { Renderable } from './types.js';
 
 type Props = Record<string, unknown>;
 
-// Keys the effect never reads: the unsafe ones, and the two handled once.
-const SKIP = /^(__proto__|constructor|prototype|children|ref)$/;
+// Keys the effect never reads: the unsafe ones, also behind a prefix; `attr:prop:`, which would write
+// a property; and the two handled once.
+const SKIP = /^(attr:prop:|((attr:|prop:)*(__proto__|constructor|prototype)|children|ref)$)/;
 
 /**
  * Apply a props object to `el`: `class`/`className`, `classList`, `style`, `on…` (delegated where
@@ -19,7 +20,8 @@ const SKIP = /^(__proto__|constructor|prototype|children|ref)$/;
  * compiled code: the helpers treat both namespaces alike.
  */
 export function spread(el: Element, props: Props, options?: { svg?: boolean; skipChildren?: boolean }): void {
-  let prev: Props = {};
+  // No prototype: a key such as `valueOf` must read as absent once it is gone.
+  let prev: Props = Object.create(null);
   // Removers of the native listeners, by key.
   const off: Record<string, () => void> = {};
   // Children first: a `<select value>` needs its options.
@@ -28,7 +30,7 @@ export function spread(el: Element, props: Props, options?: { svg?: boolean; ski
     for (const key in off) off[key]!();
   });
   renderEffect(() => {
-    const next: Props = {};
+    const next: Props = Object.create(null);
     for (const key of Object.keys(props)) {
       if (SKIP.test(key)) continue;
       let value = key.startsWith('on') ? untrack(() => props[key]) : props[key];
