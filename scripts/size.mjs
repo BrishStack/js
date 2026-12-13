@@ -3,15 +3,17 @@
 //
 //   npm run build && npm run size
 //
-// Two limits are enforced, and the process exits 1 above either:
+// Three limits are enforced, and the process exits 1 above any:
 //   - core+DOM: every export of the main entry (dist/index.js) and, once it exists,
 //     of the DOM entry (dist/web/index.js), bundled together so shared code counts once;
 //   - the store's marginal size: a bundle of core+DOM and dist/store/index.js minus
-//     core+DOM alone, so the shared reactive engine counts once.
+//     core+DOM alone, so the shared reactive engine counts once;
+//   - the html entry's marginal size, measured the same way (dist/html/index.js on top of core+DOM).
 //
 // Environment:
 //   SIZE_MAX_CORE_DOM  limit for core+DOM, in bytes (default 10240).
 //   SIZE_MAX_STORE     limit for the store on top of core+DOM, in bytes (default 3072).
+//   SIZE_MAX_HTML      limit for the html entry on top of core+DOM, in bytes (default 3072).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +24,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const MAIN = 'dist/index.js';
 const WEB = 'dist/web/index.js';
 const STORE = 'dist/store/index.js';
+const HTML = 'dist/html/index.js';
 
 function limit(name, fallback) {
   const value = Number(process.env[name] ?? fallback);
@@ -51,17 +54,21 @@ async function measure(entries) {
 
 const maxCoreDom = limit('SIZE_MAX_CORE_DOM', 10 * 1024);
 const maxStore = limit('SIZE_MAX_STORE', 3 * 1024);
+const maxHtml = limit('SIZE_MAX_HTML', 3 * 1024);
 
 // The DOM entry is optional until it is built.
 const coreDomEntries = existsSync(join(root, WEB)) ? [MAIN, WEB] : [MAIN];
 const coreDom = await measure(coreDomEntries);
 const withStore = await measure([...coreDomEntries, STORE]);
 const marginal = withStore.bytes - coreDom.bytes;
+const withHtml = await measure([...coreDomEntries, HTML]);
+const htmlMarginal = withHtml.bytes - coreDom.bytes;
 
 console.log('min+gzip bytes');
 console.log(`core+DOM (${coreDomEntries.join(' + ')}): ${coreDom.bytes} B`);
 if (coreDomEntries.length === 1) console.log(`  (${WEB} not built: core only)`);
 console.log(`store (${STORE}): ${marginal} B on top of core+DOM`);
+console.log(`html (${HTML}): ${htmlMarginal} B on top of core+DOM`);
 console.log('');
 
 function gate(label, bytes, max, inputs) {
@@ -83,4 +90,10 @@ gate(
   marginal,
   maxStore,
   Object.fromEntries(Object.entries(withStore.inputs).filter(([module]) => !(module in coreDom.inputs))),
+);
+gate(
+  'html on top of core+DOM',
+  htmlMarginal,
+  maxHtml,
+  Object.fromEntries(Object.entries(withHtml.inputs).filter(([module]) => !(module in coreDom.inputs))),
 );

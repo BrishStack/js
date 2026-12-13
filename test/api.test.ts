@@ -122,6 +122,18 @@ test('the web entry exports exactly the documented names', async () => {
   );
 });
 
+test('the html entry exports exactly html, svg, mathml, live', async () => {
+  const entry = await import('../src/html/index.js');
+  expect(Object.keys(entry).sort()).toEqual(['html', 'live', 'mathml', 'svg']);
+});
+
+test('live turns accessors into getters typed by their values', async () => {
+  const { live } = await import('../src/html/index.js');
+  expectTypeOf(live({ when: () => 1 }, { fallback: 'x' })).toEqualTypeOf<
+    { readonly when: number } & { fallback: string }
+  >();
+});
+
 test('the main and web entries export the same render', async () => {
   const main = await import('../src/index.js');
   const web = await import('../src/web/index.js');
@@ -133,6 +145,7 @@ test('loading the module twice warns once, naming both copies', async () => {
   await import('../src/index.js');
   await import('../src/store/index.js');
   await import('../src/web/index.js');
+  await import('../src/html/index.js');
   expect(warn).toHaveBeenCalledTimes(1);
   const message = String(warn.mock.calls[0]?.[0]);
   expect(message).toContain('@brishstack/js');
@@ -145,6 +158,7 @@ test('loading once does not warn', async () => {
   await import('../src/index.js');
   await import('../src/store/index.js');
   await import('../src/web/index.js');
+  await import('../src/html/index.js');
   expect(warn).not.toHaveBeenCalled();
   expect(registry[KEY]).toEqual({ version: pkg.version });
 });
@@ -161,6 +175,7 @@ for (const [name, load] of [
   ['main', () => import('../src/index.js')],
   ['store', () => import('../src/store/index.js')],
   ['web', () => import('../src/web/index.js')],
+  ['html', () => import('../src/html/index.js')],
 ] as const) {
   test(`the ${name} entry alone registers its copy`, async () => {
     await load();

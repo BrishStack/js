@@ -9,9 +9,13 @@ test('every entry imports without a DOM', async () => {
     import('../src/index.js'),
     import('../src/store/index.js'),
     import('../src/web/index.js'),
+    import('../src/html/index.js'),
   ]);
   for (const entry of entries) expect(Object.keys(entry).length).toBeGreaterThan(0);
   const web = entries[2];
   // Creating a template does not parse it yet.
   expect(typeof web.template('<p></p>')).toBe('function');
+  // Nor does defining a component that uses \`html\`: templates are parsed on first use.
+  const { html } = entries[3];
+  expect(typeof html).toBe('function');
 });

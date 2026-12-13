@@ -12,7 +12,8 @@ export function template(html: string, namespace?: 'svg' | 'mathml'): () => Node
   return () => (node ??= parse(html, namespace)).cloneNode(true);
 }
 
-function parse(html: string, namespace: 'svg' | 'mathml' | undefined): Node {
+/** Parse `html` once (as SVG or MathML children with `namespace`): one root as itself, else the fragment. */
+export function parse(html: string, namespace: 'svg' | 'mathml' | undefined): Node {
   const t = document.createElement('template');
   const wrapper = namespace === 'svg' ? 'svg' : namespace === 'mathml' ? 'math' : '';
   t.innerHTML = trustedHTML(wrapper ? `<${wrapper}>${html}</${wrapper}>` : html);
