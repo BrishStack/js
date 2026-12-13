@@ -134,6 +134,27 @@ test('live turns accessors into getters typed by their values', async () => {
   >();
 });
 
+test('the jsx-runtime entry exports exactly jsx, jsxs, Fragment', async () => {
+  const entry = await import('../src/jsx-runtime.js');
+  expect(Object.keys(entry).sort()).toEqual(['Fragment', 'jsx', 'jsxs']);
+});
+
+test('the jsx-dev-runtime entry exports exactly jsxDEV, Fragment', async () => {
+  const entry = await import('../src/jsx-dev-runtime.js');
+  expect(Object.keys(entry).sort()).toEqual(['Fragment', 'jsxDEV']);
+});
+
+test('uncompiled JSX fails loudly', async () => {
+  const { jsx, jsxs, Fragment } = await import('../src/jsx-runtime.js');
+  const dev = await import('../src/jsx-dev-runtime.js');
+  for (const call of [jsx, jsxs, dev.jsxDEV]) {
+    expect(() => call('div', {})).toThrow(/add @brishstack\/compiler/);
+  }
+  for (const fragment of [Fragment, dev.Fragment]) {
+    expect(() => fragment({})).toThrow(/add @brishstack\/compiler/);
+  }
+});
+
 test('the main and web entries export the same render', async () => {
   const main = await import('../src/index.js');
   const web = await import('../src/web/index.js');
@@ -146,6 +167,8 @@ test('loading the module twice warns once, naming both copies', async () => {
   await import('../src/store/index.js');
   await import('../src/web/index.js');
   await import('../src/html/index.js');
+  await import('../src/jsx-runtime.js');
+  await import('../src/jsx-dev-runtime.js');
   expect(warn).toHaveBeenCalledTimes(1);
   const message = String(warn.mock.calls[0]?.[0]);
   expect(message).toContain('@brishstack/js');
@@ -159,6 +182,8 @@ test('loading once does not warn', async () => {
   await import('../src/store/index.js');
   await import('../src/web/index.js');
   await import('../src/html/index.js');
+  await import('../src/jsx-runtime.js');
+  await import('../src/jsx-dev-runtime.js');
   expect(warn).not.toHaveBeenCalled();
   expect(registry[KEY]).toEqual({ version: pkg.version });
 });
@@ -176,6 +201,8 @@ for (const [name, load] of [
   ['store', () => import('../src/store/index.js')],
   ['web', () => import('../src/web/index.js')],
   ['html', () => import('../src/html/index.js')],
+  ['jsx-runtime', () => import('../src/jsx-runtime.js')],
+  ['jsx-dev-runtime', () => import('../src/jsx-dev-runtime.js')],
 ] as const) {
   test(`the ${name} entry alone registers its copy`, async () => {
     await load();

@@ -267,6 +267,8 @@ The types `Component` and `Renderable` are exported too. A `Renderable` is a nod
 
 `@brishstack/js/web` holds the low-level helpers that compiled code calls: `template(html, namespace?)` (parses once, on first use, through a Trusted Types policy named `bs` where the browser has Trusted Types, and clones per call) and `insert(parent, value, marker?)`. They are a contract for tools, not for app code.
 
+`@brishstack/js/jsx-runtime` and `/jsx-dev-runtime` hold the `JSX` types (HTML, SVG and MathML elements). JSX has to be compiled by `@brishstack/compiler` (not released yet) with `"jsx": "preserve"`; their `jsx()` functions throw if it was not. Attributes take values, not accessors. Declare a custom element by augmenting `JSX.IntrinsicElements`.
+
 ## Store
 
 Everything here is exported by `@brishstack/js/store`.

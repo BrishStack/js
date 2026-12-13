@@ -149,19 +149,17 @@ test('a zero-argument function child is a live renderable', () => {
 test('context reaches components created inside control flow', () => {
   const Theme = createContext('light');
   const read = () => el('i', useContext(Theme));
-  const box = mount(
-    () =>
-      // `Provider` is typed to return unknown.
-      Theme.Provider({
-        value: 'dark',
-        get children() {
-          return [
-            Show({ when: true, children: () => read() }),
-            Switch({ children: Match({ when: true, children: () => read() }) }),
-            For({ each: [1], children: () => () => read() }),
-          ];
-        },
-      }) as Renderable,
+  const box = mount(() =>
+    Theme.Provider({
+      value: 'dark',
+      get children() {
+        return [
+          Show({ when: true, children: () => read() }),
+          Switch({ children: Match({ when: true, children: () => read() }) }),
+          For({ each: [1], children: () => () => read() }),
+        ];
+      },
+    }),
   );
   expect(texts(box)).toEqual(['dark', 'dark', 'dark']);
 });

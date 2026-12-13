@@ -10,6 +10,8 @@ test('every entry imports without a DOM', async () => {
     import('../src/store/index.js'),
     import('../src/web/index.js'),
     import('../src/html/index.js'),
+    import('../src/jsx-runtime.js'),
+    import('../src/jsx-dev-runtime.js'),
   ]);
   for (const entry of entries) expect(Object.keys(entry).length).toBeGreaterThan(0);
   const web = entries[2];

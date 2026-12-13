@@ -1,3 +1,4 @@
+import type { Renderable } from '../web/types.js';
 import { createOwnerNode, dispatchError } from './core/ownership.js';
 import { getOwnerNode, queueMount, runRoot, setOwnerNode } from './core/runtime.js';
 import type { OwnerNode } from './core/types.js';
@@ -67,7 +68,8 @@ export function createContext<T>(defaultValue: T): Context<T> {
     Provider(props) {
       const node = createOwnerNode(getOwnerNode());
       node.contexts = new Map([[id, props.value]]);
-      return runWithNode(node, () => props.children);
+      // Returned as it is; the type is what a component returns, so that JSX accepts `Provider`.
+      return runWithNode(node, () => props.children as Renderable);
     },
   };
 }

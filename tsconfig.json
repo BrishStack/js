@@ -2,7 +2,12 @@
   "extends": "@brishstack/tsconfig/library",
   "compilerOptions": {
     "rootDir": ".",
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "preserve",
+    "paths": {
+      "@brishstack/js/jsx-runtime": ["./src/jsx-runtime.ts"],
+      "@brishstack/js/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"]
+    }
   },
   "include": ["src", "test"]
 }
