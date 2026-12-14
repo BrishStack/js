@@ -61,14 +61,19 @@ export function setAttribute(el: Element, name: string, value: unknown): void {
 }
 
 /**
- * Set the DOM property `name`. URL properties are sanitised, and an `on…` property never gets a
+ * Set the DOM property `name`. URL properties are sanitised, a `protocol` cannot name a script scheme, and an `on…` property never gets a
  * string. Other values are written as they are: `innerHTML` parses its value as markup.
  */
 export function setProp(el: Element, name: string, value: unknown): void {
   const lower = name.toLowerCase();
   if (lower.startsWith('on') && typeof value === 'string') return;
-  (el as unknown as Record<string, unknown>)[name] =
-    value != null && URL_NAMES.test(lower) ? sanitizeUrl(String(value)) : value;
+  let next = value != null && URL_NAMES.test(lower) ? sanitizeUrl(String(value)) : value;
+  // A link's `protocol` rewrites the scheme of a URL that has already passed the check.
+  if (name === 'protocol' && next != null) {
+    next = String(next);
+    if (sanitizeUrl(`${next}:`) === '#') return;
+  }
+  (el as unknown as Record<string, unknown>)[name] = next;
 }
 
 /** Set the whole `class` attribute; nothing (`null`, `undefined`, booleans, `''`) removes it. */

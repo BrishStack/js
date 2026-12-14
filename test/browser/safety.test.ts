@@ -61,3 +61,26 @@ test('Dynamic with a script tag name from data runs nothing', async () => {
   expect(W.__bsRan).toBeUndefined();
   expect(document.querySelector('div > *, svg > *')).toBeNull();
 });
+
+test('a spread cannot turn a harmless link into a script URL through its protocol', async () => {
+  const props = () => ({ href: 'x:window.__bsRan=1', 'prop:protocol': 'javascript' });
+  const host = add('div');
+  render(() => html`<a ...=${props()}>spread</a>`, host);
+  render(() => Dynamic({ component: 'a', children: 'dynamic', ...props() }), host);
+  const direct = add('a') as HTMLAnchorElement;
+  direct.setAttribute('href', 'x:window.__bsRan=1');
+  for (const protocol of ['javascript', 'JavaScript:', 'java\tscript', 'vbscript']) {
+    spread(direct, { 'prop:protocol': protocol });
+  }
+  for (const a of document.querySelectorAll('a')) {
+    expect(a.protocol).toBe('x:');
+    a.click();
+  }
+  await settled();
+  expect(W.__bsRan).toBeUndefined();
+  // Other protocols are written.
+  const link = add('a') as HTMLAnchorElement;
+  link.href = 'http://example.test/';
+  spread(link, { 'prop:protocol': 'https' });
+  expect(link.href).toBe('https://example.test/');
+});

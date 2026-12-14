@@ -53,12 +53,14 @@ The delegated events are `beforeinput`, `click`, `contextmenu`, `dblclick`, `foc
 
 Safety rules, the same for `html`, `spread` and compiled JSX:
 
-- `href`, `src`, `action`, `formaction`, `xlink:href`, `data`, and SVG animation values neutralise `javascript:` and `vbscript:` URLs to `#`.
+- `href`, `src`, `action`, `formaction`, `xlink:href`, `data`, and SVG animation values neutralise `javascript:` and `vbscript:` URLs to `#`. A link's `protocol` property cannot be set to either scheme.
 - No `on…` attribute is ever set from a string, and `srcdoc` is ignored unless written as `prop:srcdoc`.
 - Markup is parsed only where your code names the property: `prop:innerHTML=${…}` (or `prop:outerHTML`, `prop:srcdoc`) written in an `html` literal, `innerHTML={…}` in compiled JSX, or a call to `setProp`. Never pass user input to these.
 - A spread (`...=`, `spread`, and so `Dynamic`) never parses markup: it ignores `prop:innerHTML`, `prop:outerHTML` and `prop:srcdoc`, in any case, because the object may come from data. A plain `innerHTML` key is only an attribute.
 - `Dynamic` never creates a `<script>` element, so a tag name from data cannot run code.
 - `template()` parses its argument as markup: give it only literal or compiler-written text. A Content-Security-Policy that allows the `bs` Trusted Types policy trusts whoever calls it.
+
+An unchanged value is not written again. An option list that is rebuilt under an unchanged `<select value>` therefore falls back to its first option: make the value depend on the options' identity, or set it again.
 
 ## Components
 
@@ -68,7 +70,7 @@ Safety rules, the same for `html`, `spread` and compiled JSX:
 - **`Index`** tracks rows by position: the item is a function, the index a number.
 - A function child that takes a parameter is the callback form: `children: (user) => user().name`. A function that declares no plain parameter, such as `(v = x) => …` or `(...args) => …`, is read as a live value instead.
 - **`children` or `fallback` that create components or effects must be functions**: ``children: () => html`<p>${name}</p>` ``. A value written directly is created at once, also while it is hidden: a `Portal` written that way inside a closed `Show` mounts anyway.
-- A live slot (`${() => …}`) and a function child run tracked. A component called directly in one is created again whenever something its body reads changes: render it through `Show` or `Dynamic`, or call it with `createComponent` from `@brishstack/js/web`.
+- A live slot (`${() => …}`) and a function child run tracked. A component called directly in one is created again whenever something its body reads changes: render it with `Dynamic`, or call it with `createComponent` from `@brishstack/js/web` (also inside `Show`: `children: () => createComponent(Profile, props)`).
 - **`Portal`** mounts elsewhere (`document.body` by default). Context and delegated events still follow the component tree; `on:` listeners follow the DOM.
 
 ## Limits
