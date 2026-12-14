@@ -4,11 +4,12 @@ A fine-grained reactive UI library for the BrishStack frontend stack.
 
 ## Status
 
-Milestone 1 (the reactive core and the store) is done; milestone 2 (the DOM layer) is in progress. The package is **not released yet** (private, version 0.0.0).
-The rest of the DOM layer, the compiler, async resources, server rendering and hydration are later milestones.
+Milestones 1 (the reactive core and the store) and 2 (the DOM layer) are done. The package is **not released yet** (private, version 0.0.0).
+The compiler, async resources, server rendering and hydration are later milestones.
 
 On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about 4.5 times faster than solid-js 2.0.5 (geometric mean, Node 26, Apple M1).
 These are micro-benchmarks of signals, memos and effects, not a measure of page-level performance.
+In [`bench/dom`](bench/dom) (rows of a table in headless Chromium), `html` templates take about the same time as SolidJS 2's compiled output (0.99 on average, 1.09 at worst).
 See [the engine decision](docs/decisions/reactive-core-algorithm.md) for the method and numbers.
 
 ## Reactive core
@@ -257,15 +258,17 @@ createRoot(() => {
 
 ## Rendering
 
-Milestone 2 (in progress): the DOM layer.
+`render`, `Show`, `Switch`, `Match`, `For`, `Index`, `Dynamic` and `Portal` come from `@brishstack/js`; `html`, `svg`, `mathml` and `live` from `@brishstack/js/html`; the low-level helpers from `@brishstack/js/web`. The [DOM guide](docs/dom.md) covers them, the rules for `html` templates, events and safety.
 
-| Export | What it does |
-|---|---|
-| `render` | Mount `code()` at the end of a container, in a new root. Returns a dispose function that stops the root's effects and empties the container. Exported by `@brishstack/js` and `@brishstack/js/web`. |
+```js
+import { render, signal } from '@brishstack/js';
+import { html } from '@brishstack/js/html';
 
-The types `Component` and `Renderable` are exported too. A `Renderable` is a node, a string or number (always rendered as text, never as markup), `null`, `undefined` or a boolean (nothing), an array of these, or a function returning one of these, which stays live.
+const [count, setCount] = signal(0);
+render(() => html`<button onClick=${() => setCount(count() + 1)}>Clicked ${count} times</button>`, document.body);
+```
 
-`@brishstack/js/web` holds the low-level helpers that compiled code calls: `template(html, namespace?)` (parses once, on first use, through a Trusted Types policy named `bs` where the browser has Trusted Types, and clones per call) and `insert(parent, value, marker?)`. They are a contract for tools, not for app code.
+A `Renderable` is a node, a string or number (always rendered as text), `null`, `undefined` or a boolean (nothing), an array of these, or a function returning one of these, which stays live.
 
 `@brishstack/js/jsx-runtime` and `/jsx-dev-runtime` hold the `JSX` types (HTML, SVG and MathML elements). JSX has to be compiled by `@brishstack/compiler` (not released yet); their `jsx()` functions throw if it was not. TypeScript needs both options to find the types:
 
@@ -377,7 +380,8 @@ npm run test:browser  # DOM tests in Chromium, Firefox and WebKit (once: npx pla
 npm run typecheck   # set TSC=/path/to/tsc to check with another TypeScript
 npm run build       # compile to dist/
 npm run bench       # speed gate against solid-js (build first)
-npm run size        # min+gzip size gate: core+DOM <= 10 KB, store <= 3 KB on top (build first)
+npm run bench:dom   # DOM speed gate against SolidJS in Chromium (build first)
+npm run size        # min+gzip size gate: core+DOM <= 10 KB; store and html <= 3 KB each on top (build first)
 npm run coverage    # tests with coverage thresholds
 npm run check       # Biome lint and format check (npm run format writes)
 ```
@@ -386,6 +390,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off r
 
 ## Documentation
 
+- [The DOM layer](docs/dom.md): templates, events, components and safety
 - [Reactive core algorithm decision](docs/decisions/reactive-core-algorithm.md)
 - [The reactive engine](docs/engine.md): modules, algorithm and invariants, for contributors
 
