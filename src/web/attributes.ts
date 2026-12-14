@@ -45,7 +45,7 @@ export function setAttribute(el: Element, name: string, value: unknown): void {
     if (absent) el.removeAttribute(name);
     return;
   }
-  if (BOOLEAN_PROPS.test(name) && name in el) (el as unknown as Record<string, boolean>)[name] = !absent;
+  if (BOOLEAN_PROPS.test(lower) && lower in el) (el as unknown as Record<string, boolean>)[lower] = !absent;
   const xlink = lower.startsWith('xlink:');
   if (absent) {
     if (xlink) el.removeAttributeNS(XLINK, name.slice(6));
@@ -80,7 +80,8 @@ export function className(el: Element, value: unknown): void {
 /**
  * Add each class whose value is truthy and remove the others, leaving classes that are not keys
  * alone. Pass the object from the last call as `prev` (a different object, not the same one
- * changed in place) so that classes whose keys are gone are removed. A key is one class name.
+ * changed in place) so that classes whose keys are gone are removed. A key may hold several class
+ * names, separated by spaces.
  */
 export function classList(
   el: Element,
@@ -88,10 +89,13 @@ export function classList(
   prev?: Record<string, unknown>,
 ): void {
   const list = el.classList;
+  const toggle = (key: string, on: boolean) => {
+    for (const name of key.split(/[\t\n\f\r ]/)) if (name) list.toggle(name, on);
+  };
   for (const key in prev) {
-    if (prev[key] && !(value && Object.hasOwn(value, key))) list.remove(key);
+    if (prev[key] && !(value && Object.hasOwn(value, key))) toggle(key, false);
   }
-  for (const key in value) list.toggle(key, !!value[key]);
+  for (const key in value) toggle(key, !!value[key]);
 }
 
 /** Set one style property by its CSS name (`--x`, `padding-top`) or DOM name (`paddingTop`). */

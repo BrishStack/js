@@ -10,7 +10,7 @@ import {
   signal,
 } from '../../src/index.js';
 import { store } from '../../src/store/index.js';
-import { spread } from '../../src/web/index.js';
+import { setProp, spread } from '../../src/web/index.js';
 
 afterEach(() => {
   document.body.textContent = '';
@@ -334,7 +334,114 @@ test('Dynamic creates every SVG element in the SVG namespace and keeps HTML tags
     expect(el, tag).toBeInstanceOf(SVGElement);
     expect(el.localName).toBe(tag);
   }
-  for (const tag of ['div', 'my-el', 'a', 'title', 'style', 'script']) {
+  for (const tag of ['div', 'my-el', 'a', 'title', 'style']) {
     expect(create(tag).namespaceURI, tag).toBe('http://www.w3.org/1999/xhtml');
   }
+});
+
+test('spread never parses markup, however the sink key is spelled', () => {
+  const el = mount<HTMLDivElement & { extra?: unknown }>();
+  // Not connected: it would load.
+  const frame = document.createElement('iframe');
+  const markup = '<b>x</b>';
+  const props: Record<string, unknown> = { 'prop:extra': 1 };
+  for (const prefix of ['prop:', 'PROP:', 'prop:prop:', 'attr:prop:', 'prop:attr:', 'attr:attr:prop:']) {
+    for (const name of ['innerHTML', 'outerHTML', 'srcdoc', 'INNERHTML', 'OuterHtml', 'SrcDoc'])
+      props[prefix + name] = markup;
+  }
+  rooted(() => {
+    spread(el, props);
+    spread(frame, props);
+    // An untrusted object, as parsed from a response.
+    spread(el, JSON.parse('{"prop:innerHTML":"<img src=x>","prop:outerHTML":"<img src=y>","prop:srcdoc":"<p>"}'));
+  });
+  expect(el.isConnected).toBe(true);
+  expect(el.childNodes.length).toBe(0);
+  expect((el as unknown as { srcdoc?: unknown }).srcdoc).toBeUndefined();
+  expect(frame.hasAttribute('srcdoc')).toBe(false);
+  expect(frame.childNodes.length).toBe(0);
+  expect(el.extra).toBe(1);
+});
+
+test('setProp, what compiled innerHTML={} calls, still parses', () => {
+  const el = mount();
+  setProp(el, 'innerHTML', '<b>asked for</b>');
+  expect(el.firstElementChild!.localName).toBe('b');
+});
+
+test('a setter or attribute callback that reads a signal does not subscribe the spread', () => {
+  const [inside, setInside] = signal(0);
+  const [title, setTitle] = signal('a');
+  const writes: string[] = [];
+  customElements.define(
+    'x-spread-reads',
+    class extends HTMLElement {
+      static observedAttributes = ['data-a'];
+      attributeChangedCallback() {
+        inside();
+        writes.push('attribute');
+      }
+      set extra(_: unknown) {
+        inside();
+        writes.push('property');
+      }
+    },
+  );
+  const el = mount('x-spread-reads');
+  let reads = 0;
+  const [, dispose] = rooted(() =>
+    spread(el, {
+      'data-a': '1',
+      get 'prop:extra'() {
+        reads++;
+        return title();
+      },
+    }),
+  );
+  expect(writes).toEqual(['attribute', 'property']);
+  setInside(1);
+  expect(reads).toBe(1);
+  // The values themselves stay tracked.
+  setTitle('b');
+  expect(reads).toBe(2);
+  expect(writes).toEqual(['attribute', 'property', 'property']);
+  dispose();
+});
+
+test('Dynamic never creates a script element, whatever the tag name says', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  for (const component of ['script', 'SCRIPT', 'Script', 'svg:script', 'x:SCRIPT']) {
+    const host = mount();
+    const dispose = render(() => Dynamic({ component, children: 'globalThis.__bsRan = 1' }), host);
+    expect(host.children.length, component).toBe(0);
+    expect(host.textContent, component).toBe('');
+    dispose();
+  }
+  expect(warn).toHaveBeenCalledTimes(5);
+  warn.mockRestore();
+});
+
+test('Dynamic creates <math> in the MathML namespace', () => {
+  const host = mount();
+  render(() => Dynamic({ component: 'math' }), host);
+  expect(host.firstElementChild!.namespaceURI).toBe('http://www.w3.org/1998/Math/MathML');
+});
+
+test('classList keys may hold several class names, and empty keys are ignored', () => {
+  const el = mount();
+  const [value, setValue] = signal<Record<string, boolean> | undefined>({ 'a  b\tc': true, '': true, '  ': true });
+  rooted(() =>
+    spread(el, {
+      get classList() {
+        return value();
+      },
+    }),
+  );
+  expect(el.className).toBe('a b c');
+  setValue({ 'a  b\tc': false, d: true });
+  expect(el.className).toBe('d');
+  setValue({ 'e f': true });
+  expect(el.className).toBe('e f');
+  setValue(undefined);
+  expect(el.className).toBe('');
 });

@@ -7,6 +7,9 @@ import type { Renderable } from './types.js';
 
 type Props = Record<string, unknown>;
 
+// The properties that parse markup. A spread object may come from data, so it never writes them.
+const SINK = /^((attr|prop):)*prop:((inner|outer)html|srcdoc)$/i;
+
 // Keys the effect never reads: the unsafe ones, also behind a prefix; `attr:prop:`, which would write
 // a property; and the two handled once.
 const SKIP = /^(attr:prop:|((attr:|prop:)*(__proto__|constructor|prototype)|children|ref)$)/;
@@ -15,8 +18,10 @@ const SKIP = /^(attr:prop:|((attr:|prop:)*(__proto__|constructor|prototype)|chil
  * Apply a props object to `el`: `class`/`className`, `classList`, `style`, `on…` (delegated where
  * the event allows it) and `on:name` (native), `prop:name`, `attr:name`, `ref` (a callback, or an
  * object whose `current` is set), `children` (unless `skipChildren`), anything else an attribute.
- * Writes go through the attribute helpers, so their security rules hold. Getters stay live; event
- * handlers and `ref` are read untracked. A key that disappears is cleared. `svg` is accepted for
+ * Writes go through the attribute helpers, so their security rules hold, and no key here parses
+ * markup: `prop:innerHTML`, `prop:outerHTML` and `prop:srcdoc` are ignored (write them outside the
+ * spread, or call `setProp`). Getters stay live; event handlers and `ref` are read untracked, and so
+ * is what a write runs (custom elements). A key that disappears is cleared. `svg` is accepted for
  * compiled code: the helpers treat both namespaces alike.
  */
 export function spread(el: Element, props: Props, options?: { svg?: boolean; skipChildren?: boolean }): void {
@@ -32,27 +37,30 @@ export function spread(el: Element, props: Props, options?: { svg?: boolean; ski
   renderEffect(() => {
     const next: Props = Object.create(null);
     for (const key of Object.keys(props)) {
-      if (SKIP.test(key)) continue;
+      if (SKIP.test(key) || SINK.test(key)) continue;
       let value = key.startsWith('on') ? untrack(() => props[key]) : props[key];
       // Copied, so that a store or an object changed in place is read here and can be compared.
       if ((key === 'style' || key === 'classList') && value && typeof value === 'object') value = { ...value };
       next[key] = value;
     }
-    for (const key in { ...prev, ...next }) {
-      const value = next[key];
-      const old = prev[key];
-      if (value === old || key === 'classList') continue;
-      if (key === 'class' || key === 'className') className(el, value);
-      else if (key === 'style') {
-        // A removed object clears its own keys only.
-        style(el, (value ?? (typeof old === 'object' ? {} : null)) as string | Props | null, old);
-      } else if (key.startsWith('on')) {
-        off[key]?.();
-        listen(el, key, value as EventHandler | undefined, off);
-      } else setAttribute(el, key.startsWith('attr:') ? key.slice(5) : key, value ?? null);
-    }
-    // After `class`, which replaces the whole attribute.
-    classList(el, next.classList as Props, prev.classList as Props);
+    // Writing can run element code (custom elements): what it reads must not subscribe this effect.
+    untrack(() => {
+      for (const key in { ...prev, ...next }) {
+        const value = next[key];
+        const old = prev[key];
+        if (value === old || key === 'classList') continue;
+        if (key === 'class' || key === 'className') className(el, value);
+        else if (key === 'style') {
+          // A removed object clears its own keys only.
+          style(el, (value ?? (typeof old === 'object' ? {} : null)) as string | Props | null, old);
+        } else if (key.startsWith('on')) {
+          off[key]?.();
+          listen(el, key, value as EventHandler | undefined, off);
+        } else setAttribute(el, key.startsWith('attr:') ? key.slice(5) : key, value ?? null);
+      }
+      // After `class`, which replaces the whole attribute.
+      classList(el, next.classList as Props, prev.classList as Props);
+    });
     prev = next;
   });
   const ref = untrack(() => props.ref) as ((el: Element) => void) | { current?: Element } | undefined;

@@ -1,3 +1,4 @@
+import { DEV } from '../dev.js';
 import { splitProps } from '../reactive/props.js';
 import { memo, untrack } from '../reactive/signal.js';
 import { createComponent } from '../web/component.js';
@@ -35,10 +36,11 @@ type TagAttributes<K extends Tag> = true extends IsUnion<K> ? UnionAttributes<K>
  * Render the tag name or component in `props.component` with the other props (getters stay live);
  * `null` or `undefined` renders nothing. A change of `component` disposes the previous render.
  * A tag name HTML does not know is created as SVG (custom elements, with their hyphen, are HTML);
- * the names both have (`a`, `title`, `style`, `script`) are created as HTML.
+ * the names both have (`a`, `title`, `style`) are created as HTML, and `math` as MathML. A `script`
+ * is never created: the name may come from data.
  */
 export function Dynamic<K extends Tag>(
-  // Its props are set by `spread`, which makes `innerHTML` an attribute: only `prop:innerHTML` parses.
+  // Its props are set by `spread`, which never parses markup: `innerHTML` here is only an attribute.
   props: { component: K | null | undefined; innerHTML?: never } & TagAttributes<K>,
 ): Renderable;
 export function Dynamic<P extends object>(props: { component: Component<P> | null | undefined } & P): Renderable;
@@ -58,10 +60,18 @@ export function Dynamic<P extends object>(
     if (typeof tag === 'function') return createComponent(tag, rest);
     return untrack(() => {
       if (!tag) return null;
-      let el: Element = document.createElement(tag);
+      let el: Element =
+        tag === 'math'
+          ? document.createElementNS('http://www.w3.org/1998/Math/MathML', tag)
+          : document.createElement(tag);
       // Firefox does not count `image` as unknown.
       if (el instanceof HTMLUnknownElement || tag === 'image')
         el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      // By the element's own name: `svg:script` makes a script too.
+      if (el.localName.toLowerCase() === 'script') {
+        if (DEV) console.warn('@brishstack/js: <Dynamic> does not create <script> elements.');
+        return null;
+      }
       spread(el, rest as Record<string, unknown>);
       return el;
     });

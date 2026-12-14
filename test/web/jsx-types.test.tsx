@@ -229,7 +229,7 @@ export const mistakes = (
     <Dynamic component={tag} colour="x" />
     {/* @ts-expect-error a handler for another kind of event */}
     <Dynamic component="div" onClick={(e: KeyboardEvent) => e.key} />
-    {/* @ts-expect-error `Dynamic` sets attributes: write prop:innerHTML */}
+    {/* @ts-expect-error `Dynamic` sets attributes and never parses markup */}
     <Dynamic component="div" innerHTML={markup} />
     {/* @ts-expect-error a missing prop of a Dynamic component */}
     <Dynamic component={Label} />

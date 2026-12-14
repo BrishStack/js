@@ -292,3 +292,15 @@ test('the style attribute is removed right after a property write', () => {
   style(node, null);
   expect(node.hasAttribute('style')).toBe(false);
 });
+
+test('a boolean attribute named in any case sets the property too', () => {
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.click();
+  setAttribute(box, 'Checked', false);
+  expect(box.checked).toBe(false);
+  setAttribute(box, 'CHECKED', true);
+  expect(box.checked).toBe(true);
+  setAttribute(box, 'Disabled', true);
+  expect(box.disabled).toBe(true);
+});
