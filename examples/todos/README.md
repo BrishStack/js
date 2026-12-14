@@ -1,18 +1,37 @@
 # Todos
 
 A small app written with `html` templates and `@brishstack/store`, with no build step of its own:
-[`app.js`](app.js) is what the browser runs.
+the browser runs these files as they are.
+
+```
+todos/
+├─ index.html          the page and its import map
+├─ styles.css
+├─ src/
+│  ├─ main.js          entry point: mounts the app
+│  ├─ app.js           puts state and components together
+│  ├─ state/todos.js   the store, filters and every action
+│  ├─ components/      form, list, item and footer: markup only
+│  └─ lib/storage.js   loading and saving
+└─ test/app.test.js
+```
+
+State flows down as accessors and props; changes go back up through `onAdd`, `onToggle`, `onRemove`
+and `onFilter`. Only `state/todos.js` writes to the store.
 
 From the repository root:
 
 ```sh
 npm ci
 npm run build                 # the packages
-python3 -m http.server 4173   # any static file server will do
+node examples/serve.mjs       # then open the address it prints
 ```
 
-Open http://localhost:4173/examples/todos/. `npm test` and `npm run test:browser` run
-[its tests](app.test.js).
+A page without a bundler asks for dozens of modules at once. `python3 -m http.server` drops some of
+those requests now and then, which leaves the page blank.
+
+`npm test` and `npm run test:browser` run
+[its tests](test/app.test.js).
 
 ## What writing it showed
 

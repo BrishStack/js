@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vitest';
-import { mount } from './app.js';
+import { mount } from '../src/app.js';
 
 /** A `localStorage` stand-in, so each test starts from its own data. */
 function memory(initial) {

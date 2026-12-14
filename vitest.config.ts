@@ -53,7 +53,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'dom',
-          include: ['packages/web/test/*.test.ts', 'examples/*/*.test.js'],
+          include: ['packages/web/test/*.test.ts', 'examples/*/test/*.test.js'],
           environment: 'happy-dom',
         },
       },
@@ -62,7 +62,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           // The DOM-layer unit tests run in real browsers too, beside the browser-only ones.
-          include: ['packages/web/test/**/*.test.ts', 'examples/*/*.test.js'],
+          include: ['packages/web/test/**/*.test.ts', 'examples/*/test/*.test.js'],
           browser: {
             enabled: true,
             headless: true,
