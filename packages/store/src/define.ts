@@ -4,6 +4,7 @@
  */
 import { batch, createRoot, memo, untrack, type Accessor } from '@brishstack/signals';
 import { isPlain, type Raw } from './proxy.js';
+import { reconcile } from './reconcile.js';
 import { store, type SetStoreFunction } from './store.js';
 
 type Action = (...args: never[]) => unknown;
@@ -15,6 +16,8 @@ export type DefinedStore<T, A, D extends Derived> = A & {
 } & {
   /** The state: read it anywhere, change it through the actions. */
   readonly state: T;
+  /** Return to the initial state. */
+  reset(): void;
 };
 
 export interface DefineOptions<T, D> {
@@ -31,17 +34,21 @@ export function defineStore<T extends object, A extends Actions, D extends Deriv
   // A root of its own: the memos have an owner even when this is called outside any component,
   // and are disposed with the owner when there is one.
   return createRoot(() => {
-    const [state, set] = store(copy(initial));
+    // Kept apart from the store, which writes into the object it is given.
+    const pristine = copy(initial);
+    const [state, set] = store(copy(pristine));
     const result: Record<string, unknown> = { state };
     const add = (name: string, value: unknown) => {
       if (Object.hasOwn(result, name)) throw new TypeError(`defineStore: the name "${name}" is already taken`);
       result[name] = value;
     };
     for (const [name, derive] of Object.entries(options.derived?.(state) ?? {})) add(name, memo(derive));
-    for (const [name, action] of Object.entries(actions(set, state))) {
+    // `reconcile` changes only what differs, and drops what was added since.
+    const reset = () => set(reconcile(copy(pristine)));
+    for (const [name, action] of [...Object.entries(actions(set, state)), ['reset', reset] as const]) {
       // Batched, so one action notifies once; untracked, so calling it subscribes the caller to nothing.
       const run = (...args: never[]) => batch(() => untrack(() => action(...args)));
-      add(name, Object.assign(run, action));
+      add(name, Object.assign(run, action as Action));
     }
     return result as DefinedStore<T, A, D>;
   });

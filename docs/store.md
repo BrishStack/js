@@ -53,3 +53,5 @@ through an action. An action notifies once however many writes it makes, and cal
 effect does not make the effect depend on what the action reads. No root is needed around
 `defineStore`; defined inside a component, it is disposed with it. The object you pass as the initial
 state is copied, not changed.
+
+`todos.reset()` returns to the initial state, changing only what differs.

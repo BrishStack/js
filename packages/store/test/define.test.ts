@@ -46,7 +46,7 @@ test('the state can only be changed through actions', () => {
   expect(() => {
     todos.state.added = 5;
   }).toThrow(/read-only/);
-  expect(Object.keys(todos).sort()).toEqual(['add', 'left', 'state', 'toggle']);
+  expect(Object.keys(todos).sort()).toEqual(['add', 'left', 'reset', 'state', 'toggle']);
 });
 
 test('one action notifies once, however many writes it makes', () => {
@@ -103,4 +103,41 @@ test('derived values are disposed with the owner the store was defined in', () =
   made.counter.up();
   made.counter.double();
   expect(runs).toBe(1);
+});
+
+test('reset returns to the initial state, removing what was added', () => {
+  const form = defineStore({ user: { name: '' } as { name: string; nick?: string }, tags: ['a'] }, (set) => ({
+    edit() {
+      set('user', 'name', 'Ada');
+      set('user', 'nick', 'al');
+      set('tags', (tags) => [...tags, 'b']);
+    },
+  }));
+  let runs = 0;
+  effect(() => {
+    form.state.user.name;
+    form.state.tags.length;
+    runs++;
+  });
+  form.edit();
+  form.reset();
+  expect(form.state).toEqual({ user: { name: '' }, tags: ['a'] });
+  expect(runs).toBe(3);
+  // The reset state shares nothing with the initial one: changing it does not change what reset restores.
+  form.edit();
+  form.reset();
+  expect(form.state).toEqual({ user: { name: '' }, tags: ['a'] });
+});
+
+test('reset keeps values the store does not look into', () => {
+  const when = new Date(0);
+  const clock = defineStore({ when, list: [when] }, (set) => ({ move: () => set('when', new Date(1)) }));
+  clock.move();
+  clock.reset();
+  expect(clock.state.when).toBe(when);
+  expect(clock.state.list[0]).toBe(when);
+});
+
+test('refuses an action named reset, which is taken', () => {
+  expect(() => defineStore({}, () => ({ reset: () => 1 }))).toThrow(TypeError);
 });
