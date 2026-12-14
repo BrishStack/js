@@ -1,8 +1,8 @@
 # The reactive engine
 
-How `src/reactive/core/` works, for someone about to change it. The public API (`signal`, `memo`, `effect`,
-`createRoot`, ...) is a thin layer over it in `src/reactive/signal.ts` and `src/reactive/owner.ts`; the store
-(`src/store/`) uses `createSourceNode`, `readSource`, `writeSource`, `isTracking` and `runUpdates`. Why the engine
+How `packages/signals/src/core/` works, for someone about to change it. The public API (`signal`, `memo`, `effect`,
+`createRoot`, ...) is a thin layer over it in `packages/signals/src/signal.ts` and `packages/signals/src/owner.ts`; the store
+(`packages/store/`) reaches it through `@brishstack/signals/internal` and uses `createSourceNode`, `readSource`, `writeSource`, `isTracking` and `runUpdates`. Why the engine
 is built this way, with measurements, is in [the algorithm decision](decisions/reactive-core-algorithm.md).
 
 ## Modules

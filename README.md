@@ -1,10 +1,17 @@
-# @brishstack/js
+# BrishStack reactive library
 
-A fine-grained reactive UI library for the BrishStack frontend stack.
+A fine-grained reactive UI library for the BrishStack frontend stack, as four packages:
+
+| Package | What it is | Needs |
+|---|---|---|
+| [`@brishstack/signals`](packages/signals) | The engine: signals, memos, effects, ownership. No UI. | nothing |
+| [`@brishstack/js`](packages/core) | Components and control flow for any renderer. Re-exports the engine. | `signals` |
+| [`@brishstack/store`](packages/store) | State management with nested reactive stores. | `signals` |
+| [`@brishstack/web`](packages/web) | The DOM renderer, `html` templates and JSX element types. | `js`, `signals` |
 
 ## Status
 
-Milestones 1 (the reactive core and the store) and 2 (the DOM layer) are done. The package is **not released yet** (private, version 0.0.0).
+Milestones 1 (the reactive core and the store) and 2 (the DOM layer) are done. The packages are **not released yet** (private, version 0.0.0).
 The compiler, async resources, server rendering and hydration are later milestones.
 
 On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about 4.5 times faster than solid-js 2.0.5 (geometric mean, Node 26, Apple M1).
@@ -15,7 +22,7 @@ See [the engine decision](docs/decisions/reactive-core-algorithm.md) for the met
 
 ## Reactive core
 
-Everything here is exported by `@brishstack/js`.
+Everything here is exported by `@brishstack/signals`, and again by `@brishstack/js`, apart from `children`, `mergeProps` and `splitProps`, which only `@brishstack/js` has.
 
 | Export | What it does |
 |---|---|
@@ -259,11 +266,12 @@ createRoot(() => {
 
 ## Rendering
 
-`render`, `Show`, `Switch`, `Match`, `For`, `Index`, `Dynamic` and `Portal` come from `@brishstack/js`; `html`, `svg`, `mathml` and `live` from `@brishstack/js/html`; the low-level helpers from `@brishstack/js/web`. The [DOM guide](docs/dom.md) covers them, the rules for `html` templates, events and safety.
+`Show`, `Switch`, `Match`, `For` and `Index` come from `@brishstack/js`; `render`, `Dynamic`, `Portal` and the low-level helpers from `@brishstack/web`; `html`, `svg`, `mathml` and `live` from `@brishstack/web/html`. The [DOM guide](docs/dom.md) covers them, the rules for `html` templates, events and safety.
 
 ```js
-import { render, signal } from '@brishstack/js';
-import { html } from '@brishstack/js/html';
+import { signal } from '@brishstack/js';
+import { render } from '@brishstack/web';
+import { html } from '@brishstack/web/html';
 
 const [count, setCount] = signal(0);
 render(() => html`<button onClick=${() => setCount(count() + 1)}>Clicked ${count} times</button>`, document.body);
@@ -271,7 +279,7 @@ render(() => html`<button onClick=${() => setCount(count() + 1)}>Clicked ${count
 
 A `Renderable` is a node, a string or number (always rendered as text), `null`, `undefined` or a boolean (nothing), an array of these, or a function returning one of these, which stays live.
 
-`@brishstack/js/jsx-runtime` and `/jsx-dev-runtime` hold the `JSX` types (HTML, SVG and MathML elements). JSX has to be compiled by `@brishstack/compiler` (not released yet); their `jsx()` functions throw if it was not. TypeScript needs both options to find the types:
+`@brishstack/js/jsx-runtime` and `/jsx-dev-runtime` hold the `JSX` namespace; importing `@brishstack/web` anywhere in a project adds the HTML, SVG and MathML elements to it. JSX has to be compiled by `@brishstack/compiler` (not released yet); their `jsx()` functions throw if it was not. TypeScript needs both options to find the types:
 
 ```json
 { "compilerOptions": { "jsx": "preserve", "jsxImportSource": "@brishstack/js" } }
@@ -281,7 +289,7 @@ A JSX expression is typed as `Renderable`, so naming the element takes a cast: `
 
 ## Store
 
-Everything here is exported by `@brishstack/js/store`.
+Everything here is exported by `@brishstack/store`.
 
 | Export | What it does |
 |---|---|
@@ -299,7 +307,7 @@ A path part is a key, an array of keys, or (on arrays) a filter function.
 
 ```ts
 import { effect } from '@brishstack/js';
-import { store } from '@brishstack/js/store';
+import { store } from '@brishstack/store';
 
 const [state, setState] = store({
   title: 'Todos',
@@ -324,7 +332,7 @@ console.log('draft' in state); // logs "false"
 
 ```ts
 import { effect } from '@brishstack/js';
-import { produce, reconcile, store, unwrap } from '@brishstack/js/store';
+import { produce, reconcile, store, unwrap } from '@brishstack/store';
 
 const [state, setState] = store({ todos: [{ id: 1, text: 'write', done: false }] });
 
@@ -368,7 +376,7 @@ Only string keys are reconciled: symbol keys of the new data are not copied, and
 - **A keyed `mapArray` row keeps the item it was created with**, even when a new object with the same key arrives. Use a store with `reconcile`, or `indexArray`, to see new data.
 - **`createUniqueId` is deterministic per root**: two roots with the same prefix produce the same ids. Give each a different `prefix` if the ids share a page.
 - **The store writes into your object.** `store(data)` wraps `data` itself, without copying. Only plain objects and arrays are tracked; class instances, `Map`, `Set` and frozen values are not.
-- **Load one copy.** Signals from one copy of the package are not tracked by another; a second copy logs a warning.
+- **Load one copy.** Signals from one copy of `@brishstack/signals` are not tracked by another; a second copy logs a warning.
 
 ## Development
 
@@ -376,10 +384,11 @@ Requires Node 22 or later.
 
 ```sh
 npm ci
-npm test            # unit tests (Node, and the DOM layer under happy-dom)
+npm test            # unit tests (Node, and the DOM renderer under happy-dom)
 npm run test:browser  # DOM tests in Chromium, Firefox and WebKit (once: npx playwright install chromium firefox webkit)
 npm run typecheck   # set TSC=/path/to/tsc to check with another TypeScript
-npm run build       # compile to dist/
+npm run build       # compile every package to its dist/
+npm run check:packed  # install the packed packages and check them (build first)
 npm run bench       # speed gate against solid-js (build first)
 npm run bench:dom   # DOM speed gate against SolidJS in Chromium (build first)
 npm run size        # min+gzip size gate: core+DOM <= 10 KB; store and html <= 3 KB each on top (build first)

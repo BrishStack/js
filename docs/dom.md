@@ -5,8 +5,9 @@
 **`html` templates** run as they are, with no build step. **JSX** needs `@brishstack/compiler`, which is not released yet: until it is, use `html`.
 
 ```js
-import { For, render, Show, signal } from '@brishstack/js';
-import { html, live } from '@brishstack/js/html';
+import { For, Show, signal } from '@brishstack/js';
+import { render } from '@brishstack/web';
+import { html, live } from '@brishstack/web/html';
 
 const [names, setNames] = signal(['Ada', 'Grace']);
 const [draft, setDraft] = signal('');
@@ -64,13 +65,13 @@ An unchanged value is not written again. An option list that is rebuilt under an
 
 ## Components
 
-`Show`, `Switch`/`Match`, `For`, `Index`, `Dynamic` and `Portal` come from `@brishstack/js`.
+`Show`, `Switch`/`Match`, `For` and `Index` come from `@brishstack/js`; `Dynamic` and `Portal` from `@brishstack/web`.
 
 - **`For`** tracks rows by item (or by `key`): the item is plain, the index is a function. A keyed row keeps the item it was created with.
 - **`Index`** tracks rows by position: the item is a function, the index a number.
 - A function child that takes a parameter is the callback form: `children: (user) => user().name`. A function that declares no plain parameter, such as `(v = x) => …` or `(...args) => …`, is read as a live value instead.
 - **`children` or `fallback` that create components or effects must be functions**: ``children: () => html`<p>${name}</p>` ``. A value written directly is created at once, also while it is hidden: a `Portal` written that way inside a closed `Show` mounts anyway.
-- A live slot (`${() => …}`) and a function child run tracked. A component called directly in one is created again whenever something its body reads changes: render it with `Dynamic`, or call it with `createComponent` from `@brishstack/js/web` (also inside `Show`: `children: () => createComponent(Profile, props)`).
+- A live slot (`${() => …}`) and a function child run tracked. A component called directly in one is created again whenever something its body reads changes: render it with `Dynamic`, or call it with `createComponent` from `@brishstack/web` (also inside `Show`: `children: () => createComponent(Profile, props)`).
 - **`Portal`** mounts elsewhere (`document.body` by default). Context and delegated events still follow the component tree; `on:` listeners follow the DOM.
 
 ## Limits
@@ -89,4 +90,4 @@ An unchanged value is not written again. An option list that is rebuilt under an
 
 ## For tools
 
-`@brishstack/js/web` holds what compiled code calls: `template`, `insert`, `render`, `createComponent`, `spread`, the attribute, class and style helpers, `addEventListener`, `delegateEvents` and `use`. The names are a contract with the compiler, not with application code. `template(html, namespace, true)` clones with `document.importNode`, which markup with custom elements needs: they are then upgraded before their properties are set.
+`@brishstack/web` holds what compiled code calls: `template`, `insert`, `render`, `createComponent`, `spread`, the attribute, class and style helpers, `addEventListener`, `delegateEvents` and `use`. The names are a contract with the compiler, not with application code. `template(html, namespace, true)` clones with `document.importNode`, which markup with custom elements needs: they are then upgraded before their properties are set.

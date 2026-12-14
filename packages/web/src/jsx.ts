@@ -7,7 +7,7 @@ declare module '@brishstack/js' {
 }
 
 /**
- * What compiled JSX accepts, matching the helpers of `@brishstack/js/web`. Attributes take plain
+ * What compiled JSX accepts, matching the helpers of `@brishstack/web`. Attributes take plain
  * values (`value={draft()}`, which the compiler keeps live), not accessors, under their HTML, SVG
  * or MathML names. `null`, `undefined` and `false` remove an attribute and `true` sets it empty.
  * A custom element is declared by augmenting `IntrinsicElements`.
