@@ -2,6 +2,7 @@ import { effect } from '@brishstack/signals';
 import { expect, test } from 'vitest';
 import { defineStore } from '../src/define.js';
 import { devtools } from '../src/devtools.js';
+import { persisted } from '../src/persist.js';
 
 const create = (tools = devtools()) => ({
   tools,
@@ -90,4 +91,14 @@ test('refuses a jump to an entry that is not there, and a second store', () => {
   const { tools } = create();
   expect(() => tools.jump(5)).toThrow(RangeError);
   expect(() => create(tools)).toThrow(/one store/);
+});
+
+test('the first entry holds the restored state, whichever order devtools and persisted are listed in', () => {
+  const storage = { getItem: () => JSON.stringify({ v: 0, data: { n: 7 } }), setItem: () => {} };
+  for (const restoreLast of [true, false]) {
+    const tools = devtools();
+    const restore = persisted({ key: 'k', storage });
+    defineStore({ n: 0 }, () => ({}), { middleware: restoreLast ? [tools, restore] : [restore, tools] });
+    expect(tools.history()[0]?.state).toEqual({ n: 7 });
+  }
 });

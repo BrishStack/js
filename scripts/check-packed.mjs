@@ -79,7 +79,17 @@ try {
   // A server has no DOM types, and needs none for state.
   write(
     'server.ts',
-    "import { store } from '@brishstack/store';\nconst [state, set] = store({ n: 1 });\nset('n', 2);\nexport const n: number = state.n;\n",
+    [
+      "import { store } from '@brishstack/store';",
+      "import { defineStore } from '@brishstack/store/define';",
+      "import { devtools } from '@brishstack/store/devtools';",
+      "import { persisted } from '@brishstack/store/persist';",
+      'const [state, set] = store({ n: 1 });',
+      "set('n', 2);",
+      'const storage = { getItem: () => null, setItem: () => {} };',
+      "const made = defineStore({ n: 0 }, () => ({}), { middleware: [devtools(), persisted({ key: 'k', storage })] });",
+      'export const n: number = state.n + made.state.n;',
+    ].join('\n'),
   );
   types('store without DOM types', ['server.ts'], { lib: ['ES2022'] });
 

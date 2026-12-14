@@ -3,7 +3,7 @@
  * Middleware for one `defineStore`; the log is reactive, so a panel can render it. Each entry holds
  * a copy of the whole state: use it while developing.
  */
-import { signal, type Accessor } from '@brishstack/signals';
+import { onMount, signal, type Accessor } from '@brishstack/signals';
 import { copy } from './clone.js';
 import type { ActionCall, Middleware } from './define.js';
 import { unwrap } from './proxy.js';
@@ -34,10 +34,18 @@ export interface DevtoolsOptions {
 export function devtools({ limit = 100 }: DevtoolsOptions = {}): Devtools {
   const [history, setHistory] = signal<readonly DevtoolsEntry[]>([]);
   let store: { state: object; set: SetStoreFunction<object> } | undefined;
+  let started = false;
 
   const record = (name: string, args: readonly unknown[]) => {
     const entry = { name, args, state: copy(unwrap(store!.state)), at: Date.now() };
     setHistory((entries) => [...entries, entry].slice(-limit));
+  };
+
+  // The first entry is taken once every middleware has had its `init`: one listed later may still
+  // change the state, as `persisted` does.
+  const start = () => {
+    if (!started) record('@init', []);
+    started = true;
   };
 
   return {
@@ -45,9 +53,10 @@ export function devtools({ limit = 100 }: DevtoolsOptions = {}): Devtools {
     init(made) {
       if (store) throw new TypeError('devtools() logs one store: make another for this one');
       store = made;
-      record('@init', []);
+      onMount(start);
     },
     action({ name, args }: ActionCall<object>, next) {
+      start();
       let result: unknown;
       try {
         result = next();
