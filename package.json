@@ -21,7 +21,8 @@
     "size": "node scripts/size.mjs",
     "lint": "biome lint .",
     "format": "biome format --write .",
-    "check": "biome check --error-on-warnings ."
+    "check": "biome check --error-on-warnings .",
+    "check:packed": "node scripts/check-packed.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

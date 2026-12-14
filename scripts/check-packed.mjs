@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+// Installs the packed packages into an empty project and checks what a user gets.
+//
+//   npm run build && npm run check:packed
+import { execFileSync } from 'node:child_process';
+import { globSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const tsc = process.env.TSC ?? join(root, 'node_modules/.bin/tsc');
+const temp = mkdtempSync(join(tmpdir(), 'brishstack-packed-'));
+const app = join(temp, 'app');
+const failures = [];
+
+const run = (command, args, cwd) => execFileSync(command, args, { cwd, encoding: 'utf8', stdio: 'pipe' });
+const write = (name, content) => writeFileSync(join(app, name), content);
+
+/** Run a command and record the failure; `expected`, when given, is an error the command must end with. */
+function check(label, command, args, expected) {
+  let error;
+  try {
+    run(command, args, app);
+  } catch (err) {
+    error = `${err.stdout}${err.stderr}`;
+  }
+  const passed = expected ? error?.includes(expected) : error === undefined;
+  console.log(`${passed ? 'PASS' : 'FAIL'}  ${label}`);
+  if (!passed) failures.push(`${label}\n${error ?? `expected an error containing: ${expected}`}`);
+}
+
+/** Type-check `files` as a project of their own. */
+function types(label, files, options, expected) {
+  const compilerOptions = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: false,
+    module: 'nodenext',
+    target: 'es2022',
+    types: [],
+    jsx: 'react-jsx',
+    jsxImportSource: '@brishstack/js',
+    ...options,
+  };
+  write(`tsconfig.${label}.json`, JSON.stringify({ compilerOptions, files }));
+  check(`types: ${label}`, tsc, ['-p', `tsconfig.${label}.json`], expected);
+}
+
+try {
+  mkdirSync(app);
+  run('npm', ['pack', '--workspaces', '--pack-destination', temp], root);
+  const tarballs = globSync('*.tgz', { cwd: temp }).map((file) => join(temp, file));
+  write('package.json', JSON.stringify({ name: 'app', private: true, type: 'module' }));
+  run('npm', ['install', '--no-audit', '--no-fund', '--offline', ...tarballs], app);
+
+  // Two engines would break reactivity between the packages.
+  const engines = globSync('**/@brishstack/signals/package.json', { cwd: join(app, 'node_modules') });
+  console.log(`${engines.length === 1 ? 'PASS' : 'FAIL'}  one copy of @brishstack/signals`);
+  if (engines.length !== 1) failures.push(`copies of @brishstack/signals: ${engines.join(', ')}`);
+
+  const entries = [
+    '@brishstack/signals',
+    '@brishstack/signals/internal',
+    '@brishstack/js',
+    '@brishstack/js/internal',
+    '@brishstack/js/jsx-runtime',
+    '@brishstack/js/jsx-dev-runtime',
+    '@brishstack/store',
+    '@brishstack/web',
+    '@brishstack/web/html',
+  ];
+  write('entries.mjs', entries.map((entry) => `await import('${entry}');`).join('\n'));
+  check('every entry imports in Node', process.execPath, ['entries.mjs']);
+
+  // A server has no DOM types, and needs none for state.
+  write(
+    'server.ts',
+    "import { store } from '@brishstack/store';\nconst [state, set] = store({ n: 1 });\nset('n', 2);\nexport const n: number = state.n;\n",
+  );
+  types('store without DOM types', ['server.ts'], { lib: ['ES2022'] });
+
+  // One import of the renderer gives every file its elements.
+  write('entry.tsx', "import { render } from '@brishstack/web';\nrender(() => 'x', document.body);\n");
+  write(
+    'other.tsx',
+    'import type { Renderable } from \'@brishstack/js\';\nexport const a = <div id="a" />;\nexport const n: Renderable = document.body;\n',
+  );
+  types('elements with the DOM renderer', ['entry.tsx', 'other.tsx'], { lib: ['ES2022', 'DOM'] });
+  write('bare.tsx', 'export const a = <div />;\n');
+  types('no elements without a renderer', ['bare.tsx'], { lib: ['ES2022', 'DOM'] }, "Property 'div' does not exist");
+} finally {
+  rmSync(temp, { recursive: true, force: true });
+}
+
+if (failures.length > 0) {
+  console.error(`\n${failures.join('\n\n')}`);
+  process.exitCode = 1;
+}
