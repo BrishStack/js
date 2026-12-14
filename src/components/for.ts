@@ -2,7 +2,7 @@ import { indexArray, mapArray } from '../reactive/arrays.js';
 import { children } from '../reactive/props.js';
 import { untrack } from '../reactive/signal.js';
 import type { Accessor } from '../reactive/types.js';
-import type { Renderable } from '../web/types.js';
+import type { Renderable } from '../types.js';
 import { checkValue, live } from './show.js';
 
 type Each<T> = readonly T[] | null | undefined | false;

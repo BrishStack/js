@@ -3,7 +3,7 @@ import { renderEffect, untrack } from '../reactive/signal.js';
 import { classList, className, setAttribute, style } from './attributes.js';
 import { addEventListener, attach, DELEGATED, delegateEvents, type EventHandler, use } from './events.js';
 import { insert } from './insert.js';
-import type { Renderable } from './types.js';
+import type { Renderable } from '../types.js';
 
 type Props = Record<string, unknown>;
 

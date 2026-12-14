@@ -1,5 +1,5 @@
 import { untrack } from '../reactive/signal.js';
-import type { Component, Renderable } from './types.js';
+import type { Component, Renderable } from '../types.js';
 
 /**
  * Call a component untracked: what its body reads does not subscribe the computation that creates it,

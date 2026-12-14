@@ -2,7 +2,7 @@ import { DEV } from '../dev.js';
 import { children } from '../reactive/props.js';
 import { memo, untrack } from '../reactive/signal.js';
 import type { Accessor } from '../reactive/types.js';
-import type { Renderable } from '../web/types.js';
+import type { Renderable } from '../types.js';
 
 /** What a `Show` or `Match` renders: a renderable, or a callback that gets the truthy `when` value. */
 export type BranchChildren<T> = Renderable | ((value: Accessor<NonNullable<T>>) => Renderable);

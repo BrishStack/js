@@ -8,7 +8,7 @@ import { classList, className, setAttribute, style } from '../web/attributes.js'
 import { addEventListener, DELEGATED, delegateEvents, type EventHandler, use } from '../web/events.js';
 import { insert } from '../web/insert.js';
 import { spread } from '../web/spread.js';
-import type { Renderable } from '../web/types.js';
+import type { Renderable } from '../types.js';
 import { compile } from './parse.js';
 
 type Tag = (strings: TemplateStringsArray, ...values: unknown[]) => Renderable;

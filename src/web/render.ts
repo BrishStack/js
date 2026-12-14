@@ -1,6 +1,6 @@
 import { createRoot } from '../reactive/owner.js';
 import { insert } from './insert.js';
-import type { Renderable } from './types.js';
+import type { Renderable } from '../types.js';
 
 /**
  * Mount what `code` returns at the end of `container`, in a new root. `code` runs once, untracked

@@ -1,6 +1,6 @@
 import { children } from '../reactive/props.js';
 import { memo } from '../reactive/signal.js';
-import type { Renderable } from '../web/types.js';
+import type { Renderable } from '../types.js';
 import { type BranchChildren, type Case, checkValue, choose } from './show.js';
 
 /** Render the first `Match` among `children` whose `when` is truthy, else `fallback`. */

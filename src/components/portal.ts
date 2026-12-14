@@ -2,7 +2,7 @@ import { onCleanup } from '../reactive/owner.js';
 import { renderEffect, untrack } from '../reactive/signal.js';
 import { HOST } from '../web/events.js';
 import { insert } from '../web/insert.js';
-import type { Renderable } from '../web/types.js';
+import type { Renderable } from '../types.js';
 import { live } from './show.js';
 
 /**

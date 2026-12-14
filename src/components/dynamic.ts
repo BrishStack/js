@@ -3,7 +3,8 @@ import { splitProps } from '../reactive/props.js';
 import { memo, untrack } from '../reactive/signal.js';
 import { createComponent } from '../web/component.js';
 import { spread } from '../web/spread.js';
-import type { Component, JSX, Renderable } from '../web/types.js';
+import type { JSX } from '../jsx-runtime.js';
+import type { Component, Renderable } from '../types.js';
 
 type Tag = keyof JSX.IntrinsicElements;
 

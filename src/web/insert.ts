@@ -1,7 +1,7 @@
 import { createComputationNode, getOwnerNode } from '../reactive/core/runtime.js';
 import type { OwnerNode } from '../reactive/core/types.js';
 import { untrack } from '../reactive/signal.js';
-import type { Renderable } from './types.js';
+import type { Renderable } from '../types.js';
 
 const isArray = Array.isArray;
 

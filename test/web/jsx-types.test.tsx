@@ -5,7 +5,16 @@ import type { JSX } from '@brishstack/js/jsx-runtime';
 import type { JSX as DevJSX } from '@brishstack/js/jsx-dev-runtime';
 import { expectTypeOf } from 'vitest';
 import { createContext, Dynamic, For, Index, Match, Portal, Show, Switch } from '../../src/index.js';
-import type { Component, Renderable } from '../../src/web/types.js';
+import type { Context as EngineContext } from '../../src/reactive/types.js';
+import type { Component, Renderable } from '../../src/types.js';
+
+// The engine names no renderer types; the public `createContext` adds them back for JSX.
+expectTypeOf<ReturnType<EngineContext<string>['Provider']>>().toEqualTypeOf<unknown>();
+const Tone = createContext('light');
+expectTypeOf(<Tone.Provider value="dark">x</Tone.Provider>).toEqualTypeOf<JSX.Element>();
+expectTypeOf(<Show when={true}>x</Show>).toEqualTypeOf<JSX.Element>();
+// @ts-expect-error a plain object cannot be rendered
+export const notRenderable: Renderable = {};
 
 expectTypeOf<JSX.Element>().toEqualTypeOf<Renderable>();
 expectTypeOf<DevJSX.Element>().toEqualTypeOf<Renderable>();
