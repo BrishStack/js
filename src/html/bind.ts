@@ -24,6 +24,8 @@ const USE = 4;
 const SPREAD = 5;
 const WRITE = 6;
 const COPY = 7;
+// A node slot alone in its element: no marker, the value is inserted into the element.
+const ALONE = 8;
 
 /** [path, kind, the event type or the writer, parts]: see `Binding` in parse.ts. */
 type Prepared = [path: number[], kind: number, arg: string | Write | null, parts: (string | number)[]];
@@ -49,8 +51,20 @@ function prepare(strings: TemplateStringsArray, namespace: 'svg' | 'mathml' | un
     // Names match in any case, as HTML attribute names do; the part after a prefix keeps its case.
     const lower = name?.toLowerCase();
     const prefix = lower?.slice(0, 5);
-    if (name === null) kind = NODE;
-    else if (lower!.startsWith('on')) {
+    if (name === null) {
+      kind = NODE;
+      let marker: Node = content;
+      for (const k of path) {
+        marker = marker.firstChild!;
+        for (let n = k; n > 0; n--) marker = marker.nextSibling!;
+      }
+      if (marker.parentNode !== content && !marker.previousSibling && !marker.nextSibling) {
+        // Alone in its element: drop the marker and bind the element instead.
+        (marker as ChildNode).remove();
+        path = path.slice(0, -1);
+        kind = ALONE;
+      }
+    } else if (lower!.startsWith('on')) {
       // `on:name` is native with the exact name; `onName` is lowercased and delegated if it can be.
       const exact = name[2] === ':';
       arg = exact ? name.slice(3) : lower!.slice(2);
@@ -109,7 +123,9 @@ function tag(namespace?: 'svg' | 'mathml'): Tag {
       const el = node as Element;
       const whole = parts.length === 3 && parts[0] === '' && parts[2] === '';
       const value = whole ? values[parts[1] as number] : undefined;
-      if (kind === NODE) {
+      if (kind === ALONE) {
+        insert(node, value as Renderable);
+      } else if (kind === NODE) {
         insert(node.parentNode!, value as Renderable, node);
         // A value that cannot change needs no marker.
         if (typeof value !== 'function' && !Array.isArray(value)) (node as ChildNode).remove();

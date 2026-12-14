@@ -101,6 +101,26 @@ test('a top-level accessor slot of a multi-root template stays live wherever it 
   expect(first.innerHTML).toBe('<i>a</i>n4<i>b</i>');
 });
 
+test('a slot that is the only child of its element needs no marker, live or not', () => {
+  const [label, setLabel] = signal<Renderable>('a');
+  const node = document.createElement('em');
+  const box = mount(() => html`<p><a>${label}</a><b>${'x'}</b><i>${() => [node, 'y']}</i><u>${label} </u></p>`);
+  // Only the slot that shares its element with static text keeps a marker.
+  expect(box.innerHTML).toBe('<p><a>a</a><b>x</b><i><em></em>y</i><u>a<!----> </u></p>');
+  setLabel(null);
+  expect(box.innerHTML).toBe('<p><a></a><b>x</b><i><em></em>y</i><u><!----> </u></p>');
+  setLabel(['c', 'd']);
+  expect(box.innerHTML).toBe('<p><a>cd</a><b>x</b><i><em></em>y</i><u>cd<!----> </u></p>');
+  setLabel('e');
+  expect(box.innerHTML).toBe('<p><a>e</a><b>x</b><i><em></em>y</i><u>e<!----> </u></p>');
+  // The only child of the root element, too.
+  const [n, setN] = signal(1);
+  const root = html`<span>${n}</span>` as HTMLElement;
+  expect(root.outerHTML).toBe('<span>1</span>');
+  setN(2);
+  expect(root.outerHTML).toBe('<span>2</span>');
+});
+
 test('multi-root html rows in For keep their nodes through reorder, removal and re-insert', () => {
   const [list, setList] = signal(['a', 'b', 'c']);
   const [suffix, setSuffix] = signal('!');

@@ -101,6 +101,25 @@ jobs:
       - run: npm run build
       - run: npm run bench
 
+  bench-dom:
+    name: DOM speed gate (ratio to SolidJS, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      # Shared runners are noisier than a quiet machine (1.10 and 1.35 there): looser limits here.
+      - run: npm run bench:dom
+        env:
+          BENCH_DOM_MAX_MEAN: "1.5"
+          BENCH_DOM_MAX_SCENARIO: "1.5"
+
   size:
     name: Size gate (core+DOM <= 10 KB, store <= 3 KB on top)
     runs-on: ubuntu-latest
