@@ -87,6 +87,12 @@ try {
     'import type { Renderable } from \'@brishstack/js\';\nexport const a = <div id="a" />;\nexport const n: Renderable = document.body;\n',
   );
   types('elements with the DOM renderer', ['entry.tsx', 'other.tsx'], { lib: ['ES2022', 'DOM'] });
+  // The html entry is the renderer too: pages without a build step import nothing else of it.
+  write(
+    'html-only.ts',
+    "import { html } from '@brishstack/web/html';\nimport type { Renderable } from '@brishstack/js';\nexport const view = html`<p></p>`;\nexport const n: Renderable = document.createElement('p');\n",
+  );
+  types('nodes render with only the html entry', ['html-only.ts'], { lib: ['ES2022', 'DOM'] });
   write('bare.tsx', 'export const a = <div />;\n');
   types('no elements without a renderer', ['bare.tsx'], { lib: ['ES2022', 'DOM'] }, "Property 'div' does not exist");
 } finally {

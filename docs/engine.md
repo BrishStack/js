@@ -162,7 +162,7 @@ overflowed chain is left reporting a cycle".
 
 ## Invariants
 
-Each must hold after every public call. The tests named pin them (file under `test/reactive/`).
+Each must hold after every public call. The tests named pin them (files under `packages/signals/test/`, and `memo-writes` and `carryover` under `tests/`).
 
 1. **Glitch-free.** No computation runs with a mix of old and new values, and each runs at most once per write.
    Why: the point of the three-state algorithm. Tests: `signal.test.ts` "a → (b, c) → d: d runs once per write and

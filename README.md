@@ -22,7 +22,7 @@ See [the engine decision](docs/decisions/reactive-core-algorithm.md) for the met
 
 ## Reactive core
 
-Everything here is exported by `@brishstack/signals`, and again by `@brishstack/js`, apart from `children`, `mergeProps` and `splitProps`, which only `@brishstack/js` has.
+Everything here is exported by `@brishstack/signals`, and again by `@brishstack/js`, apart from `children`, `mergeProps` and `splitProps`, which only `@brishstack/js` has. To use `<Ctx.Provider>` in JSX, take `createContext` from `@brishstack/js`: the engine's own does not type its `Provider` as renderable.
 
 | Export | What it does |
 |---|---|
@@ -277,12 +277,12 @@ const [count, setCount] = signal(0);
 render(() => html`<button onClick=${() => setCount(count() + 1)}>Clicked ${count} times</button>`, document.body);
 ```
 
-A `Renderable` is a node, a string or number (always rendered as text), `null`, `undefined` or a boolean (nothing), an array of these, or a function returning one of these, which stays live.
+A `Renderable` is a node (once the project imports `@brishstack/web`), a string or number (always rendered as text), `null`, `undefined` or a boolean (nothing), an array of these, or a function returning one of these, which stays live.
 
-`@brishstack/js/jsx-runtime` and `/jsx-dev-runtime` hold the `JSX` namespace; importing `@brishstack/web` anywhere in a project adds the HTML, SVG and MathML elements to it. JSX has to be compiled by `@brishstack/compiler` (not released yet); their `jsx()` functions throw if it was not. TypeScript needs both options to find the types:
+`@brishstack/js/jsx-runtime` and `/jsx-dev-runtime` hold the `JSX` namespace; importing `@brishstack/web` anywhere in a project adds the HTML, SVG and MathML elements to it. JSX has to be compiled by `@brishstack/compiler` (not released yet); their `jsx()` functions throw if it was not. TypeScript needs both options to find the types (`@brishstack/tsconfig` sets them):
 
 ```json
-{ "compilerOptions": { "jsx": "preserve", "jsxImportSource": "@brishstack/js" } }
+{ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "@brishstack/js" } }
 ```
 
 A JSX expression is typed as `Renderable`, so naming the element takes a cast: `const el = <div /> as HTMLDivElement`. Attributes take values, not accessors. Declare a custom element by augmenting `JSX.IntrinsicElements`.

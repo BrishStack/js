@@ -16,8 +16,8 @@ export declare namespace JSX {
 }
 
 /**
- * JSX must be compiled by `@brishstack/compiler`. A tool that compiles it for another library
- * instead (`"jsx": "react-jsx"`) ends up here, and fails loudly rather than rendering once.
+ * JSX must be compiled by `@brishstack/compiler`. A build without it, where another tool turns
+ * JSX into runtime calls, ends up here and fails loudly rather than rendering once.
  */
 function uncompiled(): never {
   throw new Error('@brishstack/js: JSX was not compiled: add @brishstack/compiler to the build.');
