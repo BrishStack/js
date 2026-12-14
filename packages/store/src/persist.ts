@@ -3,6 +3,7 @@
  * Storage that fails (blocked, full, damaged data) never stops the app: it is reported instead.
  */
 import { effect, untrack } from '@brishstack/signals';
+import type { Middleware } from './define.js';
 import type { SetStoreFunction } from './store.js';
 
 /** What `persist` needs of a storage: `localStorage` and `sessionStorage` are two. */
@@ -35,6 +36,11 @@ export interface Persisted {
 
 const warn: NonNullable<PersistOptions['onError']> = (error, phase) =>
   console.warn(`@brishstack/store: persist could not ${phase}`, error);
+
+/** `persist` for a store made with `defineStore`, whose setter is not exposed. */
+export function persisted(options: PersistOptions): Middleware {
+  return { init: ({ state, set }) => void persist(state, set, options) };
+}
 
 export function persist<T extends object>(state: T, setState: SetStoreFunction<T>, options: PersistOptions): Persisted {
   const { key, version = 0, migrate, validate, onError = warn } = options;

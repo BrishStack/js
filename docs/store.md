@@ -55,3 +55,22 @@ effect does not make the effect depend on what the action reads. No root is need
 state is copied, not changed.
 
 `todos.reset()` returns to the initial state, changing only what differs.
+
+### Middleware
+
+Middleware runs around every action, `reset` included, the first one outermost:
+
+```js
+const logger = {
+  action(call, next) {
+    console.log(call.name, call.args);
+    return next();
+  },
+};
+
+defineStore({ todos: [] }, actions, { middleware: [logger, persisted({ key: 'todos', storage: () => localStorage })] });
+```
+
+`call` has `name`, `args`, `state` and `set`. Return what `next()` returns, or do not call it to stop
+the action. `init({ state, set })` runs once, when the store is defined. `persisted` (from
+`@brishstack/store/persist`) takes the options of `persist`.
