@@ -88,3 +88,23 @@ tools.jump(0); // back to the state the store started with
 Each entry is a copy of the whole state, so use it while developing. An asynchronous action is logged
 when it starts and again when it settles. One `devtools()` serves one store. This is a log your own
 code can read and render, not a browser extension.
+
+## A store per server request
+
+A store defined at module level is shared by everything that imports it. On a server that means every
+visitor, so make one per request:
+
+```js
+import { createStoreScope, defineStore } from '@brishstack/store/define';
+
+const session = createStoreScope((user) => defineStore({ user }, actions));
+
+session.provide((store, dispose) => {
+  const page = renderPage(); // anything in here can call session.use()
+  dispose();
+  return page;
+}, request.user);
+```
+
+`use()` follows the owner of what is being set up: call it at the top of a component, not in an event
+handler or after an `await`. Server rendering itself is not part of BrishStack yet.
