@@ -72,12 +72,9 @@ test('a spread cannot turn a harmless link into a script URL through its protoco
   for (const protocol of ['javascript', 'JavaScript:', 'java\tscript', 'vbscript']) {
     spread(direct, { 'prop:protocol': protocol });
   }
-  for (const a of document.querySelectorAll('a')) {
-    expect(a.protocol).toBe('x:');
-    a.click();
-  }
-  await settled();
-  expect(W.__bsRan).toBeUndefined();
+  // The links are not clicked: a navigation to the unknown `x:` scheme stalls WebKit on Linux.
+  const links = [...document.querySelectorAll('a')];
+  expect(links.map((a) => a.href)).toEqual(Array(3).fill('x:window.__bsRan=1'));
   // Other protocols are written.
   const link = add('a') as HTMLAnchorElement;
   link.href = 'http://example.test/';
