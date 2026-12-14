@@ -1,6 +1,8 @@
 import { effect } from '@brishstack/signals';
+import { expectTypeOf } from 'vitest';
 import { expect, test } from 'vitest';
 import { defineStore, type Middleware } from '../src/define.js';
+import { devtools } from '../src/devtools.js';
 import { persisted, type PersistStorage } from '../src/persist.js';
 import { reconcile, unwrap } from '../src/index.js';
 
@@ -90,4 +92,17 @@ test('persisted saves and restores a defined store', () => {
   expect(again.state.n).toBe(5);
   again.reset();
   expect(items.get('k')).toBe(JSON.stringify({ v: 0, data: { n: 0 } }));
+});
+
+test('a middleware for any store does not turn the state type into any', () => {
+  const storage: PersistStorage = { getItem: () => null, setItem: () => {} };
+  const typed = defineStore(
+    { items: [] as { id: number }[] },
+    (set, state) => {
+      expectTypeOf(state.items).toEqualTypeOf<{ id: number }[]>();
+      return { clear: () => set('items', []) };
+    },
+    { middleware: [persisted({ key: 'k', storage }), devtools()] },
+  );
+  expectTypeOf(typed.state.items).toEqualTypeOf<{ id: number }[]>();
 });

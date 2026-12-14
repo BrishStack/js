@@ -44,7 +44,7 @@ export interface DefineOptions<T extends object, D> {
   /** Values computed from the state, each cached and updated when what it read changes. */
   derived?: (state: T) => D;
   /** Run around every action, the first one outermost. */
-  middleware?: readonly Middleware<T>[];
+  middleware?: readonly Middleware<NoInfer<T>>[];
 }
 
 // biome-ignore lint/complexity/noBannedTypes: `{}` is "no derived values".
