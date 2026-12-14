@@ -16,7 +16,7 @@ npm test
 ```
 
 The repository holds several packages under `packages/`. Dependencies point one way: `signals` ← `js` ← `web`,
-and `signals` ← `store`. `tests/layering.test.ts` fails on an import against that direction.
+and `signals` ← `store`. `tests/layering.test.ts` fails on an import against that direction. `compiler` is a build tool and imports none of them.
 
 ## Scripts
 

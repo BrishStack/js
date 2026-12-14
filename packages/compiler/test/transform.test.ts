@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseSync } from '@babel/core';
 import { build } from 'esbuild';
 import { expect, test } from 'vitest';
 import brishstackEsbuild from '../src/esbuild.js';
@@ -79,7 +81,16 @@ test('the esbuild plugin and the bsc command build a project', async () => {
     });
     expect(bundled.outputFiles[0]!.text).toContain('@brishstack/web');
 
-    const cli = new URL('../dist/cli.js', import.meta.url).pathname;
+    // Bundled from the source, so the test needs no build; in the repository, to find Babel.
+    const cli = fileURLToPath(new URL('../../../node_modules/.cache/bsc-test.mjs', import.meta.url));
+    await build({
+      entryPoints: [fileURLToPath(new URL('../src/cli.ts', import.meta.url))],
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      packages: 'external',
+      outfile: cli,
+    });
     execFileSync(process.execPath, [cli, join(dir, 'src'), '--out-dir', join(dir, 'out')]);
     const out = readFileSync(join(dir, 'out/sub/view.js'), 'utf8');
     expect(out).toContain('@brishstack/web');
@@ -89,4 +100,62 @@ test('the esbuild plugin and the bsc command build a project', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** The compiled module, parsed as plain TypeScript: any JSX left in it is a syntax error. */
+const hasNoJsx = (code: string) =>
+  expect(() =>
+    parseSync(code, { babelrc: false, configFile: false, parserOpts: { plugins: ['typescript'] } }),
+  ).not.toThrow();
+
+test('compiles every construct the behaviour tests run', () => {
+  const source = readFileSync(new URL('./runtime/dom.test.tsx', import.meta.url), 'utf8');
+  hasNoJsx(compile(source));
+  expect(compile(source, { stripTypes: true })).not.toContain(': () => unknown');
+});
+
+test.each([
+  [
+    'a ref that is a call or an inline function',
+    'const x = <><p ref={make()} /><p ref={(el) => el} /><p ref={a!.b} /></>;',
+  ],
+  ['refs on components', 'let y; const x = <><C ref={y} /><C ref={(el) => el} /></>;'],
+  ['a spread on a component, alone and with others', 'const x = <><C {...p} /><C a={1} {...p} b={f()} /></>;'],
+  [
+    'a spread with what spread cannot do',
+    'const x = <p {...p} use:d innerHTML={h()} ref={r} on:go={go} class={c()}>{n()}</p>;',
+  ],
+  ['attribute names that are not identifiers', 'const x = <C data-a="1" on:b={f} {...p} />;'],
+  [
+    'properties written from code',
+    'const x = <><p textContent={t} muted classList={{ a: true }} style="x" /><textarea value="a" /></>;',
+  ],
+  ['absent and boolean values', 'const x = <p hidden={true} title={null} data-x={undefined} lang={false} />;'],
+  [
+    'live writes on custom and ordinary elements',
+    'const x = <><my-el a={n()} style={s()} /><p is="y" prop:v={n()} attr:w={n()} /></>;',
+  ],
+  ['member and this components', 'class A { render() { return <this.View><ui.a.B /></this.View>; } }'],
+  ['many children and nothing', 'const x = <><C>a {b()} <i /></C><></><p>{null}{false}{"x"}{`y`}</p></>;'],
+  ['conditions that need no memo', 'const x = <p>{flag && <b />}{n() && "text"}{f(a)}</p>;'],
+  ['an await before the element', 'async function f() { const v = await g(); return <p>{v}</p>; }'],
+  ['awaited component children', 'async function f() { return <C>{await g()}</C>; }'],
+  ['svg, mathml and a raw text element', 'const x = <><g /><mrow /><textarea>{t()}</textarea><br /></>;'],
+])('compiles %s', (_, source) => {
+  hasNoJsx(compile(source));
+});
+
+test.each([
+  ['an empty expression as a value', 'const x = <p title={/* nothing */} />;', /has no value|must only be assigned/],
+  ['await inside an element', 'async function f() { return <p title={await g()} />; }', /await/],
+  ['a table cell outside a row', 'const x = <table><td /></table>;', /rearrange/],
+])('refuses %s', (_, source, message) => {
+  expect(() => compile(source)).toThrow(message);
+});
+
+test('takes the helpers from another module when told to', () => {
+  expect(compile('const x = <p />;', { moduleName: 'my-web' })).toContain('from "my-web"');
+  const plugin = brishstackVite({ moduleName: 'my-web' });
+  // Plain Rollup: no `config` call, so types are removed too.
+  expect(plugin.transform('const x: number = 1; const y = <p />;', '/a/b.tsx')?.code).not.toContain(': number');
 });

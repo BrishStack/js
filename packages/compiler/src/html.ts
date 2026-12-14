@@ -26,8 +26,15 @@ export function serialize(node: TemplateNode): string {
   const attributes = node.attributes.map(([name, value]) =>
     value === '' ? ` ${name}` : ` ${name}="${attribute(value)}"`,
   );
-  const open = `<${node.tag}${attributes.join('')}>`;
+  let open = `<${node.tag}${attributes.join('')}>`;
   if (VOID.test(node.tag)) return open;
+  // Nothing is an entity in the text of these: it is written as it is.
+  if (/^(script|style)$/.test(node.tag)) {
+    return `${open}${node.children.map((child) => (child.kind === 'text' ? child.value : serialize(child))).join('')}</${node.tag}>`;
+  }
+  // The parser drops a newline right after these tags: give it one to drop.
+  const [first] = node.children;
+  if (/^(pre|textarea|listing)$/.test(node.tag) && first?.kind === 'text' && first.value.startsWith('\n')) open += '\n';
   return `${open}${node.children.map(serialize).join('')}</${node.tag}>`;
 }
 
@@ -43,7 +50,7 @@ function matches(expected: TemplateNode[], actual: Parsed[]): boolean {
   return expected.every((node, i) => {
     const found = actual[i]!;
     if (node.kind === 'marker') return found.nodeName === '#comment';
-    if (node.kind === 'text') return found.nodeName === '#text';
+    if (node.kind === 'text') return found.nodeName === '#text' && found.value === node.value;
     if (found.nodeName.toLowerCase() !== node.tag.toLowerCase()) return false;
     return matches(node.children, (found.content ?? found).childNodes ?? []);
   });

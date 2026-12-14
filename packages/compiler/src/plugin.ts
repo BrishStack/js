@@ -164,17 +164,23 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     t.variableDeclaration(kind, [t.variableDeclarator(id, value)]);
   const run = (statement: Expression) => t.expressionStatement(statement);
 
-  /** A live child as something `insert` keeps up to date. */
-  function accessor(file: File, path: NodePath, value: Expression): Expression {
-    // `{count()}`: `count` is already the accessor.
-    if (t.isCallExpression(value) && value.arguments.length === 0 && t.isIdentifier(value.callee)) return value.callee;
-    // `ready() && <List/>`: rebuild the branch only when the condition flips, not when it changes.
+  /** The condition of `a() && <X />` or `a() ? <X /> : y`, when it can change. */
+  function branchTest(value: Expression): Expression | undefined {
     let test: Expression | undefined;
     if (t.isLogicalExpression(value) && value.operator === '&&' && holdsJsx(value.right))
       test = value.left as Expression;
     if (t.isConditionalExpression(value) && (holdsJsx(value.consequent) || holdsJsx(value.alternate)))
       test = value.test;
-    if (!test || !isLive(test)) return arrow(value);
+    return test && isLive(test) ? test : undefined;
+  }
+
+  /** A live child as something `insert` keeps up to date. */
+  function accessor(file: File, path: NodePath, value: Expression): Expression {
+    // `{count()}`: `count` is already the accessor.
+    if (t.isCallExpression(value) && value.arguments.length === 0 && t.isIdentifier(value.callee)) return value.callee;
+    // `ready() && <List/>`: rebuild the branch only when the condition flips, not when it changes.
+    const test = branchTest(value);
+    if (!test) return arrow(value);
     const memo = path.scope.generateUidIdentifier('c$');
     const flag = call(t.cloneNode(memo));
     const branch = t.isLogicalExpression(value)
@@ -294,6 +300,8 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
         properties.push(
           t.objectProperty(key('ref'), arrow(assignRef(file, path, attribute.value, element), [element])),
         );
+      } else if (attribute.name === 'fallback' && attribute.value && branchTest(attribute.value)) {
+        add('fallback', accessor(file, path, attribute.value), true);
       } else add(attribute.name, attribute.value ?? t.booleanLiteral(true));
     }
 
@@ -301,7 +309,14 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     if (children.length === 1) {
       const [child] = children as [Child];
       if (typeof child === 'string') add('children', t.stringLiteral(child), false);
-      else add('children', child);
+      // Given as it is, the whole expression would be read, and its branch rebuilt, at every change.
+      else if (
+        !t.isJSXElement(child as Expression) &&
+        !t.isJSXFragment(child as Expression) &&
+        branchTest(child as Expression)
+      ) {
+        add('children', accessor(file, path, child as Expression), true);
+      } else add('children', child as Expression);
     } else if (children.length > 1) {
       const items = children.map((child) => childValue(file, path, child));
       properties.push(getter('children', t.arrayExpression(items)));
@@ -359,10 +374,11 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
       const spreads = attributes.some((attribute) => 'spread' in attribute);
       const own: Statement[] = [];
 
-      if (spreads)
-        own.push(
-          run(spreadElement(file, path, attributes, ref(position), namespaceOf(tag) === 'svg' || tag === 'svg')),
-        );
+      if (spreads) {
+        const svg = namespaceOf(tag) === 'svg' || tag === 'svg';
+        const skipChildren = childrenOf(path, element).length > 0;
+        own.push(run(spreadElement(file, path, attributes, ref(position), svg, skipChildren)));
+      }
       for (const attribute of attributes) {
         if ('spread' in attribute) continue;
         const { name } = attribute;
@@ -428,6 +444,7 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     attributes: (Attribute | { spread: Expression })[],
     element: Expression,
     svg: boolean,
+    skipChildren: boolean,
   ): Expression {
     const objects: Expression[] = [];
     let properties: (Types.ObjectProperty | Types.ObjectMethod)[] = [];
@@ -454,10 +471,10 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     }
     flush();
     const props = objects.length === 1 ? objects[0]! : call(file.helper('mergeProps'), ...objects);
-    // Its children are inserted by the code around it, in their places.
+    // Children written in the markup are inserted by the code around it, and win over a spread's.
     const options = t.objectExpression([
       t.objectProperty(t.identifier('svg'), t.booleanLiteral(svg)),
-      t.objectProperty(t.identifier('skipChildren'), t.booleanLiteral(true)),
+      t.objectProperty(t.identifier('skipChildren'), t.booleanLiteral(skipChildren)),
     ]);
     return call(file.helper('spread'), element, props, options);
   }

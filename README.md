@@ -8,11 +8,12 @@ A fine-grained reactive UI library for the BrishStack frontend stack, as four pa
 | [`@brishstack/js`](packages/core) | Components and control flow for any renderer. Re-exports the engine. | `signals` |
 | [`@brishstack/store`](packages/store) | State management with nested reactive stores. | `signals` |
 | [`@brishstack/web`](packages/web) | The DOM renderer, `html` templates and JSX element types. | `js`, `signals` |
+| [`@brishstack/compiler`](packages/compiler) | Compiles JSX, at build time. | a build tool |
 
 ## Status
 
-Milestones 1 (the reactive core and the store) and 2 (the DOM layer) are done. The packages are **not released yet** (private, version 0.0.0).
-The compiler, async resources, server rendering and hydration are later milestones.
+Milestones 1 (the reactive core and the store), 2 (the DOM layer) and 3 (the compiler) are done. The packages are **not released yet** (private, version 0.0.0).
+Async resources, server rendering and hydration are later milestones.
 
 On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about 4.5 times faster than solid-js 2.0.5 (geometric mean, Node 26, Apple M1).
 These are micro-benchmarks of signals, memos and effects, not a measure of page-level performance.
@@ -279,7 +280,7 @@ render(() => html`<button onClick=${() => setCount(count() + 1)}>Clicked ${count
 
 A `Renderable` is a node (once the project imports `@brishstack/web`), a string or number (always rendered as text), `null`, `undefined` or a boolean (nothing), an array of these, or a function returning one of these, which stays live.
 
-`@brishstack/js/jsx-runtime` and `/jsx-dev-runtime` hold the `JSX` namespace; importing `@brishstack/web` anywhere in a project adds the HTML, SVG and MathML elements to it. JSX has to be compiled by `@brishstack/compiler` (not released yet); their `jsx()` functions throw if it was not. TypeScript needs both options to find the types (`@brishstack/tsconfig` sets them):
+`@brishstack/js/jsx-runtime` and `/jsx-dev-runtime` hold the `JSX` namespace; importing `@brishstack/web` anywhere in a project adds the HTML, SVG and MathML elements to it. JSX has to be compiled by [`@brishstack/compiler`](docs/compiler.md); their `jsx()` functions throw if it was not. TypeScript needs both options to find the types (`@brishstack/tsconfig` sets them):
 
 ```json
 { "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "@brishstack/js" } }
@@ -412,6 +413,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off r
 
 - [The DOM layer](docs/dom.md): templates, events, components and safety
 - [Todos example](examples/todos/): an app with `html` and the store, with no build step
+- [The same app in JSX](examples/todos-jsx/), and [the compiler guide](docs/compiler.md)
 - [Reactive core algorithm decision](docs/decisions/reactive-core-algorithm.md)
 - [The reactive engine](docs/engine.md): modules, algorithm and invariants, for contributors
 

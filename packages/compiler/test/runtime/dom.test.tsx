@@ -392,3 +392,44 @@ test('deep elements are reached past text, comments and earlier inserts', () => 
   expect(host.querySelector('u')!.className).toBe('u7');
   expect(host.querySelector('section')!.textContent).toBe('7three 7');
 });
+
+// happy-dom's parser does not treat these elements' text as browsers do; the browsers check it.
+test.skipIf(navigator.userAgent.includes('HappyDOM'))('text keeps its characters in pre, textarea and style', () => {
+  show(() => (
+    <div>
+      <pre>{'\nsecond line'}</pre>
+      <textarea>{'\nfoo'}</textarea>
+      <style>{'a::before { content: "<&>" }'}</style>
+    </div>
+  ));
+  expect(host.querySelector('pre')!.textContent).toBe('\nsecond line');
+  expect(host.querySelector('textarea')!.value).toBe('\nfoo');
+  expect(host.querySelector('style')!.textContent).toBe('a::before { content: "<&>" }');
+});
+
+test('a spread gives its children to an element that has none of its own', () => {
+  const rest = { children: 'from the spread' };
+  show(() => (
+    <div>
+      <p {...rest} />
+      <p {...rest}>own</p>
+    </div>
+  ));
+  expect([...host.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['from the spread', 'own']);
+});
+
+test('a condition given to a component as its child is rebuilt only when it flips', () => {
+  const [n, setN] = signal(1);
+  let built = 0;
+  const Big = () => {
+    built++;
+    return <b>big</b>;
+  };
+  const Box = (props: { children?: unknown }) => <div>{props.children as never}</div>;
+  show(() => <Box>{n() > 0 && <Big />}</Box>);
+  setN(2);
+  setN(3);
+  expect([built, host.textContent]).toEqual([1, 'big']);
+  setN(0);
+  expect(host.textContent).toBe('');
+});

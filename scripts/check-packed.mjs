@@ -52,7 +52,7 @@ try {
   run('npm', ['pack', '--workspaces', '--pack-destination', temp], root);
   const tarballs = globSync('*.tgz', { cwd: temp }).map((file) => join(temp, file));
   write('package.json', JSON.stringify({ name: 'app', private: true, type: 'module' }));
-  run('npm', ['install', '--no-audit', '--no-fund', '--offline', ...tarballs], app);
+  run('npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', ...tarballs], app);
 
   // Two engines would break reactivity between the packages.
   const engines = globSync('**/@brishstack/signals/package.json', { cwd: join(app, 'node_modules') });
@@ -72,9 +72,14 @@ try {
     '@brishstack/store/persist',
     '@brishstack/web',
     '@brishstack/web/html',
+    '@brishstack/compiler',
+    '@brishstack/compiler/vite',
+    '@brishstack/compiler/esbuild',
   ];
   write('entries.mjs', entries.map((entry) => `await import('${entry}');`).join('\n'));
   check('every entry imports in Node', process.execPath, ['entries.mjs']);
+  write('view.tsx', 'export const view = (n: () => number) => <p>{n()}</p>;\n');
+  check('the bsc command compiles', join(app, 'node_modules/.bin/bsc'), ['view.tsx', '--out-dir', 'out']);
 
   // A server has no DOM types, and needs none for state.
   write(
