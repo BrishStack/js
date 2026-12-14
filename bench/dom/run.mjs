@@ -6,7 +6,8 @@
 // Three row apps render the same js-framework-benchmark table (see apps/*.mjs):
 //   solid  SolidJS 2 (@solidjs/web) written as its compiler emits JSX;
 //   html   ours with `html` templates, `For` and `live` (gated);
-//   web    ours through the raw `/web` helpers, as a compiler would emit the JSX (informational).
+//   web    ours through the raw `/web` helpers, written by hand (informational);
+//   jsx    ours as JSX compiled by @brishstack/compiler (gated).
 //
 // First each app runs a fixed sequence of operations in a fresh page and its markup after every
 // step must equal Solid's (and must not change after a macrotask: nothing is left for later).
@@ -33,13 +34,15 @@ import { createServer } from 'node:http';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import brishstack from '../../packages/compiler/dist/esbuild.js';
 import { chromium } from 'playwright';
 import { scenarios } from './rows.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const APPS = ['solid', 'html', 'web'];
-const GATED = 'html';
+const APPS = ['solid', 'html', 'web', 'jsx'];
+// Ours as users write it: without a build (`html`) and compiled (`jsx`).
+const GATED = ['html', 'jsx'];
 
 function limit(name, fallback, integer = false) {
   const value = Number(process.env[name] ?? fallback);
@@ -70,7 +73,7 @@ async function bundle() {
   for (const name of APPS) {
     const result = await build({
       stdin: {
-        contents: `import * as app from './apps/${name}.mjs';\nimport { start } from './rows.mjs';\nstart(app);\n`,
+        contents: `import * as app from './apps/${name}.${name === 'jsx' ? 'jsx' : 'mjs'}';\nimport { start } from './rows.mjs';\nstart(app);\n`,
         resolveDir: here,
         loader: 'js',
       },
@@ -79,6 +82,7 @@ async function bundle() {
       minify: true,
       format: 'esm',
       platform: 'browser',
+      plugins: [brishstack()],
       target: 'es2022',
       write: false,
       metafile: true,
@@ -196,7 +200,7 @@ async function main() {
       `solid-js ${version('solid-js')}, @solidjs/web ${version('@solidjs/web')}; bundles (min): ${APPS.map((n) => `${n} ${(bundles[n].code.length / 1024).toFixed(1)} KB`).join(', ')}`,
     );
     const steps = await verify(browser, base);
-    console.log(`markup: html and web equal solid after each of ${steps} steps`);
+    console.log(`markup: html, web and jsx equal solid after each of ${steps} steps`);
     console.log(
       `rounds ${rounds}, ${warmup} warm-up + ${samples} samples per round; ${forceLayout ? 'forced layout in' : 'no layout in'} every timed operation; median of all samples`,
     );
@@ -246,7 +250,7 @@ async function main() {
 
     ours.forEach((a, k) => {
       const worst = Math.max(...selected.map((id) => ratio(id, a)));
-      const gated = a === GATED;
+      const gated = GATED.includes(a);
       const pass = geo[k] <= maxMean && worst <= maxScenario;
       if (gated && !pass) process.exitCode = 1;
       console.log(
