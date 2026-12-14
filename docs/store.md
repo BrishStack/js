@@ -29,3 +29,27 @@ A failure never stops the app. Data that cannot be used stays in storage untouch
 change overwrites it. `saved.stop()` stops saving; `saved.clear()` removes the saved state.
 
 The state must survive `JSON.stringify`. Asynchronous storage, such as IndexedDB, is not supported.
+
+## Actions: `@brishstack/store/define`
+
+```js
+import { defineStore } from '@brishstack/store/define';
+
+export const todos = defineStore(
+  { todos: [] },
+  (set, state) => ({
+    add: (text) => set('todos', (list) => [...list, { id: list.length + 1, text, done: false }]),
+  }),
+  { derived: (state) => ({ left: () => state.todos.filter((todo) => !todo.done).length }) },
+);
+
+todos.add('Write docs');
+todos.state.todos; // read
+todos.left(); // a derived value is an accessor
+```
+
+`set` is the store's setter and stays inside: outside code can read `state` but changes it only
+through an action. An action notifies once however many writes it makes, and calling one inside an
+effect does not make the effect depend on what the action reads. No root is needed around
+`defineStore`; defined inside a component, it is disposed with it. The object you pass as the initial
+state is copied, not changed.

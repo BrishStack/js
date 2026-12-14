@@ -16,6 +16,10 @@
     "./persist": {
       "types": "./dist/persist.d.ts",
       "default": "./dist/persist.js"
+    },
+    "./define": {
+      "types": "./dist/define.d.ts",
+      "default": "./dist/define.js"
     }
   },
   "files": [

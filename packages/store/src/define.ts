@@ -1,0 +1,67 @@
+/**
+ * A store defined with its actions: what changes state is named and kept together, and nothing
+ * else can write. Derived values are memos.
+ */
+import { batch, createRoot, memo, untrack, type Accessor } from '@brishstack/signals';
+import { isPlain, type Raw } from './proxy.js';
+import { store, type SetStoreFunction } from './store.js';
+
+type Action = (...args: never[]) => unknown;
+type Actions = Record<string, Action>;
+type Derived = Record<string, () => unknown>;
+
+export type DefinedStore<T, A, D extends Derived> = A & {
+  readonly [K in keyof D]: Accessor<ReturnType<D[K]>>;
+} & {
+  /** The state: read it anywhere, change it through the actions. */
+  readonly state: T;
+};
+
+export interface DefineOptions<T, D> {
+  /** Values computed from the state, each cached and updated when what it read changes. */
+  derived?: (state: T) => D;
+}
+
+// biome-ignore lint/complexity/noBannedTypes: `{}` is "no derived values".
+export function defineStore<T extends object, A extends Actions, D extends Derived = {}>(
+  initial: T,
+  actions: (set: SetStoreFunction<T>, state: T) => A,
+  options: DefineOptions<T, D> = {},
+): DefinedStore<T, A, D> {
+  // A root of its own: the memos have an owner even when this is called outside any component,
+  // and are disposed with the owner when there is one.
+  return createRoot(() => {
+    const [state, set] = store(copy(initial));
+    const result: Record<string, unknown> = { state };
+    const add = (name: string, value: unknown) => {
+      if (Object.hasOwn(result, name)) throw new TypeError(`defineStore: the name "${name}" is already taken`);
+      result[name] = value;
+    };
+    for (const [name, derive] of Object.entries(options.derived?.(state) ?? {})) add(name, memo(derive));
+    for (const [name, action] of Object.entries(actions(set, state))) {
+      // Batched, so one action notifies once; untracked, so calling it subscribes the caller to nothing.
+      const run = (...args: never[]) => batch(() => untrack(() => action(...args)));
+      add(name, Object.assign(run, action));
+    }
+    return result as DefinedStore<T, A, D>;
+  });
+}
+
+/** Copies plain objects and arrays, the data a store tracks; anything else is shared. */
+function copy<T>(value: T, seen = new Map<object, unknown>()): T {
+  if (!isPlain(value)) return value;
+  let result = seen.get(value) as Raw | undefined;
+  if (result === undefined) {
+    result = (Array.isArray(value) ? new Array(value.length) : Object.create(Object.getPrototypeOf(value))) as Raw;
+    seen.set(value, result);
+    for (const key of Object.keys(value)) {
+      Object.defineProperty(result, key, {
+        value: copy((value as Raw)[key], seen),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return result as T;
+}
