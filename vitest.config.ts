@@ -15,6 +15,7 @@ const alias = Object.entries({
   '@brishstack/store': 'store/src/index.ts',
   '@brishstack/store/persist': 'store/src/persist.ts',
   '@brishstack/store/define': 'store/src/define.ts',
+  '@brishstack/store/devtools': 'store/src/devtools.ts',
   '@brishstack/web': 'web/src/index.ts',
   '@brishstack/web/html': 'web/src/html/index.ts',
 }).map(([name, path]) => ({ find: new RegExp(`^${name}$`), replacement: source(path) }));

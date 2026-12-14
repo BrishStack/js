@@ -3,7 +3,7 @@
  * else can write. Derived values are memos.
  */
 import { batch, createRoot, memo, untrack, type Accessor } from '@brishstack/signals';
-import { isPlain, type Raw } from './proxy.js';
+import { copy } from './clone.js';
 import { reconcile } from './reconcile.js';
 import { store, type SetStoreFunction } from './store.js';
 
@@ -79,23 +79,4 @@ export function defineStore<T extends object, A extends Actions, D extends Deriv
     }
     return result as DefinedStore<T, A, D>;
   });
-}
-
-/** Copies plain objects and arrays, the data a store tracks; anything else is shared. */
-function copy<T>(value: T, seen = new Map<object, unknown>()): T {
-  if (!isPlain(value)) return value;
-  let result = seen.get(value) as Raw | undefined;
-  if (result === undefined) {
-    result = (Array.isArray(value) ? new Array(value.length) : Object.create(Object.getPrototypeOf(value))) as Raw;
-    seen.set(value, result);
-    for (const key of Object.keys(value)) {
-      Object.defineProperty(result, key, {
-        value: copy((value as Raw)[key], seen),
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-  }
-  return result as T;
 }

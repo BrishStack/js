@@ -67,6 +67,7 @@ try {
     '@brishstack/js/jsx-runtime',
     '@brishstack/js/jsx-dev-runtime',
     '@brishstack/store',
+    '@brishstack/store/devtools',
     '@brishstack/store/define',
     '@brishstack/store/persist',
     '@brishstack/web',

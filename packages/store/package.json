@@ -20,6 +20,10 @@
     "./define": {
       "types": "./dist/define.d.ts",
       "default": "./dist/define.js"
+    },
+    "./devtools": {
+      "types": "./dist/devtools.d.ts",
+      "default": "./dist/devtools.js"
     }
   },
   "files": [

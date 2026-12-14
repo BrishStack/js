@@ -54,7 +54,7 @@ async function measure(entries) {
 }
 
 // Optional entries of the store: each at most 1.5 KB on top of the store.
-const EXTRAS = ['persist', 'define'];
+const EXTRAS = ['persist', 'define', 'devtools'];
 
 const maxCoreDom = limit('SIZE_MAX_CORE_DOM', 10 * 1024);
 const maxStore = limit('SIZE_MAX_STORE', 3 * 1024);

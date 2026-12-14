@@ -14,7 +14,8 @@
       "@brishstack/web": ["./packages/web/src/index.ts"],
       "@brishstack/web/html": ["./packages/web/src/html/index.ts"],
       "@brishstack/store/persist": ["./packages/store/src/persist.ts"],
-      "@brishstack/store/define": ["./packages/store/src/define.ts"]
+      "@brishstack/store/define": ["./packages/store/src/define.ts"],
+      "@brishstack/store/devtools": ["./packages/store/src/devtools.ts"]
     },
     "jsxImportSource": "@brishstack/js"
   },

@@ -15,6 +15,7 @@ test('every entry imports without a DOM', async () => {
     import('@brishstack/js/jsx-runtime'),
     import('@brishstack/js/jsx-dev-runtime'),
     import('@brishstack/store'),
+    import('@brishstack/store/devtools'),
     import('@brishstack/store/define'),
     import('@brishstack/store/persist'),
   ]);

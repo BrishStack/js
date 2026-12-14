@@ -74,3 +74,17 @@ defineStore({ todos: [] }, actions, { middleware: [logger, persisted({ key: 'tod
 `call` has `name`, `args`, `state` and `set`. Return what `next()` returns, or do not call it to stop
 the action. `init({ state, set })` runs once, when the store is defined. `persisted` (from
 `@brishstack/store/persist`) takes the options of `persist`.
+
+## Devtools: `@brishstack/store/devtools`
+
+```js
+const tools = devtools({ limit: 100 });
+const todos = defineStore({ todos: [] }, actions, { middleware: [tools] });
+
+tools.history(); // [{ name: '@init', … }, { name: 'add', args, state, at }]
+tools.jump(0); // back to the state the store started with
+```
+
+Each entry is a copy of the whole state, so use it while developing. An asynchronous action is logged
+when it starts and again when it settles. One `devtools()` serves one store. This is a log your own
+code can read and render, not a browser extension.
