@@ -12,6 +12,9 @@
     },
     {
       "path": "./packages/web/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/compiler/tsconfig.build.json"
     }
   ]
 }

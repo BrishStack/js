@@ -8,6 +8,8 @@ const ALLOWED: Record<string, string[]> = {
   core: ['signals'],
   store: ['signals'],
   web: ['signals', 'js'],
+  // A build tool: the packages its output imports are the app's dependencies, not its own.
+  compiler: [],
 };
 
 const sources = import.meta.glob<string>('../packages/*/src/**/*.ts', {
@@ -50,7 +52,11 @@ const manifests = import.meta.glob<Manifest>('../packages/*/package.json', { imp
 test('every package takes the BrishStack packages it imports as peers, and only as peers', () => {
   for (const [folder, allowed] of Object.entries(ALLOWED)) {
     const { dependencies = {}, peerDependencies = {} } = manifests[`../packages/${folder}/package.json`] ?? {};
-    expect(Object.keys(dependencies), folder).toEqual([]);
+    // What runs in an app has no dependencies at all; the compiler is a build tool.
+    const unwanted = Object.keys(dependencies).filter(
+      (name) => folder !== 'compiler' || name.startsWith('@brishstack/'),
+    );
+    expect(unwanted, folder).toEqual([]);
     expect(Object.keys(peerDependencies).sort(), folder).toEqual(allowed.map((name) => `@brishstack/${name}`).sort());
   }
 });

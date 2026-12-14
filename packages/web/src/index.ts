@@ -5,6 +5,9 @@ export { classList, className, sanitizeUrl, setAttribute, setProp, style } from 
 export { template } from './dom/template.js';
 export { insert } from './dom/insert.js';
 export { createComponent } from '@brishstack/js';
+// What compiled JSX imports beside the helpers above, so that it needs one module only.
+export { mergeProps } from '@brishstack/js';
+export { memo, renderEffect, untrack } from '@brishstack/signals';
 export { spread } from './dom/spread.js';
 export { addEventListener, delegateEvents, use } from './dom/events.js';
 export type { EventHandler } from './dom/events.js';

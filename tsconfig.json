@@ -17,7 +17,8 @@
       "@brishstack/store/define": ["./packages/store/src/define.ts"],
       "@brishstack/store/devtools": ["./packages/store/src/devtools.ts"]
     },
-    "jsxImportSource": "@brishstack/js"
+    "jsxImportSource": "@brishstack/js",
+    "types": ["node"]
   },
   "include": ["packages/*/src", "packages/*/test", "tests"]
 }

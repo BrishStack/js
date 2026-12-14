@@ -209,7 +209,8 @@ declare module '@brishstack/js/jsx-runtime' {
     /** What every element takes, in all three namespaces. */
     interface BaseAttributes<T> extends EventProps<T>, NativeEventProps<T>, AriaProps {
       children?: Renderable;
-      ref?: ((el: T) => unknown) | { current?: T | null | undefined } | undefined;
+      /** A function called with the element, an object whose `current` is set, or a variable to assign. */
+      ref?: T | ((el: T) => unknown) | { current?: T | null | undefined } | undefined;
       // Custom events: annotate the parameter, as in `(e: CustomEvent<Detail>) => …`.
       // biome-ignore lint/suspicious/noExplicitAny: the event type of a custom name is unknown here.
       [name: `on:${string}`]: EventHandler<any, T>;

@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// `bsc <src> --out-dir <dir>`: compile a library's sources, one output file for each.
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
+import { parseArgs } from 'node:util';
+import { transform } from './transform.js';
+
+const usage = 'usage: bsc <src> --out-dir <dir>';
+
+function sources(path: string): string[] {
+  if (!statSync(path).isDirectory()) return [path];
+  return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name === 'node_modules') return [];
+    const child = join(path, entry.name);
+    if (entry.isDirectory()) return sources(child);
+    return /(?<!\.d)\.[cm]?[jt]sx?$/.test(entry.name) ? [child] : [];
+  });
+}
+
+try {
+  const { values, positionals } = parseArgs({ options: { 'out-dir': { type: 'string' } }, allowPositionals: true });
+  const [from] = positionals;
+  const out = values['out-dir'];
+  if (!from || !out || positionals.length > 1) throw new Error(usage);
+  const root = statSync(from).isDirectory() ? from : dirname(from);
+  for (const file of sources(from)) {
+    const target = join(out, relative(root, file).replace(/\.([cm]?)[jt]sx?$/, '.$1js'));
+    const { code, map } = transform(readFileSync(file, 'utf8'), {
+      filename: relative(dirname(target), file),
+      stripTypes: true,
+    });
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, `${code}\n//# sourceMappingURL=${basename(target)}.map\n`);
+    writeFileSync(`${target}.map`, JSON.stringify(map));
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}

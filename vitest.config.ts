@@ -1,6 +1,7 @@
 import { playwright } from '@vitest/browser-playwright';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import brishstack from './packages/compiler/src/vite.ts';
 
 // Tests run against the sources, so no build is needed. Exact matches: a plain string alias
 // would also catch the subpaths.
@@ -27,6 +28,8 @@ const alias = Object.entries({
 // `npm test` and `npm run coverage` run node and dom; `npm run test:browser` runs browser
 // (it needs `npx playwright install chromium firefox webkit` once).
 export default defineConfig({
+  // Compiles the JSX of the test files with the compiler's own plugin.
+  plugins: [brishstack()],
   resolve: { alias },
   test: {
     coverage: {
@@ -48,7 +51,11 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'node',
-          include: ['packages/{signals,core,store}/test/**/*.test.ts', 'tests/**/*.test.ts'],
+          include: [
+            'packages/{signals,core,store}/test/**/*.test.ts',
+            'packages/compiler/test/*.test.ts',
+            'tests/**/*.test.ts',
+          ],
           environment: 'node',
         },
       },
@@ -56,7 +63,11 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'dom',
-          include: ['packages/web/test/*.test.ts', 'examples/*/test/*.test.js'],
+          include: [
+            'packages/web/test/*.test.ts',
+            'packages/compiler/test/runtime/*.test.tsx',
+            'examples/*/test/*.test.js',
+          ],
           environment: 'happy-dom',
         },
       },
@@ -65,7 +76,11 @@ export default defineConfig({
         test: {
           name: 'browser',
           // The DOM-layer unit tests run in real browsers too, beside the browser-only ones.
-          include: ['packages/web/test/**/*.test.ts', 'examples/*/test/*.test.js'],
+          include: [
+            'packages/web/test/**/*.test.ts',
+            'packages/compiler/test/runtime/*.test.tsx',
+            'examples/*/test/*.test.js',
+          ],
           browser: {
             enabled: true,
             headless: true,

@@ -1,0 +1,45 @@
+{
+  "name": "@brishstack/compiler",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Compiles JSX to direct DOM code for @brishstack/web: build plugins and a command-line tool.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    },
+    "./rollup": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    },
+    "./esbuild": {
+      "types": "./dist/esbuild.d.ts",
+      "default": "./dist/esbuild.js"
+    },
+    "./bun": {
+      "types": "./dist/esbuild.d.ts",
+      "default": "./dist/esbuild.js"
+    }
+  },
+  "bin": {
+    "bsc": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo"
+  ],
+  "dependencies": {
+    "@babel/core": "^7.29.19",
+    "@babel/plugin-transform-typescript": "^7.29.19",
+    "parse5": "^8.1.1"
+  }
+}

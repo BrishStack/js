@@ -52,7 +52,9 @@ export function attach(target: EventTarget, name: string, handler: EventHandler)
  * Listen once on `doc` for each event type in `names`, for the handlers that `addEventListener`
  * delegates. Calling it again adds nothing: a document holds one listener per type.
  */
-export function delegateEvents(names: readonly string[], doc: Document = document): void {
+export function delegateEvents(names: readonly string[], doc: Document | undefined = globalThis.document): void {
+  // Compiled modules call this when they load, which may be on a server.
+  if (!doc) return;
   // The DOM ignores a listener that is already there.
   for (const name of names) attach(doc, name, dispatch);
 }

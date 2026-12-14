@@ -116,6 +116,10 @@ test('the web entry exports exactly the documented names', async () => {
       'spread',
       'Portal',
       'Dynamic',
+      'mergeProps',
+      'memo',
+      'renderEffect',
+      'untrack',
     ].sort(),
   );
 });
