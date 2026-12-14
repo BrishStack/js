@@ -7,6 +7,7 @@ import { copy } from './clone.js';
 import { reconcile } from './reconcile.js';
 import { store, type SetStoreFunction } from './store.js';
 
+export { asyncAction, type AsyncAction } from './async.js';
 export { createStoreScope, type StoreScope } from './scope.js';
 
 type Action = (...args: never[]) => unknown;

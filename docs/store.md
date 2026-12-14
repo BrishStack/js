@@ -108,3 +108,20 @@ session.provide((store, dispose) => {
 
 `use()` follows the owner of what is being set up: call it at the top of a component, not in an event
 handler or after an `await`. Server rendering itself is not part of BrishStack yet.
+
+## Asynchronous actions
+
+```js
+const users = defineStore({ list: [] }, (set) => ({
+  load: asyncAction(async () => set('list', await fetchUsers())),
+}));
+
+users.load();
+users.load.pending(); // true while any call runs
+users.load.error(); // why the latest call failed
+```
+
+The call returns a promise that still rejects on failure; `error()` keeps the reason for the screen.
+When calls overlap, their writes happen in the order they finish: cancel or ignore stale requests in
+the function if that matters. This does not suspend rendering; that waits for async support in the
+engine.
