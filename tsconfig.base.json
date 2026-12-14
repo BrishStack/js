@@ -1,6 +1,7 @@
 {
   "extends": "@brishstack/tsconfig/library",
   "compilerOptions": {
-    "jsx": "preserve"
+    "jsx": "preserve",
+    "jsxImportSource": null
   }
 }

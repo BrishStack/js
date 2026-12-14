@@ -13,7 +13,8 @@
       "@brishstack/store": ["./packages/store/src/index.ts"],
       "@brishstack/web": ["./packages/web/src/index.ts"],
       "@brishstack/web/html": ["./packages/web/src/html/index.ts"]
-    }
+    },
+    "jsxImportSource": "@brishstack/js"
   },
   "include": ["packages/*/src", "packages/*/test", "tests"]
 }
