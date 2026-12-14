@@ -26,6 +26,7 @@ export function Portal(props: { mount?: Node | undefined; children: Renderable }
   );
   renderEffect(() => {
     const mount = props.mount || document.body;
+    if (!mount) throw new Error('@brishstack/js: <Portal> needs document.body: render later, or pass mount.');
     // Appending again would take the focus from inside. Moving runs handlers at once (blur, custom
     // elements): what they read must not subscribe this effect.
     if (wrapper.parentNode !== mount) untrack(() => mount.appendChild(wrapper));

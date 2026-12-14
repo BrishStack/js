@@ -1,5 +1,14 @@
 import { afterEach, expect, test } from 'vitest';
-import { createContext, Portal, type Renderable, render, Show, signal, useContext } from '../../src/index.js';
+import {
+  createContext,
+  createRoot,
+  Portal,
+  type Renderable,
+  render,
+  Show,
+  signal,
+  useContext,
+} from '../../src/index.js';
 import { addEventListener, createComponent, delegateEvents } from '../../src/web/index.js';
 
 let dispose: (() => void) | undefined;
@@ -254,4 +263,13 @@ test('what runs while the content moves does not subscribe the move', () => {
   const before = reads;
   setOther(1);
   expect(reads).toBe(before);
+});
+
+test('a Portal without a mount says so when there is no document.body', () => {
+  Object.defineProperty(document, 'body', { configurable: true, value: null });
+  try {
+    expect(() => createRoot(() => Portal({ children: 'x' }))).toThrow(/<Portal> needs document\.body/);
+  } finally {
+    delete (document as { body?: unknown }).body;
+  }
 });

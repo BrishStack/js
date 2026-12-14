@@ -44,6 +44,10 @@ function prepare(strings: TemplateStringsArray, namespace: 'svg' | 'mathml' | un
   if (!Array.isArray(strings) || !Object.hasOwn(strings, 'raw') || !Object.isFrozen(strings)) {
     throw new TypeError('@brishstack/js: html must be called as a tagged template');
   }
+  // A tagged template gets `undefined` for text with an escape it cannot read.
+  if ((strings as readonly unknown[]).includes(undefined)) {
+    throw new SyntaxError('@brishstack/js: html: invalid escape sequence in the template (such as \\u or \\01)');
+  }
   const { content, bindings, top } = compile(strings, namespace);
   const prepared = bindings.map(([path, name, parts]): Prepared => {
     let kind = WRITE;
@@ -159,8 +163,12 @@ function tag(namespace?: 'svg' | 'mathml'): Tag {
           write(el, get() as never, undefined as never);
         } else {
           let prev: unknown;
+          let written = false;
           renderEffect(() => {
             let next = get();
+            // The DOM already holds it (a copy of an object never does).
+            if (written && next === prev) return;
+            written = true;
             if (kind === COPY && next && typeof next === 'object') next = { ...next };
             // Writing can run element code (custom elements): what it reads must not subscribe this effect.
             untrack(() => write(el, next as never, prev as never));

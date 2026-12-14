@@ -5,11 +5,17 @@ import { trustedHTML } from './trusted.js';
  * the first call (never at import time, so modules holding templates load without a DOM).
  * One root element is returned as itself; several roots come back as a fragment.
  * `namespace` parses the markup as SVG or MathML children, for templates whose root is not
- * `<svg>` or `<math>` itself.
+ * `<svg>` or `<math>` itself. With `importNode`, clones are made in this document, so that custom
+ * elements are upgraded before properties are set on them.
+ *
+ * `html` is parsed as markup: pass only literal or compiler-written text, never data.
  */
-export function template(html: string, namespace?: 'svg' | 'mathml'): () => Node {
+export function template(html: string, namespace?: 'svg' | 'mathml', importNode?: boolean): () => Node {
   let node: Node | undefined;
-  return () => (node ??= parse(html, namespace)).cloneNode(true);
+  return () => {
+    node ??= parse(html, namespace);
+    return importNode ? document.importNode(node, true) : node.cloneNode(true);
+  };
 }
 
 /** Parse `html` once (as SVG or MathML children with `namespace`): one root as itself, else the fragment. */

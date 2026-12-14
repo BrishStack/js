@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { template } from '../../src/web/index.js';
+import { setProp, template } from '../../src/web/index.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -87,4 +87,30 @@ test('mathml namespace template lifts its children out of the math wrapper', () 
   const node = template('<mi>x</mi>', 'mathml')() as Element;
   expect(node.nodeName.toLowerCase()).toBe('mi');
   expect(node.textContent).toBe('x');
+});
+
+test('importNode upgrades custom elements before properties are set on them', () => {
+  const seen: unknown[] = [];
+  customElements.define(
+    'x-template-upgrade',
+    class extends HTMLElement {
+      set value(v: unknown) {
+        seen.push(v);
+      }
+    },
+  );
+  for (const [markup, find] of [
+    ['<x-template-upgrade></x-template-upgrade>', (n: Node) => n],
+    ['<div><x-template-upgrade></x-template-upgrade></div>', (n: Node) => n.firstChild!],
+    ['<i></i><x-template-upgrade></x-template-upgrade>', (n: Node) => n.lastChild!],
+  ] as const) {
+    const make = template(markup, undefined, true);
+    for (const value of [1, 2]) {
+      seen.length = 0;
+      const el = find(make()) as Element;
+      setProp(el, 'value', value);
+      expect(seen, markup).toEqual([value]);
+      expect(Object.hasOwn(el, 'value')).toBe(false);
+    }
+  }
 });

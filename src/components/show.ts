@@ -15,7 +15,9 @@ export interface Case {
 /** Warn when a component gets a signal where it expects the value (an easy mistake without a compiler). */
 export function checkValue<T>(value: T, name: string): T {
   if (DEV && typeof value === 'function' && !value.length) {
-    console.warn(`@brishstack/js: <${name}> got a function. Pass its value: when={count()}, each={list()}.`);
+    console.warn(
+      `@brishstack/js: <${name}> got a function. Pass its value: when={count()}, each={list()}. In html: live({ when: count }).`,
+    );
   }
   return value;
 }

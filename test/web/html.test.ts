@@ -462,3 +462,59 @@ test('no eval or new Function is used', () => {
     vi.unstubAllGlobals();
   }
 });
+
+test('an explicit prop:innerHTML in a literal parses; one inside ... does not', () => {
+  const box = mount(
+    () => html`<div prop:innerHTML=${'<b>mine</b>'}></div><div ...=${{ 'prop:innerHTML': '<b>data</b>' }}></div>`,
+  );
+  expect(shown(box)).toBe('<div><b>mine</b></div><div></div>');
+});
+
+test('a literal with an invalid escape throws a SyntaxError that says so', () => {
+  expect(() => html`<p>\u{zz}</p>`).toThrow(SyntaxError);
+  expect(() => html`<p>\01 ${1}</p>`).toThrow(/invalid escape/);
+});
+
+test('a live attribute whose value did not change is not written again', () => {
+  const [n, setN] = signal(1);
+  const [state, setState] = signal<string | undefined>(undefined);
+  // Read again when `n` changes, to the same value.
+  const titled = () => {
+    n();
+    return state();
+  };
+  const writes: string[] = [];
+  const set = Element.prototype.setAttribute;
+  const remove = Element.prototype.removeAttribute;
+  const box = mount(
+    () =>
+      html`<p class=${() => (n() > 10 ? 'big' : 'small')} data-n="n-${() => Math.min(n(), 2)}" title=${titled}></p>`,
+  );
+  const p = box.querySelector('p')!;
+  p.setAttribute = (name: string, value: string) => {
+    writes.push(name);
+    set.call(p, name, value);
+  };
+  p.removeAttribute = (name: string) => {
+    writes.push(`-${name}`);
+    remove.call(p, name);
+  };
+  p.hasAttribute = (name: string) => {
+    writes.push(`?${name}`);
+    return Element.prototype.hasAttribute.call(p, name);
+  };
+  setN(2);
+  expect(writes).toEqual(['data-n']);
+  writes.length = 0;
+  setN(3);
+  expect(writes).toEqual([]);
+  setState('on');
+  setState(undefined);
+  expect(writes).toEqual(['title', '?title', '-title']);
+});
+
+test('the first write of a live attribute happens even when its value is undefined', () => {
+  const [value] = signal<string | undefined>(undefined);
+  const box = mount(() => html`<p prop:custom=${value}></p>`);
+  expect(Object.hasOwn(box.querySelector('p')!, 'custom')).toBe(true);
+});
