@@ -9,7 +9,8 @@ The compiler, async resources, server rendering and hydration are later mileston
 
 On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about 4.5 times faster than solid-js 2.0.5 (geometric mean, Node 26, Apple M1).
 These are micro-benchmarks of signals, memos and effects, not a measure of page-level performance.
-In [`bench/dom`](bench/dom) (rows of a table in headless Chromium), `html` templates take about the same time as SolidJS 2's compiled output (0.99 on average, 1.09 at worst).
+In [`bench/dom`](bench/dom), `html` templates take about the same time as SolidJS 2's compiled output or less (ratios of 0.92 to 0.94 on average and at most 1.10 in any scenario, over two runs).
+It times create, update, select, swap, remove and clear on the rows of a table (not replace-all or append), with layout included in the timing, in headless Chromium on an Apple M1.
 See [the engine decision](docs/decisions/reactive-core-algorithm.md) for the method and numbers.
 
 ## Reactive core
