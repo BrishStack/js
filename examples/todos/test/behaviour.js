@@ -1,131 +1,134 @@
+// What the todo app does, whichever way its markup is written: both examples run these.
 import { afterEach, expect, test, vi } from 'vitest';
-import { mount } from '../src/app.js';
 
-/** A `localStorage` stand-in, so each test starts from its own data. */
-function memory(initial) {
-  const items = new Map(initial === undefined ? [] : [['todos', initial]]);
-  return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, String(value)) };
-}
+/** Test the app that `mount` renders. */
+export function todoTests(mount) {
+  /** A `localStorage` stand-in, so each test starts from its own data. */
+  function memory(initial) {
+    const items = new Map(initial === undefined ? [] : [['todos', initial]]);
+    return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, String(value)) };
+  }
 
-let dispose;
-let root;
+  let dispose;
+  let root;
 
-function start(storage = memory()) {
-  root = document.body.appendChild(document.createElement('div'));
-  dispose = mount(root, storage);
-  return storage;
-}
+  function start(storage = memory()) {
+    root = document.body.appendChild(document.createElement('div'));
+    dispose = mount(root, storage);
+    return storage;
+  }
 
-afterEach(() => {
-  dispose();
-  root.remove();
-});
-
-const $ = (selector) => root.querySelector(selector);
-const rows = () => [...root.querySelectorAll('li')];
-const texts = () => rows().map((row) => row.querySelector('label span').textContent);
-const count = () => $('[data-test=left]').textContent;
-
-function add(text) {
-  const input = $('input[name=text]');
-  input.value = text;
-  $('form').requestSubmit();
-}
-
-const click = (label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label).click();
-
-test('adds a todo, clears the field and counts what is left', () => {
-  start();
-  expect($('[data-test=empty]')).not.toBeNull();
-  add('Buy milk');
-  add('Write docs');
-  expect(texts()).toEqual(['Buy milk', 'Write docs']);
-  expect($('input[name=text]').value).toBe('');
-  expect(count()).toBe('2 left');
-  expect($('[data-test=empty]')).toBeNull();
-});
-
-test('ignores a blank todo', () => {
-  start();
-  add('   ');
-  expect(rows()).toHaveLength(0);
-});
-
-test('shows what the user typed as text, never as markup', () => {
-  start();
-  add('<img src=x onerror=alert(1)>');
-  expect(texts()).toEqual(['<img src=x onerror=alert(1)>']);
-  expect($('img')).toBeNull();
-});
-
-test('toggles and removes a todo without rebuilding the other rows', () => {
-  start();
-  add('a');
-  add('b');
-  const [first, second] = rows();
-  second.querySelector('input').click();
-  expect(second.className).toBe('done');
-  expect(second.querySelector('input').checked).toBe(true);
-  expect(count()).toBe('1 left');
-  expect(rows()[0]).toBe(first);
-  expect(rows()[1]).toBe(second);
-  first.querySelector('button').click();
-  expect(texts()).toEqual(['b']);
-  expect(rows()[0]).toBe(second);
-  expect(count()).toBe('0 left');
-});
-
-test('filters by all, active and done', () => {
-  start();
-  add('a');
-  add('b');
-  rows()[0].querySelector('input').click();
-  click('Active');
-  expect(texts()).toEqual(['b']);
-  click('Done');
-  expect(texts()).toEqual(['a']);
-  rows()[0].querySelector('input').click();
-  expect(texts()).toEqual([]);
-  click('All');
-  expect(texts()).toEqual(['a', 'b']);
-});
-
-test('saves every change and restores it', () => {
-  const storage = start();
-  add('a');
-  rows()[0].querySelector('input').click();
-  dispose();
-  root.remove();
-  start(storage);
-  expect(texts()).toEqual(['a']);
-  expect(rows()[0].className).toBe('done');
-  expect(rows()[0].querySelector('input').checked).toBe(true);
-  add('b');
-  expect(JSON.parse(storage.getItem('todos')).data.todos).toEqual([
-    { id: 1, text: 'a', done: true },
-    { id: 2, text: 'b', done: false },
-  ]);
-});
-
-test('starts empty when the saved data is damaged', () => {
-  start(memory('{not json'));
-  expect(rows()).toHaveLength(0);
-  add('a');
-  expect(texts()).toEqual(['a']);
-});
-
-test('starts empty when the saved data is not a list of todos', () => {
-  start(memory(JSON.stringify({ v: 0, data: { todos: [null, 5] } })));
-  expect(rows()).toHaveLength(0);
-});
-
-test('works without saving when the browser blocks storage', () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  start(() => {
-    throw new Error('blocked');
+  afterEach(() => {
+    dispose();
+    root.remove();
   });
-  add('a');
-  expect(texts()).toEqual(['a']);
-  expect(warn).toHaveBeenCalled();
-  warn.mockRestore();
-});
+
+  const $ = (selector) => root.querySelector(selector);
+  const rows = () => [...root.querySelectorAll('li')];
+  const texts = () => rows().map((row) => row.querySelector('label span').textContent);
+  const count = () => $('[data-test=left]').textContent;
+
+  function add(text) {
+    const input = $('input[name=text]');
+    input.value = text;
+    $('form').requestSubmit();
+  }
+
+  const click = (label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label).click();
+
+  test('adds a todo, clears the field and counts what is left', () => {
+    start();
+    expect($('[data-test=empty]')).not.toBeNull();
+    add('Buy milk');
+    add('Write docs');
+    expect(texts()).toEqual(['Buy milk', 'Write docs']);
+    expect($('input[name=text]').value).toBe('');
+    expect(count()).toBe('2 left');
+    expect($('[data-test=empty]')).toBeNull();
+  });
+
+  test('ignores a blank todo', () => {
+    start();
+    add('   ');
+    expect(rows()).toHaveLength(0);
+  });
+
+  test('shows what the user typed as text, never as markup', () => {
+    start();
+    add('<img src=x onerror=alert(1)>');
+    expect(texts()).toEqual(['<img src=x onerror=alert(1)>']);
+    expect($('img')).toBeNull();
+  });
+
+  test('toggles and removes a todo without rebuilding the other rows', () => {
+    start();
+    add('a');
+    add('b');
+    const [first, second] = rows();
+    second.querySelector('input').click();
+    expect(second.className).toBe('done');
+    expect(second.querySelector('input').checked).toBe(true);
+    expect(count()).toBe('1 left');
+    expect(rows()[0]).toBe(first);
+    expect(rows()[1]).toBe(second);
+    first.querySelector('button').click();
+    expect(texts()).toEqual(['b']);
+    expect(rows()[0]).toBe(second);
+    expect(count()).toBe('0 left');
+  });
+
+  test('filters by all, active and done', () => {
+    start();
+    add('a');
+    add('b');
+    rows()[0].querySelector('input').click();
+    click('Active');
+    expect(texts()).toEqual(['b']);
+    click('Done');
+    expect(texts()).toEqual(['a']);
+    rows()[0].querySelector('input').click();
+    expect(texts()).toEqual([]);
+    click('All');
+    expect(texts()).toEqual(['a', 'b']);
+  });
+
+  test('saves every change and restores it', () => {
+    const storage = start();
+    add('a');
+    rows()[0].querySelector('input').click();
+    dispose();
+    root.remove();
+    start(storage);
+    expect(texts()).toEqual(['a']);
+    expect(rows()[0].className).toBe('done');
+    expect(rows()[0].querySelector('input').checked).toBe(true);
+    add('b');
+    expect(JSON.parse(storage.getItem('todos')).data.todos).toEqual([
+      { id: 1, text: 'a', done: true },
+      { id: 2, text: 'b', done: false },
+    ]);
+  });
+
+  test('starts empty when the saved data is damaged', () => {
+    start(memory('{not json'));
+    expect(rows()).toHaveLength(0);
+    add('a');
+    expect(texts()).toEqual(['a']);
+  });
+
+  test('starts empty when the saved data is not a list of todos', () => {
+    start(memory(JSON.stringify({ v: 0, data: { todos: [null, 5] } })));
+    expect(rows()).toHaveLength(0);
+  });
+
+  test('works without saving when the browser blocks storage', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    start(() => {
+      throw new Error('blocked');
+    });
+    add('a');
+    expect(texts()).toEqual(['a']);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+}

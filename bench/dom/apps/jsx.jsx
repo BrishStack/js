@@ -1,3 +1,4 @@
+// biome-ignore-all lint/a11y: the same markup as apps/solid.mjs, to be measured, not used.
 // Ours as an app writes it: JSX, compiled by @brishstack/compiler (gated). The same rows as
 // apps/solid.mjs, which is what Solid's compiler makes of the same JSX.
 import { batch, For, signal } from '@brishstack/js';
