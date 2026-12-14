@@ -59,22 +59,25 @@ jobs:
     name: Browsers (Chromium, Firefox, WebKit)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Playwright's image has the browsers and their system packages; installing those on the runner
-    # stalled on the Ubuntu mirror. The tag must match the `playwright` version in package.json.
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
-      options: --ipc=host
+    env:
+      # Playwright's image has the three browsers and their system packages; installing those on the
+      # runner stalled on the Ubuntu mirror. The tag must match the `playwright` version in package.json.
+      IMAGE: mcr.microsoft.com/playwright:v1.66.0-noble
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run test:browser
-        env:
-          # Firefox refuses to start when HOME is owned by another user than the one running it.
-          HOME: /root
+      # A step of its own, not a job `container:`, so a stalled download is cut off and tried again.
+      - name: Pull the Playwright image
+        run: |
+          for attempt in 1 2 3; do
+            timeout 180 docker pull --quiet "$IMAGE" && exit 0
+            echo "::warning::Pulling $IMAGE failed or stalled (attempt $attempt)"
+          done
+          exit 1
+      # HOME: Firefox refuses to start when it is owned by another user than the one running it.
+      - name: Run the browser tests in the image
+        run: |
+          docker run --rm --ipc=host --env HOME=/root --env CI --volume "$PWD":/work --workdir /work "$IMAGE" \
+            bash -c 'npm ci && npm run test:browser'
 
   check:
     name: Lint and format (Biome)
@@ -118,11 +121,6 @@ jobs:
     name: DOM speed gate (ratio to SolidJS, Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Playwright's image has the browsers and their system packages; installing those on the runner
-    # stalled on the Ubuntu mirror. The tag must match the `playwright` version in package.json.
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
-      options: --ipc=host
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -130,6 +128,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Chromium only, without `--with-deps`: the runner has Chrome, and so its system libraries,
+      # so nothing comes from the package mirror.
+      - run: npx playwright install chromium
+        timeout-minutes: 5
       - run: npm run build
       # Shared runners are noisier than a quiet machine (1.10 and 1.35 there): looser limits here.
       - run: npm run bench:dom
