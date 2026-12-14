@@ -141,3 +141,34 @@ test('stops saving on stop, and when its owner is disposed; clear removes what w
   setState('filter', 'active');
   expect(writes).toHaveLength(1);
 });
+
+test('keeps nested fields that the saved data does not have', () => {
+  const [state, setState] = store({ settings: { theme: 'light', lang: 'en' }, tags: ['a', 'b'] });
+  const text = saved({ settings: { theme: 'dark' }, tags: [] });
+  persist(state, setState, { key: 'k', storage: memory(text).storage });
+  expect(state.settings).toEqual({ theme: 'dark', lang: 'en' });
+  // A list is taken as saved.
+  expect(state.tags).toEqual([]);
+});
+
+test('refuses saved data of the other kind, object or list', () => {
+  const onError = vi.fn();
+  const [object, setObject] = store(initial());
+  persist(object, setObject, { key: 'k', storage: memory(saved(['x', 'y'])).storage, onError });
+  expect(Object.keys(object)).toEqual(['todos', 'filter']);
+  const [list, setList] = store<string[]>([]);
+  persist(list, setList, { key: 'k', storage: memory(saved({ length: 1_000_000 })).storage, onError });
+  expect(list.length).toBe(0);
+  expect(onError).toHaveBeenCalledTimes(2);
+  const [nested, setNested] = store(initial());
+  persist(nested, setNested, { key: 'k', storage: memory(saved({ todos: { length: 9 } })).storage, onError });
+  expect(nested.todos).toEqual([]);
+});
+
+test('reports a clear that the storage cannot do', () => {
+  const onError = vi.fn();
+  const [state, setState] = store(initial());
+  const handle = persist(state, setState, { key: 'k', storage: { getItem: () => null, setItem: () => {} }, onError });
+  handle.clear();
+  expect(onError).toHaveBeenCalledWith(expect.anything(), 'clear');
+});

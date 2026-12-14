@@ -32,6 +32,7 @@ export interface DevtoolsOptions {
 }
 
 export function devtools({ limit = 100 }: DevtoolsOptions = {}): Devtools {
+  if (!(limit >= 1)) throw new RangeError('devtools keeps at least one entry');
   const [history, setHistory] = signal<readonly DevtoolsEntry[]>([]);
   let store: { state: object; set: SetStoreFunction<object> } | undefined;
   let started = false;

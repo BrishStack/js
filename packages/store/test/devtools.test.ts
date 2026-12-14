@@ -102,3 +102,7 @@ test('the first entry holds the restored state, whichever order devtools and per
     expect(tools.history()[0]?.state).toEqual({ n: 7 });
   }
 });
+
+test('refuses a limit that keeps nothing', () => {
+  expect(() => devtools({ limit: 0 })).toThrow(RangeError);
+});

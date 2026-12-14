@@ -139,5 +139,6 @@ test('reset keeps values the store does not look into', () => {
 });
 
 test('refuses an action named reset, which is taken', () => {
+  // @ts-expect-error the types refuse it too
   expect(() => defineStore({}, () => ({ reset: () => 1 }))).toThrow(TypeError);
 });

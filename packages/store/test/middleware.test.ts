@@ -106,3 +106,27 @@ test('a middleware for any store does not turn the state type into any', () => {
   );
   expectTypeOf(typed.state.items).toEqualTypeOf<{ id: number }[]>();
 });
+
+test('persisted can stop saving and clear what was saved', () => {
+  const items = new Map<string, string>();
+  const storage: PersistStorage = {
+    getItem: (k) => items.get(k) ?? null,
+    setItem: (k, v) => items.set(k, v),
+    removeItem: (k) => items.delete(k),
+  };
+  const saving = persisted({ key: 'k', storage });
+  const store = counter([saving]);
+  store.add(1);
+  saving.stop();
+  saving.clear();
+  store.add(1);
+  expect(items.size).toBe(0);
+  expect(() => counter([saving])).toThrow(/one store/);
+});
+
+test('refuses the reserved action names in the types', () => {
+  expect(() =>
+    // @ts-expect-error `reset` is the store's own
+    defineStore({}, () => ({ reset: () => 1 })),
+  ).toThrow(TypeError);
+});

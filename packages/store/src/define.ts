@@ -11,7 +11,11 @@ export { asyncAction, type AsyncAction } from './async.js';
 export { createStoreScope, type StoreScope } from './scope.js';
 
 type Action = (...args: never[]) => unknown;
-type Actions = Record<string, Action>;
+type Actions = Record<string, Action> & {
+  /** These names are the store's own. */
+  state?: never;
+  reset?: never;
+};
 type Derived = Record<string, () => unknown>;
 
 export type DefinedStore<T, A, D extends Derived> = A & {

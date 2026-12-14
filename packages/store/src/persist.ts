@@ -4,6 +4,7 @@
  */
 import { effect, untrack } from '@brishstack/signals';
 import type { Middleware } from './define.js';
+import { isPlain, unwrap, type Raw } from './proxy.js';
 import type { SetStoreFunction } from './store.js';
 
 /** What `persist` needs of a storage: `localStorage` and `sessionStorage` are two. */
@@ -37,9 +38,35 @@ export interface Persisted {
 const warn: NonNullable<PersistOptions['onError']> = (error, phase) =>
   console.warn(`@brishstack/store: persist could not ${phase}`, error);
 
+/**
+ * `saved`, with what `initial` has and it does not: a field added to the app since the data was saved
+ * keeps its initial value. Objects are filled key by key; a list is taken as saved.
+ */
+function fill(initial: unknown, saved: unknown): unknown {
+  if (!isPlain(initial) || !isPlain(saved)) return saved;
+  // An object where the app now has a list, or the other way round, is out of date.
+  if (Array.isArray(initial) !== Array.isArray(saved)) return initial;
+  if (Array.isArray(saved)) return saved;
+  const result: Raw = { ...saved };
+  for (const name of Object.keys(initial)) {
+    result[name] = Object.hasOwn(saved, name)
+      ? fill((initial as Raw)[name], (saved as Raw)[name])
+      : (initial as Raw)[name];
+  }
+  return result;
+}
+
 /** `persist` for a store made with `defineStore`, whose setter is not exposed. */
-export function persisted(options: PersistOptions): Middleware {
-  return { init: ({ state, set }) => void persist(state, set, options) };
+export function persisted(options: PersistOptions): Middleware & Persisted {
+  let saving: Persisted | undefined;
+  return {
+    init({ state, set }) {
+      if (saving) throw new TypeError('persisted() saves one store: make another for this one');
+      saving = persist(state, set, options);
+    },
+    stop: () => saving?.stop(),
+    clear: () => saving?.clear(),
+  };
 }
 
 export function persist<T extends object>(state: T, setState: SetStoreFunction<T>, options: PersistOptions): Persisted {
@@ -56,11 +83,10 @@ export function persist<T extends object>(state: T, setState: SetStoreFunction<T
         if (!migrate) throw new TypeError(`"${key}" was saved by version ${saved.v}, not ${version}`);
         data = migrate(data, saved.v);
       }
-      if (typeof data !== 'object' || data === null || validate?.(data) === false) {
+      if (!isPlain(data) || Array.isArray(data) !== Array.isArray(state) || validate?.(data) === false) {
         throw new TypeError(`"${key}" holds data of the wrong shape`);
       }
-      // A merge, so a field added since the data was saved keeps its initial value.
-      setState(data as never);
+      setState(fill(unwrap(state), data) as never);
     }
   } catch (error) {
     onError(error, 'load');
@@ -92,7 +118,9 @@ export function persist<T extends object>(state: T, setState: SetStoreFunction<T
     stop,
     clear() {
       try {
-        storage().removeItem?.(key);
+        const target = storage();
+        if (!target.removeItem) throw new TypeError('This storage has no removeItem');
+        target.removeItem(key);
       } catch (error) {
         onError(error, 'clear');
       }
