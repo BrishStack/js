@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Todos: a BrishStack example</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 2rem auto; padding: 0 1rem; }
+      ul { list-style: none; padding: 0; }
+      li { display: flex; justify-content: space-between; padding: 0.25rem 0; }
+      li.done span { text-decoration: line-through; opacity: 0.6; }
+      button[aria-pressed='true'] { font-weight: bold; }
+    </style>
+    <!-- The built packages, mapped to their names: no bundler and no compiler. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "@brishstack/signals": "../../packages/signals/dist/index.js",
+          "@brishstack/signals/internal": "../../packages/signals/dist/internal.js",
+          "@brishstack/js": "../../packages/core/dist/index.js",
+          "@brishstack/js/internal": "../../packages/core/dist/internal.js",
+          "@brishstack/store": "../../packages/store/dist/index.js",
+          "@brishstack/web": "../../packages/web/dist/index.js",
+          "@brishstack/web/html": "../../packages/web/dist/html/index.js"
+        }
+      }
+    </script>
+    <script type="module">
+      import { mount } from './app.js';
+
+      mount(document.getElementById('app'), localStorage);
+    </script>
+  </head>
+  <body>
+    <main id="app"></main>
+  </body>
+</html>

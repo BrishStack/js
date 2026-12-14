@@ -401,6 +401,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off r
 ## Documentation
 
 - [The DOM layer](docs/dom.md): templates, events, components and safety
+- [Todos example](examples/todos/): an app with `html` and the store, with no build step
 - [Reactive core algorithm decision](docs/decisions/reactive-core-algorithm.md)
 - [The reactive engine](docs/engine.md): modules, algorithm and invariants, for contributors
 
