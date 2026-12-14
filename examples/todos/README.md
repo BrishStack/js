@@ -10,9 +10,8 @@ todos/
 ├─ src/
 │  ├─ main.js          entry point: mounts the app
 │  ├─ app.js           puts state and components together
-│  ├─ state/todos.js   the store, filters and every action
-│  ├─ components/      form, list, item and footer: markup only
-│  └─ lib/storage.js   loading and saving
+│  ├─ state/todos.js   the store, filters, actions and saving
+│  └─ components/      form, list, item and footer: markup only
 └─ test/app.test.js
 ```
 
@@ -35,10 +34,11 @@ those requests now and then, which leaves the page blank.
 
 ## What writing it showed
 
+Saving by hand and unguarded updates were on this list; the example now uses `persisted` and
+`defineStore` from `@brishstack/store`.
+
 | Friction | What would help |
 |---|---|
 | Passing a live value to a component takes `Show(live({ when: () => … }, { children }))`, and `For` the same. | The compiler's JSX (`<Show when={…}>`) removes this; for `html`, a shorter form is worth designing. |
-| Saving to storage needs an `effect` with `JSON.stringify`, plus hand-written loading that survives damaged data. | A `persist` entry in `@brishstack/store`, with a check or migration hook. |
-| Actions are loose functions beside the store; nothing stops other code calling `setState` directly. | A `defineStore` helper returning read-only state and named actions. |
-| A page without a bundler must map seven module names, two of them internal. | A single-file browser build for no-build pages. |
+| A page without a bundler must map nine module names, two of them internal. | A single-file browser build for no-build pages. |
 | `aria-pressed` needs `String(…)`: a boolean is written as a present or absent attribute. | A note in the DOM guide. |

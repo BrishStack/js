@@ -361,6 +361,16 @@ console.log(JSON.stringify(unwrap(state).todos[1])); // logs "{"id":1,"text":"wr
 `reconcile` matches array items by `id` unless you pass `{ key }`, and removes keys that the new data lacks unless you pass `{ merge: true }`.
 Only string keys are reconciled: symbol keys of the new data are not copied, and symbol keys already in the state are left alone.
 
+### Optional entries
+
+| Entry | What it adds |
+|---|---|
+| `@brishstack/store/define` | `defineStore` (actions, derived values, `reset`, middleware), `asyncAction`, `createStoreScope` |
+| `@brishstack/store/persist` | `persist` and `persisted`: save and restore a store |
+| `@brishstack/store/devtools` | `devtools`: a log of actions with time travel |
+
+See [the store guide](docs/store.md).
+
 ## Behaviour worth knowing
 
 - **A function passed to a setter is an updater.** To store a function in a signal, write `set(() => fn)`. The same holds for the last argument of a store path.

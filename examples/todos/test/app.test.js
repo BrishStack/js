@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { mount } from '../src/app.js';
 
 /** A `localStorage` stand-in, so each test starts from its own data. */
@@ -101,7 +101,7 @@ test('saves every change and restores it', () => {
   expect(rows()[0].className).toBe('done');
   expect(rows()[0].querySelector('input').checked).toBe(true);
   add('b');
-  expect(JSON.parse(storage.getItem('todos'))).toEqual([
+  expect(JSON.parse(storage.getItem('todos')).data.todos).toEqual([
     { id: 1, text: 'a', done: true },
     { id: 2, text: 'b', done: false },
   ]);
@@ -115,6 +115,17 @@ test('starts empty when the saved data is damaged', () => {
 });
 
 test('starts empty when the saved data is not a list of todos', () => {
-  start(memory('[null, 5]'));
+  start(memory(JSON.stringify({ v: 0, data: { todos: [null, 5] } })));
   expect(rows()).toHaveLength(0);
+});
+
+test('works without saving when the browser blocks storage', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  start(() => {
+    throw new Error('blocked');
+  });
+  add('a');
+  expect(texts()).toEqual(['a']);
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });

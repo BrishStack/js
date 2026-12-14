@@ -1,7 +1,7 @@
 // The app's state and the only code that changes it. No markup here.
-import { createSelector, effect, memo, signal } from '@brishstack/js';
-import { produce, store } from '@brishstack/store';
-import { loadTodos, saveTodos } from '../lib/storage.js';
+import { createSelector, signal } from '@brishstack/js';
+import { defineStore } from '@brishstack/store/define';
+import { persisted } from '@brishstack/store/persist';
 
 const FILTERS = {
   All: () => true,
@@ -9,37 +9,50 @@ const FILTERS = {
   Done: (todo) => todo.done,
 };
 
-/** Call it inside a render or a root, which owns the effect that saves. */
+// Saved data may be damaged or from an older version of the app.
+const isTodo = (todo) => typeof todo?.id === 'number' && typeof todo.text === 'string';
+const isSaved = (data) => Array.isArray(data.todos) && data.todos.every(isTodo);
+
+/** Call it inside a render or a root, which owns what it creates. */
 export function createTodos(storage) {
-  const [state, setState] = store({ todos: loadTodos(storage) });
   const [filter, setFilter] = signal('All');
-  effect(() => saveTodos(storage, state.todos));
+
+  const todos = defineStore(
+    { todos: [] },
+    (set, state) => ({
+      add(text) {
+        const id = Math.max(0, ...state.todos.map((todo) => todo.id)) + 1;
+        set('todos', (list) => [...list, { id, text, done: false }]);
+      },
+      toggle(id) {
+        set(
+          'todos',
+          (todo) => todo.id === id,
+          'done',
+          (done) => !done,
+        );
+      },
+      remove(id) {
+        set('todos', (list) => list.filter((todo) => todo.id !== id));
+      },
+    }),
+    {
+      derived: (state) => ({
+        visible: () => state.todos.filter(FILTERS[filter()]),
+        left: () => state.todos.filter(FILTERS.Active).length,
+      }),
+      middleware: [persisted({ key: 'todos', storage, validate: isSaved })],
+    },
+  );
 
   return {
     filters: Object.keys(FILTERS),
     isFilter: createSelector(filter),
     setFilter,
-    visible: memo(() => state.todos.filter(FILTERS[filter()])),
-    left: memo(() => state.todos.filter(FILTERS.Active).length),
-
-    add(text) {
-      setState(
-        'todos',
-        produce((todos) => {
-          todos.push({ id: Math.max(0, ...todos.map((todo) => todo.id)) + 1, text, done: false });
-        }),
-      );
-    },
-    toggle(id) {
-      setState(
-        'todos',
-        (todo) => todo.id === id,
-        'done',
-        (done) => !done,
-      );
-    },
-    remove(id) {
-      setState('todos', (todos) => todos.filter((todo) => todo.id !== id));
-    },
+    visible: todos.visible,
+    left: todos.left,
+    add: todos.add,
+    toggle: todos.toggle,
+    remove: todos.remove,
   };
 }

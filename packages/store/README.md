@@ -9,4 +9,7 @@ const [state, setState] = store({ todos: [] as string[] });
 setState('todos', (todos) => [...todos, 'write docs']);
 ```
 
+Optional entries: `/define` (actions), `/persist` (saving) and `/devtools`; see
+[the store guide](../../docs/store.md).
+
 Not published yet. See the [repository README](../../README.md).

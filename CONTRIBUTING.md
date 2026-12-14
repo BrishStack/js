@@ -58,7 +58,7 @@ CI fails a pull request when any of these fails:
   what you measured if a scenario got slower.
 - **Size** (`npm run size`): core+DOM (every export of `@brishstack/js` and `@brishstack/web`,
   bundled together) at most 10240 B min+gzip, and the store at most
-  3072 B on top of it. Do not raise a limit to make a change fit.
+  3072 B on top of it, and each optional store entry at most 1536 B on top of the store. Do not raise a limit to make a change fit.
 - **Coverage** (`npm run coverage`): the thresholds in `vitest.config.ts`.
 - **Lint and format** (`npm run check`). Mechanical reformats go in their own commit, listed in
   `.git-blame-ignore-revs` (run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once).
