@@ -1,7 +1,8 @@
 // Ours through the raw `/web` helpers, the way a compiler would emit the JSX of apps/solid.mjs: the
 // same shape as Solid's output (one template walked with firstChild/nextSibling, `insert` for the
 // children, delegated handlers, a render effect that writes the class only when it changes).
-import { batch, For, render, renderEffect, signal } from '../../../dist/index.js';
+import { render } from '../../../packages/web/dist/index.js';
+import { batch, For, renderEffect, signal } from '../../../packages/core/dist/index.js';
 import {
   addEventListener,
   className,
@@ -9,7 +10,7 @@ import {
   delegateEvents,
   insert,
   template,
-} from '../../../dist/web/index.js';
+} from '../../../packages/web/dist/index.js';
 
 const rowTemplate = template(
   `<tr><td class=col-md-1></td><td class=col-md-4><a></a></td><td class=col-md-1><a><span class="glyphicon glyphicon-remove"aria-hidden=true></span></a></td><td class=col-md-6>`,

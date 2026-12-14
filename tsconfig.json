@@ -1,13 +1,19 @@
 {
-  "extends": "@brishstack/tsconfig/library",
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "rootDir": ".",
     "noEmit": true,
-    "jsx": "preserve",
     "paths": {
-      "@brishstack/js/jsx-runtime": ["./src/jsx-runtime.ts"],
-      "@brishstack/js/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"]
+      "@brishstack/signals": ["./packages/signals/src/index.ts"],
+      "@brishstack/signals/internal": ["./packages/signals/src/internal.ts"],
+      "@brishstack/js": ["./packages/core/src/index.ts"],
+      "@brishstack/js/internal": ["./packages/core/src/internal.ts"],
+      "@brishstack/js/jsx-runtime": ["./packages/core/src/jsx-runtime.ts"],
+      "@brishstack/js/jsx-dev-runtime": ["./packages/core/src/jsx-dev-runtime.ts"],
+      "@brishstack/store": ["./packages/store/src/index.ts"],
+      "@brishstack/web": ["./packages/web/src/index.ts"],
+      "@brishstack/web/html": ["./packages/web/src/html/index.ts"]
     }
   },
-  "include": ["src", "test"]
+  "include": ["packages/*/src", "packages/*/test", "tests"]
 }

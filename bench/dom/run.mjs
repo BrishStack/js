@@ -59,7 +59,11 @@ const version = (pkg) => JSON.parse(readFileSync(`${root}node_modules/${pkg}/pac
 
 /** Bundle each app with the page code; returns name -> { code, inputs }. */
 async function bundle() {
-  for (const entry of ['dist/index.js', 'dist/web/index.js', 'dist/html/index.js']) {
+  for (const entry of [
+    'packages/core/dist/index.js',
+    'packages/web/dist/index.js',
+    'packages/web/dist/html/index.js',
+  ]) {
     if (!existsSync(root + entry)) throw new Error(`${entry} not found: run npm run build first`);
   }
   const out = {};
@@ -88,7 +92,7 @@ async function bundle() {
   if (!solidInputs.some((f) => f.includes('@solidjs/signals/dist/prod/'))) {
     throw new Error(`the solid bundle does not use @solidjs/signals' production build:\n${solidInputs.join('\n')}`);
   }
-  if (solidInputs.some((f) => f.startsWith('dist/')) || out.html.inputs.some((f) => f.includes('solid'))) {
+  if (solidInputs.some((f) => f.startsWith('packages/')) || out.html.inputs.some((f) => f.includes('solid'))) {
     throw new Error('a bundle holds code of the other library');
   }
   return out;

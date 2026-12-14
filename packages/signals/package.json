@@ -1,0 +1,25 @@
+{
+  "name": "@brishstack/signals",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fine-grained reactivity: signals, memos, effects and ownership.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo"
+  ]
+}

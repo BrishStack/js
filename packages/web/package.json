@@ -1,0 +1,29 @@
+{
+  "name": "@brishstack/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The DOM renderer: render, html templates and JSX element types.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./html": {
+      "types": "./dist/html/index.d.ts",
+      "default": "./dist/html/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo"
+  ],
+  "peerDependencies": {
+    "@brishstack/js": "0.0.0",
+    "@brishstack/signals": "0.0.0"
+  }
+}

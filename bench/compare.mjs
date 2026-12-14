@@ -55,8 +55,8 @@ async function loadLibrary(name) {
       flush: S.flush,
     };
   }
-  const s = await import(pathToFileURL(`${root}dist/reactive/signal.js`).href);
-  const o = await import(pathToFileURL(`${root}dist/reactive/owner.js`).href);
+  const s = await import(pathToFileURL(`${root}packages/signals/dist/signal.js`).href);
+  const o = await import(pathToFileURL(`${root}packages/signals/dist/owner.js`).href);
   return {
     signal: (value) => s.signal(value),
     memo: (fn) => s.memo(fn),

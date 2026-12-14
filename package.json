@@ -1,48 +1,21 @@
 {
-  "name": "@brishstack/js",
-  "version": "0.0.0",
+  "name": "brishstack-js-workspace",
   "private": true,
-  "description": "BrishStack reactive core",
+  "description": "The BrishStack reactive library",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./store": {
-      "types": "./dist/store/index.d.ts",
-      "default": "./dist/store/index.js"
-    },
-    "./web": {
-      "types": "./dist/web/index.d.ts",
-      "default": "./dist/web/index.js"
-    },
-    "./html": {
-      "types": "./dist/html/index.d.ts",
-      "default": "./dist/html/index.js"
-    },
-    "./jsx-runtime": {
-      "types": "./dist/jsx-runtime.d.ts",
-      "default": "./dist/jsx-runtime.js"
-    },
-    "./jsx-dev-runtime": {
-      "types": "./dist/jsx-dev-runtime.d.ts",
-      "default": "./dist/jsx-dev-runtime.js"
-    }
-  },
-  "files": [
-    "dist"
+  "workspaces": [
+    "packages/*"
   ],
   "scripts": {
     "test": "vitest run --project node --project dom",
     "test:browser": "vitest run --project browser",
     "coverage": "vitest run --coverage --project node --project dom",
     "typecheck": "\"${TSC:-tsc}\" --noEmit",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -b tsconfig.build.json",
     "bench": "node --conditions=browser bench/compare.mjs",
     "bench:dom": "node bench/dom/run.mjs",
     "size": "node scripts/size.mjs",

@@ -46,7 +46,7 @@
   },
   "overrides": [
     {
-      "includes": ["test/store/**"],
+      "includes": ["packages/store/test/**"],
       "linter": {
         "rules": {
           "suspicious": {

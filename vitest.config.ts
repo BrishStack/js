@@ -1,17 +1,34 @@
 import { playwright } from '@vitest/browser-playwright';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
+// Tests run against the sources, so no build is needed. Exact matches: a plain string alias
+// would also catch the subpaths.
+const source = (path: string) => fileURLToPath(new URL(`./packages/${path}`, import.meta.url));
+const alias = Object.entries({
+  '@brishstack/signals': 'signals/src/index.ts',
+  '@brishstack/signals/internal': 'signals/src/internal.ts',
+  '@brishstack/js': 'core/src/index.ts',
+  '@brishstack/js/internal': 'core/src/internal.ts',
+  '@brishstack/js/jsx-runtime': 'core/src/jsx-runtime.ts',
+  '@brishstack/js/jsx-dev-runtime': 'core/src/jsx-dev-runtime.ts',
+  '@brishstack/store': 'store/src/index.ts',
+  '@brishstack/web': 'web/src/index.ts',
+  '@brishstack/web/html': 'web/src/html/index.ts',
+}).map(([name, path]) => ({ find: new RegExp(`^${name}$`), replacement: source(path) }));
+
 // Three projects:
-//   node     the reactive core and store, and the entry checks (no DOM globals);
-//   dom      the DOM layer under happy-dom (test/web/**);
-//   browser  test/web/** again plus test/browser/**, in real Chromium, Firefox and WebKit (Playwright).
+//   node     signals, core and store, and the cross-package checks in tests/ (no DOM globals);
+//   dom      the DOM renderer under happy-dom (packages/web/test/);
+//   browser  the same again plus packages/web/test/browser/, in real Chromium, Firefox and WebKit.
 // `npm test` and `npm run coverage` run node and dom; `npm run test:browser` runs browser
 // (it needs `npx playwright install chromium firefox webkit` once).
 export default defineConfig({
+  resolve: { alias },
   test: {
     coverage: {
       provider: 'v8',
-      include: ['src/**'],
+      include: ['packages/*/src/**'],
       reporter: ['text', 'html', 'lcov'],
       reportsDirectory: 'coverage',
       // Just below the measured values (98.28 / 95.36 / 99.44 / 99.0 after the engine
@@ -28,8 +45,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'node',
-          include: ['test/**/*.test.ts'],
-          exclude: ['test/web/**', 'test/browser/**'],
+          include: ['packages/{signals,core,store}/test/**/*.test.ts', 'tests/**/*.test.ts'],
           environment: 'node',
         },
       },
@@ -37,7 +53,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'dom',
-          include: ['test/web/**/*.test.ts'],
+          include: ['packages/web/test/*.test.ts'],
           environment: 'happy-dom',
         },
       },
@@ -46,7 +62,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           // The DOM-layer unit tests run in real browsers too, beside the browser-only ones.
-          include: ['test/web/**/*.test.ts', 'test/browser/**/*.test.ts'],
+          include: ['packages/web/test/**/*.test.ts'],
           browser: {
             enabled: true,
             headless: true,

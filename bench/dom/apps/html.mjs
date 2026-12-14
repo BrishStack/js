@@ -1,6 +1,7 @@
 // Ours, as a page without a build step writes it: `html` templates, `For` and `live`.
-import { html, live } from '../../../dist/html/index.js';
-import { batch, For, render, signal } from '../../../dist/index.js';
+import { html, live } from '../../../packages/web/dist/html/index.js';
+import { render } from '../../../packages/web/dist/index.js';
+import { batch, For, signal } from '../../../packages/core/dist/index.js';
 
 export const name = 'html';
 
