@@ -18,8 +18,8 @@ jobs:
         node: [22, 24, 26]
         typescript: [5, 7]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -33,13 +33,18 @@ jobs:
           TSC: ${{ runner.temp }}/ts/node_modules/.bin/tsc
       - run: npm test
       - run: npm run build
+        env:
+          TSC: ${{ runner.temp }}/ts/node_modules/.bin/tsc
+      - run: npm run check:packed
+        env:
+          TSC: ${{ runner.temp }}/ts/node_modules/.bin/tsc
 
   latest-toolchain:
     name: Latest npm (release toolchain)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -54,22 +59,29 @@ jobs:
     name: Browsers (Chromium, Firefox, WebKit)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Playwright's image has the browsers and their system packages; installing those on the runner
+    # stalled on the Ubuntu mirror. The tag must match the `playwright` version in package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
+        env:
+          # Firefox refuses to start when HOME is owned by another user than the one running it.
+          HOME: /root
 
   check:
     name: Lint and format (Biome)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -80,8 +92,8 @@ jobs:
     name: Coverage thresholds
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -93,8 +105,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -106,14 +118,18 @@ jobs:
     name: DOM speed gate (ratio to SolidJS, Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Playwright's image has the browsers and their system packages; installing those on the runner
+    # stalled on the Ubuntu mirror. The tag must match the `playwright` version in package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: npm run build
       # Shared runners are noisier than a quiet machine (1.10 and 1.35 there): looser limits here.
       - run: npm run bench:dom
@@ -126,8 +142,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -140,7 +156,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Every commit is signed off by its author

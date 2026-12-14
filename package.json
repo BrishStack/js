@@ -15,7 +15,7 @@
     "test:browser": "vitest run --project browser",
     "coverage": "vitest run --coverage --project node --project dom",
     "typecheck": "\"${TSC:-tsc}\" --noEmit",
-    "build": "tsc -b tsconfig.build.json",
+    "build": "\"${TSC:-tsc}\" -b tsconfig.build.json",
     "bench": "node --conditions=browser bench/compare.mjs",
     "bench:dom": "node bench/dom/run.mjs",
     "size": "node scripts/size.mjs",

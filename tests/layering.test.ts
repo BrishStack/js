@@ -41,3 +41,16 @@ test('no package imports against the dependency direction or out of its own sour
   }
   expect(broken).toEqual([]);
 });
+
+// A plain dependency could install a second engine beside the app's own, and signals from one copy
+// are not tracked by the other. A missing peer would only fail in a stricter installer than ours.
+type Manifest = { dependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
+const manifests = import.meta.glob<Manifest>('../packages/*/package.json', { import: 'default', eager: true });
+
+test('every package takes the BrishStack packages it imports as peers, and only as peers', () => {
+  for (const [folder, allowed] of Object.entries(ALLOWED)) {
+    const { dependencies = {}, peerDependencies = {} } = manifests[`../packages/${folder}/package.json`] ?? {};
+    expect(Object.keys(dependencies), folder).toEqual([]);
+    expect(Object.keys(peerDependencies).sort(), folder).toEqual(allowed.map((name) => `@brishstack/${name}`).sort());
+  }
+});
