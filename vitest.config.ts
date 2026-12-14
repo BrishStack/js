@@ -13,6 +13,7 @@ const alias = Object.entries({
   '@brishstack/js/jsx-runtime': 'core/src/jsx-runtime.ts',
   '@brishstack/js/jsx-dev-runtime': 'core/src/jsx-dev-runtime.ts',
   '@brishstack/store': 'store/src/index.ts',
+  '@brishstack/store/persist': 'store/src/persist.ts',
   '@brishstack/web': 'web/src/index.ts',
   '@brishstack/web/html': 'web/src/html/index.ts',
 }).map(([name, path]) => ({ find: new RegExp(`^${name}$`), replacement: source(path) }));

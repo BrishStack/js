@@ -53,6 +53,9 @@ async function measure(entries) {
   return { bytes: gzipSync(result.outputFiles[0].contents).length, inputs: output.inputs };
 }
 
+// Optional entries of the store: each at most 1.5 KB on top of the store.
+const EXTRAS = ['persist'];
+
 const maxCoreDom = limit('SIZE_MAX_CORE_DOM', 10 * 1024);
 const maxStore = limit('SIZE_MAX_STORE', 3 * 1024);
 const maxHtml = limit('SIZE_MAX_HTML', 3 * 1024);
@@ -97,3 +100,8 @@ gate(
   maxHtml,
   Object.fromEntries(Object.entries(withHtml.inputs).filter(([module]) => !(module in coreDom.inputs))),
 );
+
+for (const name of EXTRAS) {
+  const extra = await measure([...coreDomEntries, STORE, `packages/store/dist/${name}.js`]);
+  gate(`store/${name} on top of the store`, extra.bytes - withStore.bytes, limit('SIZE_MAX_EXTRA', 1536), extra.inputs);
+}
