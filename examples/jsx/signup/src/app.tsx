@@ -1,61 +1,29 @@
-import { For, Show, signal } from '@brishstack/js';
-import { resource } from '@brishstack/js/async';
-import { asyncAction } from '@brishstack/store/define';
+import { For, Show } from '@brishstack/js';
 import { render } from '@brishstack/web';
-import type { Account, Api } from './api.js';
 import { TextField } from './components/field.js';
-import { debounced } from './lib/debounce.js';
-import { type Availability, createForm, type Name, strength } from './state/form.js';
+import { type Name, reset, set, touch, touchAll, values } from './state/form.js';
+import { type Availability, availability } from './state/name.js';
+import { errors, shown, strength } from './state/rules.js';
+import { done, register, send } from './state/send.js';
 
 const COUNTRIES = ['Bangladesh', 'Canada', 'Germany', 'India', 'Japan', 'Kenya', 'Peru'];
 const STRENGTH = ['', 'weak', 'fair', 'good', 'strong'];
 const PLANS = { free: 'Free', pro: 'Pro, 5 USD a month' } as const;
+const NAME_STATE: Record<Availability, string> = {
+  checking: 'Checking the name…',
+  available: 'The name is free.',
+  taken: '',
+  unknown: '',
+};
 
-function App(props: { api: Api; delay: number }) {
-  // The name is checked once typing pauses and it has the right form.
-  const [name, setName] = signal('');
-  const typed = debounced(name, props.delay);
-  const [check] = resource(
-    () => /^[a-z0-9_]{3,20}$/i.test(typed()) && typed(),
-    (wanted, { signal: abort }) => props.api.available(wanted, { signal: abort }),
-  );
-  const availability = (): Availability => {
-    if (name() !== typed() || check.loading) return 'checking';
-    if (check.state !== 'ready') return 'unknown';
-    return check() ? 'available' : 'taken';
-  };
-  const form = createForm(availability);
-  const [done, setDone] = signal('');
-  const send = asyncAction((account: Account) => props.api.register(account));
-  let element: HTMLFormElement | undefined;
-
-  const submit = async (event: SubmitEvent) => {
+function App() {
+  let form: HTMLFormElement | undefined;
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    form.touchAll();
-    const first = Object.keys(form.errors())[0] as Name | undefined;
-    if (first) {
-      (element?.elements.namedItem(first) as HTMLElement | null)?.focus();
-      return;
-    }
-    const { confirm: _, ...account } = form.values;
-    try {
-      await send({ ...account });
-      setDone(`Welcome, ${account.username}!`);
-      form.reset();
-      setName('');
-    } catch {
-      // Shown from `send.error()`.
-    }
-  };
-  const clear = () => {
-    form.reset();
-    setName('');
-  };
-  const messages: Record<Availability, string> = {
-    checking: 'Checking the name…',
-    available: 'The name is free.',
-    taken: '',
-    unknown: '',
+    touchAll();
+    const first = Object.keys(errors())[0] as Name | undefined;
+    if (first) (form?.elements.namedItem(first) as HTMLElement | null)?.focus();
+    else void send();
   };
 
   return (
@@ -64,42 +32,34 @@ function App(props: { api: Api; delay: number }) {
       <Show when={done()}>
         <p role="status">{done()}</p>
       </Show>
-      <form
-        ref={element}
-        novalidate
-        onSubmit={submit}
-        onInput={(e) => {
-          const target = e.target as HTMLInputElement;
-          if (target.name === 'username') setName(target.value);
-        }}
-      >
-        <TextField form={form} name="username" label="User name" autocomplete="username">
+      <form ref={form} novalidate onSubmit={submit}>
+        <TextField name="username" label="User name" autocomplete="username">
           <p class="hint" aria-live="polite">
-            {messages[availability()]}
+            {NAME_STATE[availability()]}
           </p>
         </TextField>
-        <TextField form={form} name="email" label="Email" type="email" autocomplete="email" />
-        <TextField form={form} name="password" label="Password" type="password" autocomplete="new-password">
-          <meter min={0} max={4} value={strength(form.values.password)} />
-          <span class="hint">{STRENGTH[strength(form.values.password)]}</span>
+        <TextField name="email" label="Email" type="email" autocomplete="email" />
+        <TextField name="password" label="Password" type="password" autocomplete="new-password">
+          <meter min={0} max={4} value={strength(values.password)} />
+          <span class="hint">{STRENGTH[strength(values.password)]}</span>
         </TextField>
-        <TextField form={form} name="confirm" label="Repeat the password" type="password" autocomplete="new-password" />
+        <TextField name="confirm" label="Repeat the password" type="password" autocomplete="new-password" />
         <div class="field">
           <label for="country">Country</label>
           <select
             id="country"
             name="country"
-            value={form.values.country}
-            aria-invalid={form.shown('country') ? 'true' : 'false'}
+            value={values.country}
+            aria-invalid={shown('country') ? 'true' : 'false'}
             aria-describedby="country-error"
-            onChange={(e) => form.set('country', e.currentTarget.value)}
-            onBlur={() => form.touch('country')}
+            onChange={(e) => set('country', e.currentTarget.value)}
+            onBlur={() => touch('country')}
           >
             <option value="">Choose…</option>
             <For each={COUNTRIES}>{(country: string) => <option>{country}</option>}</For>
           </select>
           <p class="error" id="country-error">
-            {form.shown('country') ?? ''}
+            {shown('country') ?? ''}
           </p>
         </div>
         <fieldset>
@@ -111,8 +71,8 @@ function App(props: { api: Api; delay: number }) {
                   type="radio"
                   name="plan"
                   value={plan}
-                  checked={form.values.plan === plan}
-                  onChange={() => form.set('plan', plan)}
+                  checked={values.plan === plan}
+                  onChange={() => set('plan', plan)}
                 />
                 {PLANS[plan]}
               </label>
@@ -123,8 +83,8 @@ function App(props: { api: Api; delay: number }) {
           <input
             type="checkbox"
             name="newsletter"
-            checked={form.values.newsletter}
-            onChange={(e) => form.set('newsletter', e.currentTarget.checked)}
+            checked={values.newsletter}
+            onChange={(e) => set('newsletter', e.currentTarget.checked)}
           />
           Send me the newsletter
         </label>
@@ -134,25 +94,25 @@ function App(props: { api: Api; delay: number }) {
               type="checkbox"
               name="terms"
               aria-describedby="terms-error"
-              checked={form.values.terms}
+              checked={values.terms}
               onChange={(e) => {
-                form.set('terms', e.currentTarget.checked);
-                form.touch('terms');
+                set('terms', e.currentTarget.checked);
+                touch('terms');
               }}
             />
             I accept the terms
           </label>
           <p class="error" id="terms-error">
-            {form.shown('terms') ?? ''}
+            {shown('terms') ?? ''}
           </p>
         </div>
-        <Show when={send.error()}>
-          <p role="alert">{(send.error() as Error | undefined)?.message}</p>
+        <Show when={register.error()}>
+          <p role="alert">{(register.error() as Error | undefined)?.message}</p>
         </Show>
-        <button type="submit" disabled={send.pending() || availability() === 'checking'}>
-          {send.pending() ? 'Creating…' : 'Create account'}
+        <button type="submit" disabled={register.pending() || availability() === 'checking'}>
+          {register.pending() ? 'Creating…' : 'Create account'}
         </button>
-        <button type="button" onClick={clear}>
+        <button type="button" onClick={reset}>
           Clear
         </button>
       </form>
@@ -160,7 +120,7 @@ function App(props: { api: Api; delay: number }) {
   );
 }
 
-/** Render the form into `root`. `delay` is how long typing must pause before the name is checked. */
-export function mount(root: Element, options: { api: Api; delay?: number }) {
-  return render(() => <App api={options.api} delay={options.delay ?? 300} />, root);
+/** Render the form into `root`. Returns a function that removes it. */
+export function mount(root: Element) {
+  return render(() => <App />, root);
 }

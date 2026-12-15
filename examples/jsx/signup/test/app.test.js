@@ -1,28 +1,34 @@
-import { afterEach, expect, test } from 'vitest';
-import { mount } from '../src/app.tsx';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-/** A server that answers at once, except `register`, which waits for the test. */
-function server() {
-  const sent = [];
-  const api = {
+// The app imports its server and its timing from these modules: here they are under the test's
+// control. `available` answers at once; `register` waits for the test.
+const server = vi.hoisted(() => ({ sent: [] }));
+vi.mock('../src/config.ts', () => ({ NAME_DELAY: 0 }));
+vi.mock('../src/api.ts', () => ({
+  api: {
     available: async (name) => !['admin', 'ada'].includes(name),
     register: (account) =>
       new Promise((resolve, reject) => {
-        sent.push({ account, resolve, reject });
+        server.sent.push({ account, resolve, reject });
       }),
-  };
-  return { api, sent };
-}
+  },
+}));
 
 const later = () => new Promise((resolve) => setTimeout(resolve, 10));
 let dispose;
 let root;
 
-function start() {
-  const made = server();
+beforeEach(() => {
+  // The state lives in modules: each test loads them anew.
+  vi.resetModules();
+  server.sent = [];
+});
+
+async function start() {
+  const { mount } = await import('../src/app.tsx');
   root = document.body.appendChild(document.createElement('div'));
-  dispose = mount(root, { api: made.api, delay: 0 });
-  return made;
+  dispose = mount(root);
+  return server;
 }
 
 afterEach(() => {
@@ -61,7 +67,7 @@ async function fillAll() {
 }
 
 test('shows an error only once its field has been left', async () => {
-  start();
+  await start();
   const email = field('email');
   email.value = 'nope';
   email.dispatchEvent(new Event('input', { bubbles: true }));
@@ -74,7 +80,7 @@ test('shows an error only once its field has been left', async () => {
 });
 
 test('sending with mistakes shows every error and moves to the first wrong field', async () => {
-  const { sent } = start();
+  const { sent } = await start();
   button('Create account').click();
   expect(error('username')).toBe('Use 3 to 20 letters, digits or _.');
   expect(error('country')).toBe('Choose a country.');
@@ -84,7 +90,7 @@ test('sending with mistakes shows every error and moves to the first wrong field
 });
 
 test('checks whether the name is free once typing pauses', async () => {
-  start();
+  await start();
   await fill('username', 'ada');
   expect(error('username')).toBe('This name is taken.');
   await fill('username', 'ada_lovelace');
@@ -93,7 +99,7 @@ test('checks whether the name is free once typing pauses', async () => {
 });
 
 test('rates the password and compares the copy', async () => {
-  start();
+  await start();
   await fill('password', 'abcdefgh');
   expect(error('password')).toBe('Mix in capitals, digits or symbols.');
   await fill('password', 'Correct-Horse-9');
@@ -103,7 +109,7 @@ test('rates the password and compares the copy', async () => {
 });
 
 test('sends the account, waits for the answer and starts again', async () => {
-  const { sent } = start();
+  const { sent } = await start();
   await fillAll();
   choose('plan', 'pro');
   button('Create account').click();
@@ -128,7 +134,7 @@ test('sends the account, waits for the answer and starts again', async () => {
 });
 
 test('shows what the server refused, and keeps what was typed', async () => {
-  const { sent } = start();
+  const { sent } = await start();
   await fillAll();
   button('Create account').click();
   await later();
