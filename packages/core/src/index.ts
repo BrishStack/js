@@ -4,7 +4,8 @@ import type { Context } from './types.js';
 
 export { batch, effect, memo, renderEffect, signal, untrack } from '@brishstack/signals';
 export type { SignalOptions } from '@brishstack/signals';
-export { catchError, createRoot, getOwner, onCleanup, onMount, runWithOwner, useContext } from '@brishstack/signals';
+export { catchError, createRoot, getOwner, onCleanup, runWithOwner, useContext } from '@brishstack/signals';
+export { onMount } from './mount.js';
 export { createSelector, createUniqueId, on, watch } from '@brishstack/signals';
 export type { DepValues } from '@brishstack/signals';
 export { indexArray, mapArray } from '@brishstack/signals';

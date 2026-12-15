@@ -126,3 +126,51 @@ test('is aborted with its owner', () => {
   dispose();
   expect(aborted).toBe(true);
 });
+
+test('an empty source after a failure clears the error and keeps the last value', async () => {
+  let fail = false;
+  const [on, setOn] = signal<number | null>(1);
+  const [data] = createRoot(() =>
+    resource(on, () => {
+      if (fail) throw new Error('x');
+      return 'v1';
+    }),
+  );
+  fail = true;
+  setOn(2);
+  expect(data.state).toBe('errored');
+  setOn(null);
+  expect([data.state, data.error, data()]).toEqual(['ready', undefined, 'v1']);
+});
+
+test('a fetch after a failure keeps the value there was before', async () => {
+  let fail = true;
+  const request = deferred();
+  const [data, { refetch }] = createRoot(() =>
+    resource(
+      () => {
+        if (fail) throw new Error('x');
+        return request.promise;
+      },
+      { initialValue: 'init' },
+    ),
+  );
+  fail = false;
+  refetch();
+  expect([data.state, data()]).toEqual(['refreshing', 'init']);
+});
+
+test('does nothing once its owner is disposed', () => {
+  let calls = 0;
+  const made = createRoot((dispose) => {
+    const [data, actions] = resource(() => {
+      calls++;
+      return deferred().promise;
+    });
+    return { data, actions, dispose };
+  });
+  made.dispose();
+  made.actions.refetch();
+  made.actions.mutate('x');
+  expect([calls, made.data.state]).toEqual([1, 'unresolved']);
+});

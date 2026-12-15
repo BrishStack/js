@@ -2,7 +2,16 @@
  * A value that arrives later. Built on signals: nothing in the engine knows about it, so reading
  * and writing signals cost what they did.
  */
-import { batch, onCleanup, renderEffect, signal, untrack, useContext, type Accessor } from '@brishstack/signals';
+import {
+  batch,
+  getOwner,
+  onCleanup,
+  renderEffect,
+  signal,
+  untrack,
+  useContext,
+  type Accessor,
+} from '@brishstack/signals';
 import { BoundaryContext, type Boundary } from './suspense-context.js';
 
 export type ResourceState = 'unresolved' | 'pending' | 'ready' | 'refreshing' | 'errored';
@@ -64,12 +73,26 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
   let has = options !== undefined;
   let request = 0;
   let controller: AbortController | undefined;
-  // The boundaries waiting for the first value, and how to tell each that it is there.
-  const waiting = new Map<Boundary, () => void>();
+  let disposed = false;
+  // The boundaries waiting for the first value, with how many readers under each still want it.
+  const waiting = new Map<Boundary, { readers: number; done: () => void }>();
 
   const release = () => {
-    for (const done of waiting.values()) done();
+    for (const hold of waiting.values()) hold.done();
     waiting.clear();
+  };
+  /** Hold `boundary` back for as long as what reads this now lives. */
+  const holdBack = (boundary: Boundary) => {
+    let hold = waiting.get(boundary);
+    if (!hold) waiting.set(boundary, (hold = { readers: 0, done: boundary.wait() }));
+    if (!getOwner()) return;
+    const mine = hold;
+    mine.readers++;
+    onCleanup(() => {
+      if (--mine.readers > 0 || waiting.get(boundary) !== mine) return;
+      waiting.delete(boundary);
+      mine.done();
+    });
   };
   const drop = () => {
     request++;
@@ -88,7 +111,6 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
   };
   const fail = (failure: unknown) => {
     controller = undefined;
-    has = false;
     batch(() => {
       setError(() => failure);
       setState('errored');
@@ -97,10 +119,14 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
   };
 
   const load = (from: unknown) => {
+    if (disposed) return;
     drop();
     if (from === false || from === null || from === undefined) {
-      if (untrack(state) !== 'ready') setState(has ? 'ready' : 'unresolved');
-      release();
+      batch(() => {
+        setError(() => undefined);
+        setState(has ? 'ready' : 'unresolved');
+        release();
+      });
       return;
     }
     const current = request;
@@ -131,7 +157,10 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
     untrack(() => load(from));
   });
   onCleanup(() => {
+    disposed = true;
     drop();
+    const now = untrack(state);
+    if (now === 'pending' || now === 'refreshing') setState(has ? 'ready' : 'unresolved');
     release();
   });
 
@@ -140,7 +169,7 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
     if (now === 'errored') throw error();
     if (now === 'pending') {
       const boundary = useContext(BoundaryContext);
-      if (boundary && !waiting.has(boundary)) waiting.set(boundary, boundary.wait());
+      if (boundary) holdBack(boundary);
     }
     return value();
   }) as Resource<unknown>;
@@ -155,6 +184,7 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
     {
       refetch: () => untrack(() => load(source ? source() : true)),
       mutate(next: unknown) {
+        if (disposed) return;
         drop();
         succeed(next);
       },

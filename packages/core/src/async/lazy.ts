@@ -15,6 +15,10 @@ export function lazy<P>(load: () => PromiseLike<{ default: Component<P> }>): Laz
   const preload = () => {
     loading ??= Promise.resolve(load()).then(
       (module) => {
+        if (typeof module?.default !== 'function') {
+          loading = undefined;
+          throw new TypeError('@brishstack/js: lazy() needs a module with a default export that is a component');
+        }
         loaded = module.default;
         return loaded;
       },
@@ -24,6 +28,8 @@ export function lazy<P>(load: () => PromiseLike<{ default: Component<P> }>): Laz
         throw error;
       },
     );
+    // `preload()` may be called and left: whoever renders the component hears of the failure.
+    loading.catch(() => {});
     return loading;
   };
 

@@ -48,13 +48,18 @@ value and drops the request under way.
 
 Shows `fallback` while a resource read under it has no value yet. The children are created once and
 kept behind the fallback. A refetch keeps the old content on screen. A resource suspends the boundary
-above the place that *reads* it: a `memo` made outside the boundary does not.
+above the place that *reads* it: a `memo` made outside the boundary does not. What is behind a fallback
+is off the page: a `Portal` there waits too, and so does `onMount` (from `@brishstack/js`; the engine's
+own, in `@brishstack/signals`, does not). The fallback is made anew each time it shows.
 
 ## `ErrorBoundary`
 
 Catches errors thrown while creating or updating what is under it, a failed resource among them.
 `fallback` is something to show, or `(error, reset) => …`; `reset` creates the children anew. It does
 not catch errors in event handlers, timers or your own promises.
+
+An error belongs to the scope that made what threw. A `memo` made outside a boundary and read inside it
+reports to the boundary around the `memo`.
 
 ## `lazy`
 

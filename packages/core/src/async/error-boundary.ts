@@ -14,11 +14,12 @@ export function ErrorBoundary(props: { fallback: ErrorFallback; children: Render
   return memo(() => {
     const failed = failure();
     if (failed) {
-      return untrack(() => {
+      return live(() => {
         const { fallback } = props;
-        return typeof fallback === 'function' && fallback.length
-          ? (fallback as (error: unknown, reset: () => void) => Renderable)(failed.error, reset)
-          : (fallback as Renderable);
+        // A function is called with the error; anything else is shown, and stays live.
+        return typeof fallback === 'function'
+          ? untrack(() => (fallback as (error: unknown, reset: () => void) => Renderable)(failed.error, reset))
+          : fallback;
       });
     }
     return catchError(
@@ -28,7 +29,8 @@ export function ErrorBoundary(props: { fallback: ErrorFallback; children: Render
         untrack(content);
         return content;
       },
-      (error) => setFailure(() => ({ error })),
+      // The first error: cleaning up what failed may fail too.
+      (error) => setFailure((first) => first ?? { error }),
     );
   });
 }

@@ -1,9 +1,8 @@
-import { onCleanup } from '@brishstack/signals';
-import { renderEffect, untrack } from '@brishstack/signals';
+import { onCleanup, renderEffect, untrack, useContext } from '@brishstack/signals';
 import { HOST } from './dom/events.js';
 import { insert } from './dom/insert.js';
 import type { Renderable } from '@brishstack/js';
-import { live } from '@brishstack/js/internal';
+import { BoundaryContext, live } from '@brishstack/js/internal';
 
 /**
  * Render `children` into a `<div data-bs-portal>` at the end of `mount` (`document.body` without
@@ -24,7 +23,13 @@ export function Portal(props: { mount?: Node | undefined; children: Renderable }
     wrapper,
     live(() => props.children),
   );
+  // Under a `<Suspense>` that is waiting, this is not on the page either.
+  const boundary = useContext(BoundaryContext);
   renderEffect(() => {
+    if (boundary?.suspended()) {
+      untrack(() => wrapper.remove());
+      return;
+    }
     const mount = props.mount || document.body;
     if (!mount) throw new Error('@brishstack/js: <Portal> needs document.body: render later, or pass mount.');
     // Appending again would take the focus from inside. Moving runs handlers at once (blur, custom
