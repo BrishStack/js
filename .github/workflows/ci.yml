@@ -15,6 +15,8 @@ permissions:
 jobs:
   test:
     name: Node ${{ matrix.node }} / TypeScript ${{ matrix.typescript }}
+    # Every Node and TypeScript version on main; a pull request runs the latest toolchain below.
+    if: github.event_name == 'push'
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     strategy:
       fail-fast: false
@@ -78,6 +80,8 @@ jobs:
       # Server rendering is supported on Node.js, Bun and Deno: the built blog renders in each.
       # Both come from their makers' npm packages (no third-party actions).
       - run: npm install --global bun@1 deno@2
+      # npm 12 runs no install scripts by default, and Bun's downloads the program.
+      - run: node "$(npm root --global)/bun/install.js"
       - run: npm run test:runtimes --workspace examples/jsx/blog
 
   browser:
@@ -148,6 +152,8 @@ jobs:
 
   bench:
     name: Speed gate (ratio to solid-js)
+    # On main: the benchmarks take long, and a pull request runs on one machine at a time.
+    if: github.event_name == 'push'
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     steps:
@@ -162,6 +168,8 @@ jobs:
 
   bench-dom:
     name: DOM speed gate (ratio to SolidJS, Chromium)
+    # On main, as the speed gate above.
+    if: github.event_name == 'push'
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 20
     steps:
