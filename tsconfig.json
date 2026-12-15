@@ -16,7 +16,8 @@
       "@brishstack/store/persist": ["./packages/store/src/persist.ts"],
       "@brishstack/store/define": ["./packages/store/src/define.ts"],
       "@brishstack/store/devtools": ["./packages/store/src/devtools.ts"],
-      "@brishstack/js/async": ["./packages/core/src/async/index.ts"]
+      "@brishstack/js/async": ["./packages/core/src/async/index.ts"],
+      "#env": ["./packages/signals/src/env.dev.ts"]
     },
     "jsxImportSource": "@brishstack/js",
     "types": ["node"]

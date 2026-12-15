@@ -2,11 +2,12 @@
 // Installs the packed packages into an empty project and checks what a user gets.
 //
 //   npm run build && npm run check:packed
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { globSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tsc = process.env.TSC ?? join(root, 'node_modules/.bin/tsc');
@@ -16,6 +17,11 @@ const failures = [];
 
 const run = (command, args, cwd) => execFileSync(command, args, { cwd, encoding: 'utf8', stdio: 'pipe' });
 const write = (name, content) => writeFileSync(join(app, name), content);
+
+function report(label, passed, detail = label) {
+  console.log(`${passed ? 'PASS' : 'FAIL'}  ${label}`);
+  if (!passed) failures.push(detail);
+}
 
 /** Run a command and record the failure; `expected`, when given, is an error the command must end with. */
 function check(label, command, args, expected) {
@@ -56,8 +62,7 @@ try {
 
   // Two engines would break reactivity between the packages.
   const engines = globSync('**/@brishstack/signals/package.json', { cwd: join(app, 'node_modules') });
-  console.log(`${engines.length === 1 ? 'PASS' : 'FAIL'}  one copy of @brishstack/signals`);
-  if (engines.length !== 1) failures.push(`copies of @brishstack/signals: ${engines.join(', ')}`);
+  report('one copy of @brishstack/signals', engines.length === 1, `copies: ${engines.join(', ')}`);
 
   const entries = [
     '@brishstack/signals',
@@ -81,6 +86,33 @@ try {
   check('every entry imports in Node', process.execPath, ['entries.mjs']);
   write('view.tsx', 'export const view = (n: () => number) => <p>{n()}</p>;\n');
   check('the bsc command compiles', join(app, 'node_modules/.bin/bsc'), ['view.tsx', '--out-dir', 'out']);
+
+  // Development warnings reach an app only when it asks for them.
+  write(
+    'dev.mjs',
+    "import { createRoot, Show } from '@brishstack/js';\ncreateRoot(() => Show({ when: () => 1, children: 'x' })());\n",
+  );
+  const warnings = (...flags) =>
+    spawnSync(process.execPath, [...flags, 'dev.mjs'], { cwd: app, encoding: 'utf8' }).stderr.includes(
+      'got a function',
+    );
+  report('no development warnings by default', !warnings());
+  report('development warnings with the `development` condition', warnings('--conditions=development'));
+  for (const [label, conditions, expected] of [
+    ['a production bundle holds no warning text', [], false],
+    ['a development bundle does', ['development'], true],
+  ]) {
+    const out = buildSync({
+      entryPoints: [join(app, 'dev.mjs')],
+      bundle: true,
+      minify: true,
+      write: false,
+      format: 'esm',
+      conditions,
+      logLevel: 'error',
+    });
+    report(label, out.outputFiles[0].text.includes('got a function') === expected);
+  }
 
   // A server has no DOM types, and needs none for state.
   write(

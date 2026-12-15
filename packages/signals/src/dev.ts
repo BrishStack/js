@@ -1,8 +1,5 @@
 import { VERSION } from './version.js';
 
-/** True in source; the development build (a later milestone) strips it. */
-export const DEV: boolean = true;
-
 // Every entry point imports this module, so it runs once per installed copy.
 // package.json must not set `"sideEffects": false`, or bundlers tree-shake the check away.
 const KEY = Symbol.for('brishstack.signals');
