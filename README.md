@@ -412,8 +412,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off r
 ## Documentation
 
 - [The DOM layer](docs/dom.md): templates, events, components and safety
-- [Todos example](examples/todos/): an app with `html` and the store, with no build step
-- [The same app in JSX](examples/todos-jsx/), and [the compiler guide](docs/compiler.md)
+- [Examples](examples/): the same todo app [with `html` templates](examples/html/todos/) (no build step)
+  and [in JSX](examples/jsx/todos/)
+- [The compiler guide](docs/compiler.md)
 - [Reactive core algorithm decision](docs/decisions/reactive-core-algorithm.md)
 - [The reactive engine](docs/engine.md): modules, algorithm and invariants, for contributors
 

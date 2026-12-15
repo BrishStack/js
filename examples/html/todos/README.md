@@ -1,10 +1,10 @@
-# Todos
+# Todos, with `html` templates
 
 A small app written with `html` templates and `@brishstack/store`, with no build step of its own:
 the browser runs these files as they are.
 
 ```
-todos/
+html/todos/
 ├─ index.html          the page and its import map
 ├─ styles.css
 ├─ src/
@@ -30,7 +30,7 @@ A page without a bundler asks for dozens of modules at once. `python3 -m http.se
 those requests now and then, which leaves the page blank.
 
 `npm test` and `npm run test:browser` run
-[its tests](test/app.test.js).
+[its tests](test/app.test.js), shared with [the JSX version](../../jsx/todos/).
 
 ## What writing it showed
 

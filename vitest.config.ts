@@ -66,7 +66,7 @@ export default defineConfig({
           include: [
             'packages/web/test/*.test.ts',
             'packages/compiler/test/runtime/*.test.tsx',
-            'examples/*/test/*.test.js',
+            'examples/*/*/test/*.test.js',
           ],
           environment: 'happy-dom',
         },
@@ -79,7 +79,7 @@ export default defineConfig({
           include: [
             'packages/web/test/**/*.test.ts',
             'packages/compiler/test/runtime/*.test.tsx',
-            'examples/*/test/*.test.js',
+            'examples/*/*/test/*.test.js',
           ],
           browser: {
             enabled: true,
