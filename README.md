@@ -414,8 +414,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off r
 ## Documentation
 
 - [The DOM layer](docs/dom.md): templates, events, components and safety
-- [Examples](examples/): the same todo app [with `html` templates](examples/html/todos/) (no build step)
-  and [in JSX](examples/jsx/todos/)
+- [Examples](examples/): five small apps, each with `html` templates (no build step) and in JSX
 - [The compiler guide](docs/compiler.md)
 - [Async, Suspense and error boundaries](docs/async.md)
 - [Releasing](docs/releasing.md)
