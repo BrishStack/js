@@ -1,9 +1,24 @@
 {
   "name": "@brishstack/compiler",
   "version": "0.0.0",
-  "private": true,
   "description": "Compiles JSX to direct DOM code for @brishstack/web: build plugins and a command-line tool.",
+  "keywords": [
+    "brishstack",
+    "jsx",
+    "compiler",
+    "vite-plugin",
+    "esbuild-plugin",
+    "rollup-plugin"
+  ],
+  "homepage": "https://github.com/BrishStack/js/tree/main/packages/compiler#readme",
+  "bugs": "https://github.com/BrishStack/js/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BrishStack/js.git",
+    "directory": "packages/compiler"
+  },
   "license": "MIT",
+  "author": "BrishStack",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -28,18 +43,24 @@
     "./bun": {
       "types": "./dist/esbuild.d.ts",
       "default": "./dist/esbuild.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "bin": {
     "bsc": "./dist/cli.js"
   },
   "files": [
     "dist",
+    "src",
     "!dist/.tsbuildinfo"
   ],
   "dependencies": {
     "@babel/core": "^7.29.19",
     "@babel/plugin-transform-typescript": "^7.29.19",
     "parse5": "^8.1.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

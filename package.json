@@ -22,7 +22,9 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "check": "biome check --error-on-warnings .",
-    "check:packed": "node scripts/check-packed.mjs"
+    "check:packed": "node scripts/check-packed.mjs",
+    "changeset": "changeset",
+    "version-packages": "changeset version && node scripts/sync-version.mjs && npm install --package-lock-only"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

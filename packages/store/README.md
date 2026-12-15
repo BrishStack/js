@@ -10,6 +10,6 @@ setState('todos', (todos) => [...todos, 'write docs']);
 ```
 
 Optional entries: `/define` (actions), `/persist` (saving) and `/devtools`; see
-[the store guide](../../docs/store.md).
+[the store guide](https://github.com/BrishStack/js/blob/main/docs/store.md).
 
-Not published yet. See the [repository README](../../README.md).
+See the [repository README](https://github.com/BrishStack/js#readme).

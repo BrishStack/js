@@ -11,4 +11,4 @@ const [count, setCount] = signal(0);
 render(() => html`<button onclick=${() => setCount((n) => n + 1)}>${count}</button>`, document.body);
 ```
 
-Not published yet. See the [repository README](../../README.md).
+See the [repository README](https://github.com/BrishStack/js#readme).

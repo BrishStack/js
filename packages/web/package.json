@@ -1,9 +1,23 @@
 {
   "name": "@brishstack/web",
   "version": "0.0.0",
-  "private": true,
   "description": "The DOM renderer: render, html templates and JSX element types.",
+  "keywords": [
+    "brishstack",
+    "dom",
+    "jsx",
+    "templates",
+    "renderer"
+  ],
+  "homepage": "https://github.com/BrishStack/js/tree/main/packages/web#readme",
+  "bugs": "https://github.com/BrishStack/js/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BrishStack/js.git",
+    "directory": "packages/web"
+  },
   "license": "MIT",
+  "author": "BrishStack",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -16,14 +30,20 @@
     "./html": {
       "types": "./dist/html/index.d.ts",
       "default": "./dist/html/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "src",
     "!dist/.tsbuildinfo"
   ],
   "peerDependencies": {
     "@brishstack/js": "0.0.0",
     "@brishstack/signals": "0.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

@@ -10,6 +10,6 @@ const double = memo(() => count() * 2);
 ```
 
 `@brishstack/js/async` adds resources, `Suspense`, `ErrorBoundary` and `lazy`: see
-[the guide](../../docs/async.md).
+[the guide](https://github.com/BrishStack/js/blob/main/docs/async.md).
 
-Not published yet. See the [repository README](../../README.md).
+See the [repository README](https://github.com/BrishStack/js#readme).

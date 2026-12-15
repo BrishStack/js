@@ -1,9 +1,22 @@
 {
   "name": "@brishstack/js",
   "version": "0.0.0",
-  "private": true,
   "description": "Components and control flow for any renderer.",
+  "keywords": [
+    "brishstack",
+    "components",
+    "control-flow",
+    "suspense"
+  ],
+  "homepage": "https://github.com/BrishStack/js/tree/main/packages/core#readme",
+  "bugs": "https://github.com/BrishStack/js/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BrishStack/js.git",
+    "directory": "packages/core"
+  },
   "license": "MIT",
+  "author": "BrishStack",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -28,13 +41,19 @@
     "./async": {
       "types": "./dist/async/index.d.ts",
       "default": "./dist/async/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "src",
     "!dist/.tsbuildinfo"
   ],
   "peerDependencies": {
     "@brishstack/signals": "0.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

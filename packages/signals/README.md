@@ -10,4 +10,4 @@ effect(() => console.log(count()));
 setCount(1);
 ```
 
-Not published yet. See the [repository README](../../README.md).
+See the [repository README](https://github.com/BrishStack/js#readme).
