@@ -197,7 +197,8 @@ test('the esbuild plugin loads files only', () => {
 test('compiles for the server when asked: markup as strings, no DOM helpers', () => {
   const code = compile('const x = <p class="a" onClick={go}>{n()}</p>;', { generate: 'server' });
   expect(code).toContain('from "@brishstack/web/server"');
-  expect(code).toContain('<p class=\\"a\\">');
+  // The key goes after the tag name, and the only child is filled in by the browser.
+  expect(code).toContain('["<p", " class=\\"a\\" data-ht>", "</p>"]');
   expect(code).not.toMatch(/template|insert|addEventListener|delegateEvents/);
   expect(code).not.toContain('go');
 });

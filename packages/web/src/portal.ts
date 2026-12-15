@@ -22,10 +22,14 @@ export function Portal(props: { mount?: Node | undefined; children: Renderable }
   const wrapper = document.createElement('div') as HTMLDivElement & { [HOST]?: Node };
   wrapper.setAttribute('data-bs-portal', '');
   wrapper[HOST] = marker;
+  // Rendered in the browser only: hydration has no server elements for it.
+  const claim = ssr.claim;
+  ssr.claim = null;
   insert(
     wrapper,
     live(() => props.children),
   );
+  ssr.claim = claim;
   // Under a `<Suspense>` that is waiting, this is not on the page either.
   const boundary = useContext(BoundaryContext);
   renderEffect(() => {

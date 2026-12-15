@@ -1,3 +1,4 @@
+import { ssr } from '../ssr.js';
 import { trustedHTML } from './trusted.js';
 
 /**
@@ -14,7 +15,7 @@ export function template(html: string, namespace?: 'svg' | 'mathml', importNode?
   let node: Node | undefined;
   return () => {
     node ??= parse(html, namespace);
-    return importNode ? document.importNode(node, true) : node.cloneNode(true);
+    return ssr.claim?.(node) ?? (importNode ? document.importNode(node, true) : node.cloneNode(true));
   };
 }
 

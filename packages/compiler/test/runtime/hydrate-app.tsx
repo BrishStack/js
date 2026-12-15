@@ -1,0 +1,46 @@
+// biome-ignore-all lint/a11y: elements to compile, not to be used.
+// Compiled twice by the tests: for the browser, and for the server when imported with `?server`.
+import { createContext, For, Show, signal, useContext } from '@brishstack/js';
+import { Portal } from '@brishstack/web';
+
+const Theme = createContext('light');
+
+function Item(props: { label: string }) {
+  return (
+    <li class={useContext(Theme)}>
+      <b>{props.label}</b> item
+    </li>
+  );
+}
+
+export function App(props: { name: string; items: string[]; start?: number }) {
+  const [n, setN] = signal(props.start ?? 1);
+  const attrs = { id: 'spread', title: 'from a spread' };
+  return (
+    <Theme.Provider value="dark">
+      <main class="app">
+        <h1>
+          Hello {props.name}, you have {props.items.length} items!
+        </h1>
+        <button type="button" onClick={() => setN(n() + 1)}>
+          {n()}
+        </button>
+        <ul>
+          <For each={props.items}>{(item) => <Item label={item} />}</For>
+        </ul>
+        <Show when={n() > 1} fallback={<p>one</p>}>
+          <p>more</p>
+        </Show>
+        <Portal>
+          <p class="away">portal</p>
+        </Portal>
+        <input name="field" />
+        <textarea value={props.name} />
+        <div innerHTML={`<i>${props.items.length}</i>`} />
+        <section {...attrs}>
+          <span>{n() * 10}</span>
+        </section>
+      </main>
+    </Theme.Provider>
+  );
+}

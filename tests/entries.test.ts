@@ -9,6 +9,7 @@ test('every entry imports without a DOM', async () => {
     import('@brishstack/web'),
     import('@brishstack/web/html'),
     import('@brishstack/web/server'),
+    import('@brishstack/web/hydrate'),
     import('@brishstack/signals'),
     import('@brishstack/signals/internal'),
     import('@brishstack/js'),

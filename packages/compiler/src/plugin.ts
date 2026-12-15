@@ -496,6 +496,12 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
    * An element as HTML: the markup the compiler can see is written here, as strings, and what is
    * known only when the code runs is a hole for `ssr`. Nothing that needs a DOM is kept: listeners,
    * refs and directives are left out.
+   *
+   * For hydration, the HTML is the browser's template with its holes filled in: the root carries a
+   * key (`ssr` writes it between the first two strings), a hole the browser inserts before a marker
+   * starts with `<!--[-->` and ends with that marker, and an element the browser fills in by itself
+   * is `data-ht`. Each hole is computed where it stands (`slot`), so the server makes templates in
+   * the order the browser does.
    */
   function compileServer(file: File, path: NodePath<Element>): Expression {
     const strings: string[] = [''];
@@ -510,8 +516,13 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     const live = (value: Expression) => (isLive(value) ? arrow(value) : value);
     const helper = (name: string, ...args: Expression[]) => call(file.helper(name), ...args);
     const LEFT_OUT = /^(on|ref$|use:|prop:)/;
+    // What the browser inserts: not text, nothing, or an element of the same template.
+    const inserted = (child: Child) =>
+      literal(child) === undefined &&
+      !isNothing(child as Expression) &&
+      !(t.isJSXElement(child as Expression) && !isComponent(child as Element));
 
-    const visit = (element: Element, errors: NodePath) => {
+    const visit = (element: Element, errors: NodePath, root: boolean) => {
       const tag = tagName(element.openingElement.name);
       const attributes = attributesOf({
         node: element,
@@ -519,7 +530,11 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
       } as unknown as NodePath<Element>);
       let children: Child[] = childrenOf(path, element);
       const given = attributes.find((each) => !('spread' in each) && each.name === 'children') as Attribute | undefined;
+      const empty = VOID.test(tag);
+      write(`<${tag}`);
+      if (root) strings.push('');
 
+      let inner: Expression | undefined;
       if (attributes.some((attribute) => 'spread' in attribute)) {
         const objects: Expression[] = [];
         let properties: (Types.ObjectProperty | Types.ObjectMethod)[] = [];
@@ -546,70 +561,69 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
         }
         flush();
         const merged = objects.length === 1 ? objects[0]! : untracked(file, helper('mergeProps', ...objects));
-        const args: Expression[] = [t.stringLiteral(tag), merged];
-        if (children.length > 0) args.push(compileChildren(file, path, children, tag));
-        hole(helper('ssrElement', ...args));
+        // Without children of its own, the props' children are written, as the browser inserts them.
+        const own = children.length > 0 || empty;
+        hole(helper('ssrSpread', merged, t.booleanLiteral(own)));
+        if (!own) {
+          write(`</${tag}>`);
+          return;
+        }
+      } else {
+        for (const attribute of attributes as Attribute[]) {
+          const { value } = attribute;
+          // What sets an element's content is written as its content, as a property or not.
+          const content =
+            /^prop:(innerHTML|textContent|innerText)$/.test(attribute.name) ||
+            (attribute.name === 'prop:value' && tag === 'textarea');
+          const name = content ? attribute.name.slice(5) : attribute.name;
+          if (LEFT_OUT.test(name) || name === 'children') continue;
+          if (name === 'innerHTML') {
+            if (value) inner = helper('ssrRaw', live(value));
+            continue;
+          }
+          if (/^(textContent|innerText)$/.test(name) || (name === 'value' && tag === 'textarea')) {
+            if (value) inner = helper('slot', live(value));
+            continue;
+          }
+          // A select shows its value by the option that is selected, which is not known here.
+          if (name === 'value' && tag === 'select') continue;
+          const fixed = value === undefined ? '' : literal(value);
+          if (value !== undefined && isNothing(value) && !t.isBooleanLiteral(value, { value: true })) continue;
+          if (fixed !== undefined && name !== 'style' && name !== 'classList') {
+            const written = name === 'className' ? 'class' : name.startsWith('attr:') ? name.slice(5) : name;
+            const bare = value === undefined || t.isBooleanLiteral(value, { value: true });
+            write(bare ? ` ${written}` : ` ${written}="${escapeHtml(fixed, true)}"`);
+          } else hole(helper('ssrAttribute', t.stringLiteral(name), live(value ?? t.booleanLiteral(true))));
+        }
+        if (children.length === 0 && given?.value) children = [given.value];
+      }
+      if (empty) {
+        write('>');
         return;
       }
-
-      write(`<${tag}`);
-      let inner: Expression | undefined;
-      for (const attribute of attributes as Attribute[]) {
-        const { value } = attribute;
-        // What sets an element's content is written as its content, as a property or not.
-        const content =
-          /^prop:(innerHTML|textContent|innerText)$/.test(attribute.name) ||
-          (attribute.name === 'prop:value' && tag === 'textarea');
-        const name = content ? attribute.name.slice(5) : attribute.name;
-        if (LEFT_OUT.test(name) || name === 'children') continue;
-        if (name === 'innerHTML') {
-          if (value) inner = helper('ssrRaw', live(value));
-          continue;
-        }
-        if (/^(textContent|innerText)$/.test(name) || (name === 'value' && tag === 'textarea')) {
-          if (value) inner = live(value);
-          continue;
-        }
-        // A select shows its value by the option that is selected, which is not known here.
-        if (name === 'value' && tag === 'select') continue;
-        const fixed = value === undefined ? '' : literal(value);
-        if (value !== undefined && isNothing(value) && !t.isBooleanLiteral(value, { value: true })) continue;
-        if (fixed !== undefined && name !== 'style' && name !== 'classList') {
-          const written = name === 'className' ? 'class' : name.startsWith('attr:') ? name.slice(5) : name;
-          const bare = value === undefined || t.isBooleanLiteral(value, { value: true });
-          write(bare ? ` ${written}` : ` ${written}="${escapeHtml(fixed, true)}"`);
-        } else hole(helper('ssrAttribute', t.stringLiteral(name), live(value ?? t.booleanLiteral(true))));
-      }
-      write('>');
-      if (VOID.test(tag)) return;
+      // The browser inserts these without a marker: a text element's content as one value, or an
+      // element's only child. Hydration empties the element first.
+      const raw = /^(textarea|title|style|script)$/.test(tag);
+      const alone =
+        inner !== undefined || (raw ? children.some(inserted) : children.length === 1 && inserted(children[0]!));
+      write(alone ? ' data-ht>' : '>');
       if (inner) hole(inner);
-      else {
-        if (children.length === 0 && given?.value) children = [given.value];
-        for (const child of children) {
-          const text = typeof child === 'string' ? child : literal(child);
-          if (text !== undefined) write(RAW_TEXT.test(tag) ? text : escapeHtml(text));
-          else if (isNothing(child as Expression)) continue;
-          else if (t.isJSXElement(child as Expression) && !isComponent(child as Element))
-            visit(child as Element, errors);
-          else {
-            const value = childValue(file, path, child);
-            hole(RAW_TEXT.test(tag) ? helper('ssrRawText', value) : value);
-          }
+      for (const child of inner ? [] : children) {
+        const text = typeof child === 'string' ? child : literal(child);
+        if (text !== undefined) write(RAW_TEXT.test(tag) ? text : escapeHtml(text));
+        else if (!inserted(child)) {
+          if (!isNothing(child as Expression)) visit(child as Element, errors, false);
+        } else {
+          const value = childValue(file, path, child);
+          if (!alone) write('<!--[-->');
+          hole(helper(RAW_TEXT.test(tag) ? 'ssrRawText' : 'slot', value));
+          if (!alone) write('<!---->');
         }
       }
       write(`</${tag}>`);
     };
-    visit(path.node, path);
-    return helper('ssr', t.arrayExpression(strings.map((each) => t.stringLiteral(each))), ...holes);
-  }
-
-  /** Children as one value: markup when they hold elements, written by a server element. */
-  function compileChildren(file: File, path: NodePath, children: Child[], tag: string): Expression {
-    const items = children.map((child) => {
-      const value = childValue(file, path, child);
-      return RAW_TEXT.test(tag) ? call(file.helper('ssrRawText'), value) : value;
-    });
-    return items.length === 1 ? items[0]! : t.arrayExpression(items);
+    visit(path.node, path, true);
+    return call(helper('ssr', t.arrayExpression(strings.map((each) => t.stringLiteral(each)))), ...holes);
   }
 
   function spreadElement(

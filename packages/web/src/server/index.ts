@@ -148,8 +148,10 @@ function prepare(strings: TemplateStringsArray): Prepared {
  * change does not make the template, or the components in it, again.
  */
 function computeSlot(value: unknown): unknown {
+  // The items of a list, each where it stands, as the browser reads them.
+  if (Array.isArray(value)) return value.map(computeSlot);
   if (typeof value !== 'function') return value;
-  const computed = memo(() => read(value));
+  const computed = memo(() => computeSlot(read(value)));
   untrack(computed);
   return computed;
 }
@@ -183,12 +185,12 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
 }
 
 /** The server's `Dynamic` with a tag name. */
-function element(tag: string, props: Record<string, unknown>, own?: { children: unknown }): Markup {
+function element(tag: string, props: Record<string, unknown>): Markup {
   // As in the browser: never a script, whatever the name says.
   if (/^(\w+:)?script$/i.test(tag)) return new Markup(() => '');
   return new Markup(() => {
     const open = `<${tag}${attributes(props)}>`;
-    return VOID.test(tag) ? open : `${open}${content(own ? own.children : props.children)}</${tag}>`;
+    return VOID.test(tag) ? open : `${open}${content(props.children)}</${tag}>`;
   });
 }
 
@@ -202,15 +204,23 @@ export { memo, untrack } from '@brishstack/signals';
 /** Refs and directives: compiled JSX passes a component's `ref` on with this, and on the server nothing runs it. */
 export function use(): void {}
 
-/** Markup with holes: `strings` around each of `holes`, a child or the markup of another helper. */
-export function ssr(strings: readonly string[], ...holes: unknown[]): Markup {
-  const values = holes.map(computeSlot);
-  return new Markup(() => {
-    let out = strings[0]!;
-    for (let i = 0; i < values.length; i++) out += content(values[i]) + strings[i + 1]!;
-    return out;
-  });
+/**
+ * Markup with holes: `ssr(strings)(...holes)`. The template's key is taken first, before its holes
+ * are computed, as the browser takes the template first, and written after the root's tag name
+ * (between the first two strings).
+ */
+export function ssr(strings: readonly string[]): (...holes: unknown[]) => Markup {
+  const key = state.key++;
+  return (...holes) =>
+    new Markup(() => {
+      let out = `${strings[0]} data-hk="${key}"${strings[1]}`;
+      for (let i = 0; i < holes.length; i++) out += content(holes[i]) + strings[i + 2]!;
+      return out;
+    });
 }
+
+/** A child, computed where it stands in the template. */
+export const slot: (value: unknown) => unknown = computeSlot;
 
 /** One attribute whose value is known only when the code runs. */
 export function ssrAttribute(name: string, value: unknown): Markup {
@@ -238,25 +248,37 @@ const rawText = (value: unknown): string =>
       : String(value).replace(/<\/(?=(style|script))/gi, '<\\/');
 
 /**
- * An element with a spread: its attributes from `props`, its children those written in the markup
- * or, when there are none, the props' own.
+ * The attributes of an element with a spread. Unless it has children of its own (`own`), also the
+ * end of its start tag and the props' children, which the browser inserts by itself.
  */
-export function ssrElement(tag: string, props: Record<string, unknown>, ...children: unknown[]): Markup {
-  return element(tag, props, children.length > 0 ? { children: children[0] } : undefined);
+export function ssrSpread(props: Record<string, unknown>, own: boolean): Markup {
+  const children = !own && 'children' in props ? computeSlot(() => props.children) : undefined;
+  return new Markup(
+    () => attributes(props) + (own ? '' : `${children === undefined ? '' : ' data-ht'}>${content(children)}`),
+  );
 }
 
+/** One render: what it waits for, and the next template's key. */
+interface State {
+  pending: Set<PromiseLike<unknown>> | null;
+  key: number;
+}
+let state: State = { pending: null, key: 0 };
+
 /** Run `fn` as part of a server render: hooks on, effects off. */
-function rendering<T>(pending: Set<PromiseLike<unknown>> | null, fn: () => T): T {
-  const before = [hooks.html, hooks.element, serverRender.pending] as const;
+function rendering<T>(current: State, fn: () => T): T {
+  const before = [hooks.html, hooks.element, state] as const;
   hooks.html = html;
   hooks.element = element;
-  serverRender.pending = pending;
+  serverRender.pending = current.pending;
+  state = current;
   setServerRendering(true);
   try {
     return fn();
   } finally {
     setServerRendering(before[0] !== null);
-    [hooks.html, hooks.element, serverRender.pending] = before;
+    [hooks.html, hooks.element, state] = before;
+    serverRender.pending = state.pending;
   }
 }
 
@@ -276,7 +298,7 @@ function write(view: unknown): string {
 
 /** The HTML of what `fn` renders now. A `Suspense` still waiting shows its fallback. */
 export function renderToString(fn: () => Renderable): string {
-  return rendering(null, () =>
+  return rendering({ pending: null, key: 0 }, () =>
     createRoot((dispose) => {
       try {
         return write(fn());
@@ -299,9 +321,10 @@ export interface AsyncOptions {
  */
 export async function renderToStringAsync(fn: () => Renderable, options: AsyncOptions = {}): Promise<string> {
   const pending = new Set<PromiseLike<unknown>>();
+  const current: State = { pending, key: 0 };
   const deadline = Date.now() + (options.timeout ?? 10_000);
   let dispose!: () => void;
-  const view = rendering(pending, () =>
+  const view = rendering(current, () =>
     createRoot((done) => {
       dispose = done;
       return fn();
@@ -310,7 +333,7 @@ export async function renderToStringAsync(fn: () => Renderable, options: AsyncOp
   try {
     for (;;) {
       // Reading the view makes what is ready, which may start more requests.
-      const html = rendering(pending, () => write(view));
+      const html = rendering(current, () => write(view));
       const left = deadline - Date.now();
       if (pending.size === 0 || left <= 0) return html;
       const waiting = [...pending];

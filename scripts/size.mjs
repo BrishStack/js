@@ -109,3 +109,11 @@ for (const name of EXTRAS) {
 // The async entry of @brishstack/js (resources, boundaries, lazy): at most 1.5 KB on top of core+DOM.
 const withAsync = await measure([...coreDomEntries, 'packages/core/dist/async/index.js']);
 gate('js/async on top of core+DOM', withAsync.bytes - coreDom.bytes, limit('SIZE_MAX_EXTRA', 1536), withAsync.inputs);
+// Hydration (@brishstack/web/hydrate): at most 1.5 KB on top of core+DOM.
+const withHydrate = await measure([...coreDomEntries, 'packages/web/dist/hydrate.js']);
+gate(
+  'web/hydrate on top of core+DOM',
+  withHydrate.bytes - coreDom.bytes,
+  limit('SIZE_MAX_EXTRA', 1536),
+  withHydrate.inputs,
+);

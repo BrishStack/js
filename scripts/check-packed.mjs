@@ -79,6 +79,7 @@ try {
     '@brishstack/web',
     '@brishstack/web/html',
     '@brishstack/web/server',
+    '@brishstack/web/hydrate',
     '@brishstack/compiler',
     '@brishstack/compiler/vite',
     '@brishstack/compiler/esbuild',

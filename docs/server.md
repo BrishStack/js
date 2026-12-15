@@ -52,8 +52,33 @@ text, and the text of `<style>` and `<script>` unescaped, with an end tag in it 
 - **`Dynamic` renders its element or component**, and never a `<script>`.
 - Concurrent async renders do not share state.
 
+## Hydration
+
+`hydrate` takes over the HTML instead of building the page again: the server's elements stay, with
+what a user typed and the focus, and the browser adds the listeners and what changes.
+
+```jsx
+// server
+const html = renderToString(() => <App />);
+// page: <div id="app">${html}</div>
+
+// browser
+import { hydrate } from '@brishstack/web/hydrate';
+hydrate(() => <App />, document.getElementById('app'));
+```
+
+The server marks each JSX template (`data-hk`) and the places the browser fills in (`<!--[-->`,
+`data-ht`); `hydrate` removes the marks. The browser makes the text, lists and branches again, and
+any element that does not match its template, so the page always ends as `render` would make it.
+
+- Elements are moved back into place, so an `<iframe>` among them reloads.
+- Content that waits for a resource is not sent to the browser yet: render with `renderToString`,
+  so the server and the browser both show the `Suspense` fallback. After `renderToStringAsync` the
+  browser shows the fallback again until its own request settles.
+- `html` templates are made again in the browser; the JSX inside them is taken over.
+
 ## Not yet
 
-- Hydration: the browser still renders the page itself. Render on the server for the first paint
-  and for search engines, then render again in the browser.
+- Sending resource data to the browser with the HTML.
+- Hydration of `html` templates.
 - Streaming.

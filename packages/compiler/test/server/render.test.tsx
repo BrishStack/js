@@ -6,11 +6,34 @@
 import { createContext, For, onMount, Show, signal, useContext } from '@brishstack/js';
 import { ErrorBoundary, resource, Suspense } from '@brishstack/js/async';
 import { Dynamic, Portal, type Renderable } from '@brishstack/web';
-import { renderToString, renderToStringAsync } from '@brishstack/web/server';
+import * as server from '@brishstack/web/server';
 import { expect, test } from 'vitest';
+
+// The page without what hydration reads (keys, markers): one test below checks those.
+const plain = (html: string) => html.replace(/ data-hk="\d+"| data-ht|<!--\[-->|<!---->/g, '');
+const renderToString = (fn: () => Renderable) => plain(server.renderToString(fn));
+const renderToStringAsync = async (fn: () => Renderable) => plain(await server.renderToStringAsync(fn));
 
 test('there is no DOM here', () => {
   expect(typeof (globalThis as { document?: unknown }).document).toBe('undefined');
+});
+
+test('marks what hydration needs: template keys, inserted places, elements the browser fills', () => {
+  const [n] = signal(1);
+  const Item = (props: { label: string }) => <li>{props.label}</li>;
+  expect(
+    server.renderToString(() => (
+      <ul title="t">
+        <Item label="a" />
+        <li>
+          {n()} and {n()}
+        </li>
+        <li>static</li>
+      </ul>
+    )),
+  ).toBe(
+    '<ul data-hk="0" title="t"><!--[--><li data-hk="1" data-ht>a</li><!----><li><!--[-->1<!----> and <!--[-->1<!----></li><li>static</li></ul>',
+  );
 });
 
 test('static markup, entities, booleans and void elements', () => {

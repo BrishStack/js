@@ -15,7 +15,7 @@ A fine-grained reactive UI library for the BrishStack frontend stack, as four pa
 Milestones 1 (the reactive core and the store), 2 (the DOM layer), 3 (the compiler) and 4 (async) are done. The packages are **not released yet**.
 In development, add the `development` export condition for warnings about common mistakes (Vite does
 that in its dev server); without it, builds hold none.
-Server rendering of `html` templates and JSX is in progress ([guide](docs/server.md)); hydration comes next.
+Server rendering of `html` templates and JSX, and hydration of JSX, are in progress ([guide](docs/server.md)).
 
 On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about 4.5 times faster than solid-js 2.0.5 (geometric mean, Node 26, Apple M1).
 These are micro-benchmarks of signals, memos and effects, not a measure of page-level performance.

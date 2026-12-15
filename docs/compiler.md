@@ -66,7 +66,6 @@ flips between truthy and falsy.
 
 ## Limits
 
-- The browser renders a server-rendered page again: hydration is a later milestone.
 - `bsc` writes ES modules and refuses CommonJS sources.
 - A component whose root is `<a>`, `<title>`, `<style>`, `<script>` or `<font>` makes an HTML element, also inside SVG.
 - `{...spread}` of a function call on a component is read once.

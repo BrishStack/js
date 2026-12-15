@@ -3,6 +3,15 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import brishstack from './packages/compiler/src/vite.ts';
 
+// A module imported with `?server` is compiled for the server, so a browser test can render the
+// same app on both sides (the hydration tests).
+const compiler = brishstack();
+const jsx = {
+  ...compiler,
+  transform: (code: string, id: string, options?: { ssr?: boolean }) =>
+    compiler.transform(code, id, id.includes('?server') ? { ssr: true } : options),
+};
+
 // Tests run against the sources, so no build is needed. Exact matches: a plain string alias
 // would also catch the subpaths.
 const source = (path: string) => fileURLToPath(new URL(`./packages/${path}`, import.meta.url));
@@ -22,6 +31,7 @@ const alias = Object.entries({
   '@brishstack/web': 'web/src/index.ts',
   '@brishstack/web/html': 'web/src/html/index.ts',
   '@brishstack/web/server': 'web/src/server/index.ts',
+  '@brishstack/web/hydrate': 'web/src/hydrate.ts',
 }).map(([name, path]) => ({ find: new RegExp(`^${name}$`), replacement: source(path) }));
 
 // Three projects:
@@ -32,7 +42,7 @@ const alias = Object.entries({
 // (it needs `npx playwright install chromium firefox webkit` once).
 export default defineConfig({
   // Compiles the JSX of the test files with the compiler's own plugin.
-  plugins: [brishstack()],
+  plugins: [jsx],
   resolve: { alias },
   test: {
     coverage: {
