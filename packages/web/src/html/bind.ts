@@ -9,6 +9,7 @@ import { addEventListener, DELEGATED, delegateEvents, type EventHandler, use } f
 import { insert } from '../dom/insert.js';
 import { spread } from '../dom/spread.js';
 import type { Renderable } from '@brishstack/js';
+import { ssr } from '../ssr.js';
 import { compile } from './parse.js';
 
 type Tag = (strings: TemplateStringsArray, ...values: unknown[]) => Renderable;
@@ -106,6 +107,7 @@ function read(value: unknown): unknown {
 
 function tag(namespace?: 'svg' | 'mathml'): Tag {
   return (strings, ...values) => {
+    if (ssr.html) return ssr.html(strings, values) as Renderable;
     let template = cache.get(strings);
     if (!template) cache.set(strings, (template = prepare(strings, namespace)));
     const { content, bindings, top } = template;

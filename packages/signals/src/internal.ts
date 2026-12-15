@@ -14,3 +14,4 @@ export {
 export type { OwnerNode, SourceNode } from './core/types.js';
 export { $TRACK } from './track.js';
 export { DEV } from './env.js';
+export { serverRendering, setServerRendering } from './server.js';

@@ -8,6 +8,7 @@ test('every entry imports without a DOM', async () => {
   const entries = await Promise.all([
     import('@brishstack/web'),
     import('@brishstack/web/html'),
+    import('@brishstack/web/server'),
     import('@brishstack/signals'),
     import('@brishstack/signals/internal'),
     import('@brishstack/js'),

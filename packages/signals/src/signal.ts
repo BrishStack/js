@@ -8,6 +8,7 @@ import {
   untrack as untrackNode,
   writeSource,
 } from './core/runtime.js';
+import { serverRendering } from './server.js';
 import type { Accessor, Signal } from './types.js';
 
 export interface SignalOptions<T> {
@@ -31,6 +32,7 @@ export function memo<T>(fn: () => T, options?: SignalOptions<T>): Accessor<T> {
 
 /** A user effect: runs after the outermost root or batch (immediately at top level) and again after its dependencies change. Returns dispose. */
 export function effect(fn: () => void): () => void {
+  if (serverRendering) return () => {};
   const node = createComputationNode(fn, false);
   return () => disposeNode(node);
 }

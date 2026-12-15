@@ -1,5 +1,6 @@
 import { onCleanup, renderEffect, untrack, useContext } from '@brishstack/signals';
 import { HOST } from './dom/events.js';
+import { ssr } from './ssr.js';
 import { insert } from './dom/insert.js';
 import type { Renderable } from '@brishstack/js';
 import { BoundaryContext, live } from '@brishstack/js/internal';
@@ -14,6 +15,8 @@ import { BoundaryContext, live } from '@brishstack/js/internal';
  * document needs `delegateEvents(names, doc)`. The wrapper is HTML, so an SVG `mount` renders nothing.
  */
 export function Portal(props: { mount?: Node | undefined; children: Renderable }): Renderable {
+  // Its content belongs elsewhere on the page: on a server, it is left out.
+  if (ssr.html) return undefined;
   // Returned in the Portal's place: its parent is where delegated events go on to.
   const marker = document.createTextNode('');
   const wrapper = document.createElement('div') as HTMLDivElement & { [HOST]?: Node };

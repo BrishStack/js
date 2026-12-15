@@ -78,6 +78,7 @@ try {
     '@brishstack/store/persist',
     '@brishstack/web',
     '@brishstack/web/html',
+    '@brishstack/web/server',
     '@brishstack/compiler',
     '@brishstack/compiler/vite',
     '@brishstack/compiler/esbuild',

@@ -21,6 +21,7 @@ const alias = Object.entries({
   '@brishstack/store/devtools': 'store/src/devtools.ts',
   '@brishstack/web': 'web/src/index.ts',
   '@brishstack/web/html': 'web/src/html/index.ts',
+  '@brishstack/web/server': 'web/src/server/index.ts',
 }).map(([name, path]) => ({ find: new RegExp(`^${name}$`), replacement: source(path) }));
 
 // Three projects:
@@ -55,6 +56,8 @@ export default defineConfig({
           name: 'node',
           include: [
             'packages/{signals,core,store}/test/**/*.test.ts',
+            // Server rendering runs here, where there is no DOM.
+            'packages/web/test/server/**/*.test.ts',
             'packages/compiler/test/*.test.ts',
             'tests/**/*.test.ts',
           ],
@@ -76,6 +79,7 @@ export default defineConfig({
           name: 'browser',
           // The DOM-layer unit tests run in real browsers too, beside the browser-only ones.
           include: ['packages/web/test/**/*.test.ts', 'packages/compiler/test/runtime/*.test.tsx'],
+          exclude: ['packages/web/test/server/**'],
           browser: {
             enabled: true,
             headless: true,

@@ -1,4 +1,5 @@
 import { DEV } from '@brishstack/signals/internal';
+import { ssr } from './ssr.js';
 import { splitProps } from '@brishstack/js';
 import { memo, untrack } from '@brishstack/signals';
 import { createComponent } from '@brishstack/js';
@@ -61,6 +62,7 @@ export function Dynamic<P extends object>(
     if (typeof tag === 'function') return createComponent(tag, rest);
     return untrack(() => {
       if (!tag) return null;
+      if (ssr.element) return ssr.element(tag, rest as Record<string, unknown>) as Renderable;
       let el: Element =
         tag === 'math'
           ? document.createElementNS('http://www.w3.org/1998/Math/MathML', tag)

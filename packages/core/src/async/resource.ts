@@ -12,6 +12,7 @@ import {
   useContext,
   type Accessor,
 } from '@brishstack/signals';
+import { serverRender } from './server.js';
 import { BoundaryContext, type Boundary } from './suspense-context.js';
 
 export type ResourceState = 'unresolved' | 'pending' | 'ready' | 'refreshing' | 'errored';
@@ -146,6 +147,7 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
       succeed(result);
       return;
     }
+    serverRender.pending?.add(result as PromiseLike<unknown>);
     (result as PromiseLike<unknown>).then(
       (done) => current === request && succeed(done),
       (failure) => current === request && fail(failure),

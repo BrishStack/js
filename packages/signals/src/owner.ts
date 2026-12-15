@@ -1,6 +1,7 @@
 import { createOwnerNode, dispatchError } from './core/ownership.js';
 import { getOwnerNode, queueMount, runRoot, setOwnerNode } from './core/runtime.js';
 import type { OwnerNode } from './core/types.js';
+import { serverRendering } from './server.js';
 import type { Context, Owner } from './types.js';
 
 export function createRoot<T>(fn: (dispose: () => void) => T, options?: { prefix?: string }): T {
@@ -45,6 +46,7 @@ export function onCleanup(fn: () => void): void {
 }
 
 export function onMount(fn: () => void | (() => void)): void {
+  if (serverRendering) return;
   queueMount(getOwnerNode(), fn);
 }
 
