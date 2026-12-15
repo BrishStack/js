@@ -58,7 +58,7 @@ jobs:
   browser:
     name: Browsers (Chromium, Firefox, WebKit)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       # Playwright's image has the three browsers and their system packages; installing those on the
       # runner stalled on the Ubuntu mirror. The tag must match the `playwright` version in package.json.
@@ -67,6 +67,8 @@ jobs:
       - uses: actions/checkout@v7
       # A step of its own, not a job `container:`, so a stalled download is cut off and tried again.
       - name: Pull the Playwright image
+        id: image
+        continue-on-error: true
         run: |
           for attempt in 1 2 3; do
             timeout 180 docker pull --quiet "$IMAGE" && exit 0
@@ -75,9 +77,22 @@ jobs:
           exit 1
       # HOME: Firefox refuses to start when it is owned by another user than the one running it.
       - name: Run the browser tests in the image
+        if: steps.image.outcome == 'success'
         run: |
           docker run --rm --ipc=host --env HOME=/root --env CI --volume "$PWD":/work --workdir /work "$IMAGE" \
             bash -c 'npm ci && npm run test:browser'
+      # The registry and the Ubuntu mirror have each stalled, though not together.
+      - uses: actions/setup-node@v7
+        if: steps.image.outcome == 'failure'
+        with:
+          node-version: 24
+          cache: npm
+      - name: Run the browser tests on the runner instead
+        if: steps.image.outcome == 'failure'
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium firefox webkit
+          npm run test:browser
 
   check:
     name: Lint and format (Biome)
