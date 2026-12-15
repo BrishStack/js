@@ -58,7 +58,9 @@ try {
   run('npm', ['pack', '--workspace', 'packages', '--pack-destination', temp], root);
   const tarballs = globSync('*.tgz', { cwd: temp }).map((file) => join(temp, file));
   write('package.json', JSON.stringify({ name: 'app', private: true, type: 'module' }));
-  run('npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', ...tarballs], app);
+  // Not --prefer-offline: cached metadata older than a dependency's latest release makes npm report
+  // that a version that exists does not (ETARGET), whenever Babel or another dependency publishes.
+  run('npm', ['install', '--no-audit', '--no-fund', ...tarballs], app);
 
   // Two engines would break reactivity between the packages.
   const engines = globSync('**/@brishstack/signals/package.json', { cwd: join(app, 'node_modules') });
