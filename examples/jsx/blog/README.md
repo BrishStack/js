@@ -15,6 +15,7 @@ npm install
 npm run build        # dist/client for the browser, dist/server for the server
 npm start            # then open http://localhost:3000/
 npm test
+npm run test:e2e     # after a build: the page in Chromium, Firefox and WebKit (npx playwright install)
 ```
 
 Until the `@brishstack` packages are released on npm, run it from a clone of

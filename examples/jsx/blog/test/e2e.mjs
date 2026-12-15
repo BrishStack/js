@@ -1,0 +1,83 @@
+// The built app in Chromium, Firefox and WebKit: the page the server sends is taken over, not made
+// again. Run `npm run build` first; it needs Playwright's browsers (`npx playwright install`).
+//
+//   npm run test:e2e
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium, firefox, webkit } from 'playwright';
+
+const port = 3000 + Math.floor(Math.random() * 1000);
+const url = `http://localhost:${port}/`;
+const server = spawn(process.execPath, ['server.mjs'], {
+  cwd: fileURLToPath(new URL('..', import.meta.url)),
+  env: { ...process.env, PORT: String(port) },
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
+await new Promise((resolve, reject) => {
+  server.stdout.on('data', resolve);
+  server.on('exit', () => reject(new Error('the server stopped: run npm run build first')));
+});
+
+let failed = false;
+try {
+  for (const type of [chromium, firefox, webkit]) {
+    const browser = await type.launch();
+    try {
+      const page = await browser.newPage();
+      const api = [];
+      const errors = [];
+      page.on('request', (request) => new URL(request.url()).pathname.startsWith('/api') && api.push(request.url()));
+      page.on('pageerror', (error) => errors.push(String(error)));
+      // Hold the script back, mark the server's elements and type, then let it hydrate.
+      let release;
+      const held = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route('**/assets/*.js', async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(url, { waitUntil: 'commit' });
+      await page.waitForSelector('article h2');
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll('h1, input, article, h2, button')) el.dataset.mark = 'server';
+        const input = document.querySelector('input');
+        input.value = 'take';
+        input.focus();
+      });
+      release();
+      await page.waitForFunction(() => !document.querySelector('[data-hk], [data-ht], script[data-bs-data]'));
+      const state = await page.evaluate(() => ({
+        replaced: [...document.querySelectorAll('h1, input, article, h2, button')]
+          .filter((el) => el.dataset.mark !== 'server')
+          .map((el) => el.localName),
+        elements: document.querySelectorAll('article').length,
+        typed: document.querySelector('input').value,
+        focused: document.activeElement?.localName,
+      }));
+      assert.deepEqual(state.replaced, [], 'every server element is kept');
+      assert.equal(state.elements, 3);
+      assert.equal(state.typed, 'take', 'what was typed before hydration stays');
+      assert.equal(state.focused, 'input', 'the focus stays');
+      // Live afterwards: search and likes.
+      await page.fill('input', 'fetched');
+      assert.deepEqual(await page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Fetched once']);
+      await page.fill('input', '');
+      await page.click('article button');
+      await page.click('article button');
+      assert.equal(await page.textContent('article button'), 'Like (2)');
+      assert.deepEqual(api, [], 'the posts came with the page');
+      assert.deepEqual(errors, []);
+      console.log(`PASS  ${type.name()}`);
+    } catch (error) {
+      failed = true;
+      console.log(`FAIL  ${type.name()}: ${error.message}`);
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  server.kill();
+}
+process.exitCode = failed ? 1 : 0;

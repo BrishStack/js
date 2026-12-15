@@ -73,7 +73,7 @@ jobs:
       - run: npm run build --workspaces --if-present
 
   browser:
-    name: Browsers (Chromium, Firefox, WebKit)
+    name: Browsers (Chromium, Firefox, WebKit), and the server-rendered example in each
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -97,7 +97,7 @@ jobs:
         if: steps.image.outcome == 'success'
         run: |
           docker run --rm --ipc=host --env HOME=/root --env CI --volume "$PWD":/work --workdir /work "$IMAGE" \
-            bash -c 'npm ci && npm run test:browser'
+            bash -c 'npm ci && npm run test:browser && npm run build && npm run build --workspace examples/jsx/blog && npm run test:e2e --workspace examples/jsx/blog'
       # The registry and the Ubuntu mirror have each stalled, though not together.
       - uses: actions/setup-node@v7
         if: steps.image.outcome == 'failure'
@@ -110,6 +110,9 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium firefox webkit
           npm run test:browser
+          npm run build
+          npm run build --workspace examples/jsx/blog
+          npm run test:e2e --workspace examples/jsx/blog
 
   check:
     name: Lint and format (Biome)
