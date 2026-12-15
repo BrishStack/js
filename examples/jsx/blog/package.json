@@ -1,0 +1,25 @@
+{
+  "name": "brishstack-example-jsx-blog",
+  "private": true,
+  "description": "Blog: a BrishStack example rendered on the server and hydrated in the browser, written with JSX.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server",
+    "start": "node server.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@brishstack/js": "0.0.0",
+    "@brishstack/signals": "0.0.0",
+    "@brishstack/web": "0.0.0"
+  },
+  "devDependencies": {
+    "@brishstack/compiler": "0.0.0",
+    "@brishstack/tsconfig": "^0.1.1",
+    "happy-dom": "21.0.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vitest": "5.1.2"
+  }
+}

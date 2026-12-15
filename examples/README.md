@@ -11,6 +11,7 @@ copy one anywhere and it runs.
 | Tea shop | `defineStore`, derived values, devtools with time travel, a `Portal` dialog | [html/cart](html/cart/) | [jsx/cart](jsx/cart/) |
 | Sign up | every kind of input, validation, an async name check, `asyncAction` | [html/signup](html/signup/) | [jsx/signup](jsx/signup/) |
 | People | sorting, filtering, paging and selection over a thousand rows | [html/grid](html/grid/) | [jsx/grid](jsx/grid/) |
+| Blog | rendered on a Node server and hydrated, its posts sent with the page (`resource` `key`) | | [jsx/blog](jsx/blog/) |
 
 ## Running one
 
@@ -20,6 +21,7 @@ In its folder:
 npm install
 npm start          # html examples: serves the page at http://localhost:4173/
 npm run dev        # JSX examples: Vite's dev server
+npm run build && npm start   # the server-rendered blog: http://localhost:3000/
 npm test
 ```
 
