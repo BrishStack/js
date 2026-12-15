@@ -1,11 +1,10 @@
 import { For } from '@brishstack/js';
 import { render } from '@brishstack/web';
 import { PeopleTable } from './components/table.js';
-import { DEPARTMENTS, makePeople, type Person } from './people.js';
-import { createTable } from './state/table.js';
+import { DEPARTMENTS } from './people.js';
+import { table } from './state/table.js';
 
-function App(props: { people: Person[] }) {
-  const table = createTable(props.people);
+function App() {
   return (
     <>
       <h1>People</h1>
@@ -30,7 +29,7 @@ function App(props: { people: Person[] }) {
           Remove {table.selectedCount()} selected
         </button>
       </div>
-      <PeopleTable table={table} />
+      <PeopleTable />
       <nav class="pager">
         <button type="button" disabled={table.page() === 1} onClick={() => table.goTo(table.page() - 1)}>
           Previous
@@ -46,7 +45,7 @@ function App(props: { people: Person[] }) {
   );
 }
 
-/** Render the table into `root`, with `people` (a thousand made-up ones by default). */
-export function mount(root: Element, options: { people?: Person[] } = {}) {
-  return render(() => <App people={options.people ?? makePeople()} />, root);
+/** Render the table into `root`. Returns a function that removes it. */
+export function mount(root: Element) {
+  return render(() => <App />, root);
 }

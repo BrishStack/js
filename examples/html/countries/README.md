@@ -10,4 +10,4 @@ npm run build
 node examples/serve.mjs   # then open http://localhost:4173/examples/html/countries/
 ```
 
-`npm test` and `npm run test:browser` run [its tests](test/app.test.js).
+`npm test` runs [its tests](test/app.test.js).

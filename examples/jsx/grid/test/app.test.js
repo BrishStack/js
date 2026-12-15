@@ -1,13 +1,17 @@
-import { afterEach, expect, test } from 'vitest';
-import { mount } from '../src/app.tsx';
-import { makePeople } from '../src/people.ts';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 let dispose;
 let root;
 
-function start() {
+beforeEach(() => {
+  // The state lives in modules: each test loads them anew.
+  vi.resetModules();
+});
+
+async function start() {
+  const { mount } = await import('../src/app.tsx');
   root = document.body.appendChild(document.createElement('div'));
-  dispose = mount(root, { people: makePeople() });
+  dispose = mount(root);
 }
 
 afterEach(() => {
@@ -27,16 +31,16 @@ function input(selector, value, type = 'input') {
   element.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
-test('shows the first page of a thousand people', () => {
-  start();
+test('shows the first page of a thousand people', async () => {
+  await start();
   expect(rows()).toHaveLength(25);
   expect(column(1).slice(0, 3)).toEqual(['1', '2', '3']);
   expect([status(), pageInfo()]).toEqual(['1000 people', 'Page 1 of 40']);
   expect(button('Previous').disabled).toBe(true);
 });
 
-test('sorts by a column and back, moving rows instead of making them again', () => {
-  start();
+test('sorts by a column and back, moving rows instead of making them again', async () => {
+  await start();
   button('Salary').click();
   const salaries = column(4).map((text) => Number(text.replace(/\D/g, '')));
   expect(salaries).toEqual([...salaries].sort((a, b) => a - b));
@@ -52,8 +56,8 @@ test('sorts by a column and back, moving rows instead of making them again', () 
   expect(rows().every((tr) => before.get(tr.children[1].textContent) === tr)).toBe(true);
 });
 
-test('filters by name and department, starting again from the first page', () => {
-  start();
+test('filters by name and department, starting again from the first page', async () => {
+  await start();
   button('Next').click();
   expect(pageInfo()).toBe('Page 2 of 40');
   input('input[type=search]', 'ada');
@@ -66,8 +70,8 @@ test('filters by name and department, starting again from the first page', () =>
   expect([rows().length, pageInfo()]).toEqual([0, 'Page 1 of 1']);
 });
 
-test('selects rows, a whole page, and removes them', () => {
-  start();
+test('selects rows, a whole page, and removes them', async () => {
+  await start();
   const boxes = () => rows().map((tr) => tr.querySelector('input'));
   boxes()[0].click();
   boxes()[1].click();
@@ -81,8 +85,8 @@ test('selects rows, a whole page, and removes them', () => {
   expect([status(), column(1)[0], button('Remove 0 selected').disabled]).toEqual(['975 people', '26', true]);
 });
 
-test('pages forwards and back, and stops at the ends', () => {
-  start();
+test('pages forwards and back, and stops at the ends', async () => {
+  await start();
   for (let i = 0; i < 39; i++) button('Next').click();
   expect([pageInfo(), rows().length, button('Next').disabled]).toEqual(['Page 40 of 40', 25, true]);
   button('Previous').click();

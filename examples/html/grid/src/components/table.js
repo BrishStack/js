@@ -1,5 +1,6 @@
 import { For } from '@brishstack/js';
 import { html, live } from '@brishstack/web/html';
+import { table } from '../state/table.js';
 
 const COLUMNS = [
   ['id', '#'],
@@ -10,7 +11,7 @@ const COLUMNS = [
 ];
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
-export function PeopleTable({ table }) {
+export function PeopleTable() {
   const ariaSort = (key) => () =>
     table.sort().key === key ? (table.sort().direction === 1 ? 'ascending' : 'descending') : 'none';
   const onPage = () => table.rows().filter((person) => table.selected[person.id]).length;

@@ -10,4 +10,4 @@ npm run build
 npx vite examples/jsx/countries
 ```
 
-`npm test` and `npm run test:browser` run [its tests](test/app.test.js).
+`npm test` runs [its tests](test/app.test.js).

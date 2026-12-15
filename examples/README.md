@@ -3,6 +3,19 @@
 Each app is written twice, with `html` templates (no build step) and in JSX (compiled with Vite).
 Each one stands alone, with its own source, styles and tests.
 
+## How they are built
+
+- **State lives in modules.** Each app keeps its stores and signals in `src/state/`. A component
+  imports what it needs, and so do the state modules themselves: the server (`src/api.js`), the
+  storage (`src/lib/storage.js`) and settings such as the search delay (`src/config.js`).
+  `mount(root)` only places the app.
+- **State that one component alone uses stays in it**, such as whether the cart's history panel
+  is open.
+- **Tests replace modules, not arguments.** Each test file swaps the server, storage or settings
+  with `vi.mock`, and loads the app anew for each test with `vi.resetModules()`. Because real
+  browsers keep modules between tests, the examples' tests run in happy-dom. The pages are also
+  checked by hand in a browser.
+
 | App | Shows | `html` | JSX |
 |---|---|---|---|
 | Todos | stores, `For`, saving with `persisted` | [html/todos](html/todos/) | [jsx/todos](jsx/todos/) |
@@ -18,7 +31,7 @@ node examples/serve.mjs            # html: open http://localhost:4173/examples/h
 npx vite examples/jsx/<app>        # JSX
 ```
 
-`npm test` and `npm run test:browser` run every example's tests.
+`npm test` runs every example's tests.
 
 ## What writing them showed
 
@@ -30,5 +43,5 @@ npx vite examples/jsx/<app>        # JSX
 | For a retry to fetch again, the resource has to be made inside the `ErrorBoundary` | Noted in the countries example; worth saying in the async guide |
 | `For` keeps rows by identity: derived objects are rebuilt rows | The cart lists the store's items, not joined copies |
 | An action that calls another action inside `defineStore` is not logged by devtools | Call the setter, or accept the shorter log |
-| A form whose validation needs a resource, and a resource that needs a form value, depend on each other | The signup example keeps the name in a signal of its own |
+| A form whose validation needs a resource, and a resource that needs a form value, depend on each other | With the state in modules the name check reads the form's value directly: no extra signal |
 | A page without a bundler maps ten module names | A single-file browser build is still wanted |

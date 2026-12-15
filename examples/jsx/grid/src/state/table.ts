@@ -1,13 +1,14 @@
-// What the table shows and the only code that changes it. No markup here.
+// What the table shows and the only code that changes it. Components import `table` from here.
 import { batch, memo, signal } from '@brishstack/js';
 import { store } from '@brishstack/store';
+import { makePeople } from '../people.js';
 import type { Person } from '../people.js';
 
 export type Key = keyof Person;
 
 export const PAGE_SIZE = 25;
 
-export function createTable(initial: Person[]) {
+function createTable(initial: Person[]) {
   const [people, setPeople] = signal(initial);
   const [query, setQueryRaw] = signal('');
   const [department, setDepartmentRaw] = signal('');
@@ -77,4 +78,4 @@ export function createTable(initial: Person[]) {
   };
 }
 
-export type Table = ReturnType<typeof createTable>;
+export const table = createTable(makePeople());

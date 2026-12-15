@@ -29,8 +29,7 @@ node examples/serve.mjs       # then open the address it prints
 A page without a bundler asks for dozens of modules at once. `python3 -m http.server` drops some of
 those requests now and then, which leaves the page blank.
 
-`npm test` and `npm run test:browser` run
-[its tests](test/app.test.js).
+`npm test` runs [its tests](test/app.test.js).
 
 ## What writing it showed
 
