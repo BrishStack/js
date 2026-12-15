@@ -42,10 +42,10 @@ test('the server marks templates and the places that change', () => {
 
 test('takes over the server elements, and the page is what the browser would render', () => {
   serve(props);
-  const before = [...host.querySelectorAll('main, h1, button, ul, li, b, input, textarea, section, span')];
+  const before = [...host.querySelectorAll('main, h1, button, ul, li, b, em, input, textarea, section, span')];
   dispose = hydrate(() => <App {...props} />, host);
   expect(page()).toBe(rendered(props));
-  const after = [...host.querySelectorAll('main, h1, button, ul, li, b, input, textarea, section, span')];
+  const after = [...host.querySelectorAll('main, h1, button, ul, li, b, em, input, textarea, section, span')];
   expect(after).toHaveLength(before.length);
   after.forEach((el, i) => {
     expect(el).toBe(before[i]);

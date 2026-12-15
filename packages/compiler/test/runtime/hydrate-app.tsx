@@ -1,7 +1,7 @@
 // biome-ignore-all lint/a11y: elements to compile, not to be used.
 // Compiled twice by the tests: for the browser, and for the server when imported with `?server`.
 import { createContext, For, Show, signal, useContext } from '@brishstack/js';
-import { Portal } from '@brishstack/web';
+import { Dynamic, Portal } from '@brishstack/web';
 
 const Theme = createContext('light');
 
@@ -34,6 +34,9 @@ export function App(props: { name: string; items: string[]; start?: number }) {
         <Portal>
           <p class="away">portal</p>
         </Portal>
+        <Dynamic component="aside">
+          <em>{props.name}</em>
+        </Dynamic>
         <input name="field" />
         <textarea value={props.name} />
         <div innerHTML={`<i>${props.items.length}</i>`} />

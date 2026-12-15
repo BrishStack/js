@@ -188,9 +188,11 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
 function element(tag: string, props: Record<string, unknown>): Markup {
   // As in the browser: never a script, whatever the name says.
   if (/^(\w+:)?script$/i.test(tag)) return new Markup(() => '');
+  // Computed now, as the browser inserts them: their templates take keys in the browser's order.
+  const children = computeSlot(() => props.children);
   return new Markup(() => {
     const open = `<${tag}${attributes(props)}>`;
-    return VOID.test(tag) ? open : `${open}${content(props.children)}</${tag}>`;
+    return VOID.test(tag) ? open : `${open}${content(children)}</${tag}>`;
   });
 }
 
