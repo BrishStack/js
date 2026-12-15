@@ -80,8 +80,9 @@ jobs:
       # Server rendering is supported on Node.js, Bun and Deno: the built blog renders in each.
       # Both come from their makers' npm packages (no third-party actions).
       - run: npm install --global bun@1 deno@2
-      # npm 12 runs no install scripts by default, and Bun's downloads the program.
-      - run: node "$(npm root --global)/bun/install.js"
+      # npm 12 runs no install scripts by default, and Bun's downloads the program. It must run
+      # from its own folder.
+      - run: cd "$(npm root --global)/bun" && node install.js
       - run: npm run test:runtimes --workspace examples/jsx/blog
 
   browser:
