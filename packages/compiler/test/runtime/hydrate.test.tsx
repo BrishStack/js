@@ -4,9 +4,9 @@ import { render } from '@brishstack/web';
 import { hydrate } from '@brishstack/web/hydrate';
 import { renderToString, renderToStringAsync } from '@brishstack/web/server';
 import { afterEach, expect, test } from 'vitest';
-import { App, Profile } from './hydrate-app.js';
+import { App, Feed, Profile } from './hydrate-app.js';
 // @ts-expect-error: the same module, compiled for the server (see vitest.config.ts).
-import { App as ServerApp, Profile as ServerProfile } from './hydrate-app.js?server';
+import { App as ServerApp, Feed as ServerFeed, Profile as ServerProfile } from './hydrate-app.js?server';
 
 type Props = Parameters<typeof App>[0];
 const host = document.body.appendChild(document.createElement('div'));
@@ -145,4 +145,15 @@ test('a resource without a key is fetched again in the browser', async () => {
   );
   expect(calls).toBe(1);
   expect(host.innerHTML).toBe('<p>loading</p>');
+});
+
+test('content that arrived in a later pass on the server is taken over too', async () => {
+  host.innerHTML = await renderToStringAsync(() => <ServerFeed load={async () => ['a', 'b']} />);
+  const before = [...host.querySelectorAll('section, article, footer')];
+  dispose = hydrate(() => <Feed load={() => new Promise(() => {})} />, host);
+  const after = [...host.querySelectorAll('section, article, footer')];
+  expect(after).toHaveLength(4);
+  after.forEach((el, i) => {
+    expect(el).toBe(before[i]);
+  });
 });

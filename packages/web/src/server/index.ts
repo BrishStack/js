@@ -188,7 +188,7 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
 function element(tag: string, props: Record<string, unknown>): Markup {
   // As in the browser: never a script, whatever the name says.
   if (/^(\w+:)?script$/i.test(tag)) return new Markup(() => '');
-  // Computed now, as the browser inserts them: their templates take keys in the browser's order.
+  // Computed now, as the browser inserts them: inside the boundaries around the element.
   const children = computeSlot(() => props.children);
   return new Markup(() => {
     const open = `<${tag}${attributes(props)}>`;
@@ -207,15 +207,14 @@ export { memo, untrack } from '@brishstack/signals';
 export function use(): void {}
 
 /**
- * Markup with holes: `ssr(strings)(...holes)`. The template's key is taken first, before its holes
- * are computed, as the browser takes the template first, and written after the root's tag name
- * (between the first two strings).
+ * Markup with holes: `ssr(strings)(...holes)`. The template's key is written after the root's tag
+ * name (between the first two strings), numbered as the page is written: in the order of the page,
+ * which is the order the browser makes its templates in, however many passes the server took.
  */
 export function ssr(strings: readonly string[]): (...holes: unknown[]) => Markup {
-  const key = state.key++;
   return (...holes) =>
     new Markup(() => {
-      let out = `${strings[0]} data-hk="${key}"${strings[1]}`;
+      let out = `${strings[0]} data-hk="${state.key++}"${strings[1]}`;
       for (let i = 0; i < holes.length; i++) out += content(holes[i]) + strings[i + 2]!;
       return out;
     });
@@ -269,7 +268,7 @@ function sendData(data: Record<string, unknown>): string {
   return `<script type="application/json" data-bs-data>${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
 
-/** One render: what it waits for, the values it sends, and the next template's key. */
+/** One render: what it waits for, the values it sends, and the next template's key as it is written. */
 interface State {
   pending: Set<PromiseLike<unknown>> | null;
   /** The values of resources with a key, sent with the page. */
@@ -302,9 +301,13 @@ function rendering<T>(current: State, fn: () => T): T {
  * shows (an error reaches its `ErrorBoundary`, a value its `Suspense`).
  */
 function write(view: unknown): string {
-  let html = content(view);
+  const once = () => {
+    state.key = 0;
+    return content(view);
+  };
+  let html = once();
   for (let i = 0; i < 5; i++) {
-    const again = content(view);
+    const again = once();
     if (again === html) break;
     html = again;
   }

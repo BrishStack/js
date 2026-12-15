@@ -72,6 +72,8 @@ The server marks each JSX template (`data-hk`) and the places the browser fills 
 any element that does not match its template, so the page always ends as `render` would make it.
 
 - Elements are moved back into place, so an `<iframe>` among them reloads.
+- Templates are matched in page order. JSX made before the element it goes into (held in a
+  variable first) is made again in the browser, as is the element around it.
 - A resource with a `key` is sent with the page (see below). One without a key fetches again in the
   browser: after `renderToStringAsync` its `Suspense` shows the fallback until that request settles.
 - `html` templates are made again in the browser; the JSX inside them is taken over.

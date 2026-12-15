@@ -58,3 +58,18 @@ export function Profile(props: { load: () => Promise<{ name: string }>; key?: st
     </Suspense>
   );
 }
+
+/** A list that arrives later: on the server its rows are made in a later pass than the fallback. */
+export function Feed(props: { load: () => Promise<string[]> }) {
+  const [rows] = resource(props.load, { key: 'feed' });
+  return (
+    <section>
+      <Suspense fallback={<p>loading</p>}>
+        <For each={rows()} fallback={<p>empty</p>}>
+          {(row) => <article>{row}</article>}
+        </For>
+      </Suspense>
+      <footer>end</footer>
+    </section>
+  );
+}
