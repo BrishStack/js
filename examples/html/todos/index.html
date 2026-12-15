@@ -6,19 +6,23 @@
     <title>Todos: a BrishStack example</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./styles.css" />
-    <!-- The built packages, mapped to their names: no bundler and no compiler. -->
+    <!-- The packages, by name: no bundler and no compiler. `npm start` serves them. -->
     <script type="importmap">
       {
         "imports": {
-          "@brishstack/signals": "../../../packages/signals/dist/index.js",
-          "@brishstack/signals/internal": "../../../packages/signals/dist/internal.js",
-          "@brishstack/js": "../../../packages/core/dist/index.js",
-          "@brishstack/js/internal": "../../../packages/core/dist/internal.js",
-          "@brishstack/store": "../../../packages/store/dist/index.js",
-          "@brishstack/store/define": "../../../packages/store/dist/define.js",
-          "@brishstack/store/persist": "../../../packages/store/dist/persist.js",
-          "@brishstack/web": "../../../packages/web/dist/index.js",
-          "@brishstack/web/html": "../../../packages/web/dist/html/index.js"
+          "@brishstack/js": "/node_modules/@brishstack/js/dist/index.js",
+          "@brishstack/js/internal": "/node_modules/@brishstack/js/dist/internal.js",
+          "@brishstack/js/jsx-runtime": "/node_modules/@brishstack/js/dist/jsx-runtime.js",
+          "@brishstack/js/jsx-dev-runtime": "/node_modules/@brishstack/js/dist/jsx-dev-runtime.js",
+          "@brishstack/js/async": "/node_modules/@brishstack/js/dist/async/index.js",
+          "@brishstack/signals": "/node_modules/@brishstack/signals/dist/index.js",
+          "@brishstack/signals/internal": "/node_modules/@brishstack/signals/dist/internal.js",
+          "@brishstack/store": "/node_modules/@brishstack/store/dist/index.js",
+          "@brishstack/store/persist": "/node_modules/@brishstack/store/dist/persist.js",
+          "@brishstack/store/define": "/node_modules/@brishstack/store/dist/define.js",
+          "@brishstack/store/devtools": "/node_modules/@brishstack/store/dist/devtools.js",
+          "@brishstack/web": "/node_modules/@brishstack/web/dist/index.js",
+          "@brishstack/web/html": "/node_modules/@brishstack/web/dist/html/index.js"
         }
       }
     </script>

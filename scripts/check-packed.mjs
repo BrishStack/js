@@ -55,7 +55,7 @@ function types(label, files, options, expected) {
 
 try {
   mkdirSync(app);
-  run('npm', ['pack', '--workspaces', '--pack-destination', temp], root);
+  run('npm', ['pack', '--workspace', 'packages', '--pack-destination', temp], root);
   const tarballs = globSync('*.tgz', { cwd: temp }).map((file) => join(temp, file));
   write('package.json', JSON.stringify({ name: 'app', private: true, type: 'module' }));
   run('npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', ...tarballs], app);

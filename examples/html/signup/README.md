@@ -2,12 +2,16 @@
 
 A form with text, select, radio and checkbox inputs; errors that show once a field has been left; a name check that waits for typing to pause; and a submit that can fail. With `html` templates: the browser runs these files as they are. The same app [in JSX](../../jsx/signup/).
 
-From the repository root:
+## Run it
+
+A project of its own: everything it needs is in this folder and in [`package.json`](package.json).
 
 ```sh
-npm ci
-npm run build
-node examples/serve.mjs   # then open http://localhost:4173/examples/html/signup/
+npm install
+npm start            # then open http://localhost:4173/
+npm test
 ```
 
-`npm test` runs [its tests](test/app.test.js).
+Until the `@brishstack` packages are released on npm, run it from a clone of
+[the repository](https://github.com/BrishStack/js): there `npm install` at the root links the
+packages, and `npm run build` there builds them.

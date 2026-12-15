@@ -53,7 +53,24 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:packed
-      - run: npm pack --dry-run --workspaces
+      - run: npm pack --dry-run --workspace packages
+
+  examples:
+    name: Examples, each as its own project
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Each example runs its own scripts, against the built packages, as it would anywhere else.
+      - run: npm test --workspaces --if-present
+      - run: npm run typecheck --workspaces --if-present
+      - run: npm run build --workspaces --if-present
 
   browser:
     name: Browsers (Chromium, Firefox, WebKit)

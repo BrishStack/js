@@ -5,10 +5,17 @@ The same app as [the `html` todos](../../html/todos/), written in JSX and compil
 compiler changes: live values are called (`{todo.text}`, `todos.visible()`) instead of passed as
 functions, and components take props directly.
 
-From the repository root:
+## Run it
+
+A project of its own: everything it needs is in this folder and in [`package.json`](package.json).
 
 ```sh
-npm ci
-npm run build
-npx vite examples/jsx/todos
+npm install
+npm run dev          # then open the address it prints
+npm run build        # a production build in dist/
+npm test
 ```
+
+Until the `@brishstack` packages are released on npm, run it from a clone of
+[the repository](https://github.com/BrishStack/js): there `npm install` at the root links the
+packages, and `npm run build` there builds them.

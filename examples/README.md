@@ -1,7 +1,31 @@
 # Examples
 
 Each app is written twice, with `html` templates (no build step) and in JSX (compiled with Vite).
-Each one stands alone, with its own source, styles and tests.
+Each folder is a project of its own, with its own `package.json`, scripts, source, styles and tests:
+copy one anywhere and it runs.
+
+| App | Shows | `html` | JSX |
+|---|---|---|---|
+| Todos | stores, `For`, saving with `persisted` | [html/todos](html/todos/) | [jsx/todos](jsx/todos/) |
+| Countries | a debounced search: `resource`, `Suspense`, `ErrorBoundary` with retry, abort, `lazy` | [html/countries](html/countries/) | [jsx/countries](jsx/countries/) |
+| Tea shop | `defineStore`, derived values, devtools with time travel, a `Portal` dialog | [html/cart](html/cart/) | [jsx/cart](jsx/cart/) |
+| Sign up | every kind of input, validation, an async name check, `asyncAction` | [html/signup](html/signup/) | [jsx/signup](jsx/signup/) |
+| People | sorting, filtering, paging and selection over a thousand rows | [html/grid](html/grid/) | [jsx/grid](jsx/grid/) |
+
+## Running one
+
+In its folder:
+
+```sh
+npm install
+npm start          # html examples: serves the page at http://localhost:4173/
+npm run dev        # JSX examples: Vite's dev server
+npm test
+```
+
+Until the `@brishstack` packages are released on npm, run them from a clone of this repository:
+`npm install` at its root links the packages into every example, and `npm run build` there builds
+them. After a release, a copied folder installs them from npm.
 
 ## How they are built
 
@@ -11,27 +35,12 @@ Each one stands alone, with its own source, styles and tests.
   `mount(root)` only places the app.
 - **State that one component alone uses stays in it**, such as whether the cart's history panel
   is open.
+- **An `html` example serves itself.** Its `serve.mjs` sends the page and, under `/node_modules/`,
+  the files of the packages it depends on, wherever npm installed them; the page's import map names
+  them.
 - **Tests replace modules, not arguments.** Each test file swaps the server, storage or settings
-  with `vi.mock`, and loads the app anew for each test with `vi.resetModules()`. Because real
-  browsers keep modules between tests, the examples' tests run in happy-dom. The pages are also
-  checked by hand in a browser.
-
-| App | Shows | `html` | JSX |
-|---|---|---|---|
-| Todos | stores, `For`, saving with `persisted` | [html/todos](html/todos/) | [jsx/todos](jsx/todos/) |
-| Countries | a debounced search: `resource`, `Suspense`, `ErrorBoundary` with retry, abort, `lazy` | [html/countries](html/countries/) | [jsx/countries](jsx/countries/) |
-| Tea shop | `defineStore`, derived values, devtools with time travel, context, `Portal` | [html/cart](html/cart/) | [jsx/cart](jsx/cart/) |
-| Sign up | every kind of input, validation, an async name check, `asyncAction` | [html/signup](html/signup/) | [jsx/signup](jsx/signup/) |
-| People | sorting, filtering, paging and selection over a thousand rows | [html/grid](html/grid/) | [jsx/grid](jsx/grid/) |
-
-Build the packages first (`npm run build`), then:
-
-```sh
-node examples/serve.mjs            # html: open http://localhost:4173/examples/html/<app>/
-npx vite examples/jsx/<app>        # JSX
-```
-
-`npm test` runs every example's tests.
+  with `vi.mock`, and loads the app anew for each test with `vi.resetModules()`. The tests run in
+  happy-dom, because real browsers keep modules between tests.
 
 ## What writing them showed
 

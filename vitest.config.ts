@@ -65,11 +65,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'dom',
-          include: [
-            'packages/web/test/*.test.ts',
-            'packages/compiler/test/runtime/*.test.tsx',
-            'examples/*/*/test/*.test.js',
-          ],
+          // The examples are projects of their own, with their own tests.
+          include: ['packages/web/test/*.test.ts', 'packages/compiler/test/runtime/*.test.tsx'],
           environment: 'happy-dom',
         },
       },
@@ -78,7 +75,6 @@ export default defineConfig({
         test: {
           name: 'browser',
           // The DOM-layer unit tests run in real browsers too, beside the browser-only ones.
-          // Not the examples: their state lives in modules, which only happy-dom loads anew for each test.
           include: ['packages/web/test/**/*.test.ts', 'packages/compiler/test/runtime/*.test.tsx'],
           browser: {
             enabled: true,

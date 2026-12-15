@@ -8,7 +8,8 @@
     "node": ">=22"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "examples/*/*"
   ],
   "scripts": {
     "test": "vitest run --project node --project dom",
