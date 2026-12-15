@@ -71,6 +71,10 @@ jobs:
       - run: npm test --workspaces --if-present
       - run: npm run typecheck --workspaces --if-present
       - run: npm run build --workspaces --if-present
+      # Server rendering is supported on Node.js, Bun and Deno: the built blog renders in each.
+      # Both come from their makers' npm packages (no third-party actions).
+      - run: npm install --global bun@1 deno@2
+      - run: npm run test:runtimes --workspace examples/jsx/blog
 
   browser:
     name: Browsers (Chromium, Firefox, WebKit), and the server-rendered example in each
