@@ -1,25 +1,26 @@
 import { For, Show } from '@brishstack/js';
-import type { Todo } from '../state.js';
+import { type Todo, todos } from '../state/todos.js';
 
-export function TodoList(props: { todos: Todo[]; onToggle: (id: number) => void; onRemove: (id: number) => void }) {
+/** The todos the filter lets through, or a note when there are none. */
+export function TodoList() {
   return (
     <>
       <ul>
-        <For each={props.todos}>
+        <For each={todos.visible()}>
           {(todo: Todo) => (
             <li class={todo.done ? 'done' : ''}>
               <label>
-                <input type="checkbox" checked={todo.done} onChange={() => props.onToggle(todo.id)} />
+                <input type="checkbox" checked={todo.done} onChange={() => todos.toggle(todo.id)} />
                 <span>{todo.text}</span>
               </label>
-              <button type="button" onClick={() => props.onRemove(todo.id)}>
+              <button type="button" onClick={() => todos.remove(todo.id)}>
                 Remove
               </button>
             </li>
           )}
         </For>
       </ul>
-      <Show when={props.todos.length === 0}>
+      <Show when={todos.visible().length === 0}>
         <p data-test="empty">Nothing here.</p>
       </Show>
     </>

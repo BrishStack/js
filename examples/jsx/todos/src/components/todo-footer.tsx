@@ -1,23 +1,15 @@
 import { For } from '@brishstack/js';
-import type { Filter } from '../state.js';
+import { type Filter, filters, isFilter, setFilter, todos } from '../state/todos.js';
 
-export function TodoFooter(props: {
-  left: number;
-  filters: Filter[];
-  isFilter: (name: Filter) => boolean;
-  onFilter: (name: Filter) => void;
-}) {
+/** How many are left, and the filter buttons. */
+export function TodoFooter() {
   return (
     <>
-      <p data-test="left">{props.left} left</p>
+      <p data-test="left">{todos.left()} left</p>
       <nav>
-        <For each={props.filters}>
+        <For each={filters}>
           {(name: Filter) => (
-            <button
-              type="button"
-              aria-pressed={props.isFilter(name) ? 'true' : 'false'}
-              onClick={() => props.onFilter(name)}
-            >
+            <button type="button" aria-pressed={isFilter(name) ? 'true' : 'false'} onClick={() => setFilter(name)}>
               {name}
             </button>
           )}

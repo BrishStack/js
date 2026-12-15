@@ -1,5 +1,13 @@
-import { afterEach, expect, test, vi } from 'vitest';
-import { mount } from '../src/app.tsx';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+// The app reads its storage from this module: here it reads what each test gives it.
+const saved = vi.hoisted(() => ({ storage: null, blocked: false }));
+vi.mock('../src/lib/storage.ts', () => ({
+  storage: () => {
+    if (saved.blocked) throw new Error('blocked');
+    return saved.storage;
+  },
+}));
 
 /** A `localStorage` stand-in, so each test starts from its own data. */
 function memory(initial) {
@@ -10,9 +18,18 @@ function memory(initial) {
 let dispose;
 let root;
 
-function start(storage = memory()) {
+beforeEach(() => {
+  // The state lives in modules: each test loads them anew.
+  vi.resetModules();
+  saved.blocked = false;
+});
+
+/** Open the app, as a fresh page load would, on `storage`. */
+async function start(storage = memory()) {
+  saved.storage = storage;
+  const { mount } = await import('../src/app.tsx');
   root = document.body.appendChild(document.createElement('div'));
-  dispose = mount(root, storage);
+  dispose = mount(root);
   return storage;
 }
 
@@ -34,8 +51,8 @@ function add(text) {
 
 const click = (label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label).click();
 
-test('adds a todo, clears the field and counts what is left', () => {
-  start();
+test('adds a todo, clears the field and counts what is left', async () => {
+  await start();
   expect($('[data-test=empty]')).not.toBeNull();
   add('Buy milk');
   add('Write docs');
@@ -45,21 +62,21 @@ test('adds a todo, clears the field and counts what is left', () => {
   expect($('[data-test=empty]')).toBeNull();
 });
 
-test('ignores a blank todo', () => {
-  start();
+test('ignores a blank todo', async () => {
+  await start();
   add('   ');
   expect(rows()).toHaveLength(0);
 });
 
-test('shows what the user typed as text, never as markup', () => {
-  start();
+test('shows what the user typed as text, never as markup', async () => {
+  await start();
   add('<img src=x onerror=alert(1)>');
   expect(texts()).toEqual(['<img src=x onerror=alert(1)>']);
   expect($('img')).toBeNull();
 });
 
-test('toggles and removes a todo without rebuilding the other rows', () => {
-  start();
+test('toggles and removes a todo without rebuilding the other rows', async () => {
+  await start();
   add('a');
   add('b');
   const [first, second] = rows();
@@ -75,8 +92,8 @@ test('toggles and removes a todo without rebuilding the other rows', () => {
   expect(count()).toBe('0 left');
 });
 
-test('filters by all, active and done', () => {
-  start();
+test('filters by all, active and done', async () => {
+  await start();
   add('a');
   add('b');
   rows()[0].querySelector('input').click();
@@ -90,13 +107,14 @@ test('filters by all, active and done', () => {
   expect(texts()).toEqual(['a', 'b']);
 });
 
-test('saves every change and restores it', () => {
-  const storage = start();
+test('saves every change and restores it', async () => {
+  const storage = await start();
   add('a');
   rows()[0].querySelector('input').click();
   dispose();
   root.remove();
-  start(storage);
+  vi.resetModules();
+  await start(storage);
   expect(texts()).toEqual(['a']);
   expect(rows()[0].className).toBe('done');
   expect(rows()[0].querySelector('input').checked).toBe(true);
@@ -107,23 +125,22 @@ test('saves every change and restores it', () => {
   ]);
 });
 
-test('starts empty when the saved data is damaged', () => {
-  start(memory('{not json'));
+test('starts empty when the saved data is damaged', async () => {
+  await start(memory('{not json'));
   expect(rows()).toHaveLength(0);
   add('a');
   expect(texts()).toEqual(['a']);
 });
 
-test('starts empty when the saved data is not a list of todos', () => {
-  start(memory(JSON.stringify({ v: 0, data: { todos: [null, 5] } })));
+test('starts empty when the saved data is not a list of todos', async () => {
+  await start(memory(JSON.stringify({ v: 0, data: { todos: [null, 5] } })));
   expect(rows()).toHaveLength(0);
 });
 
-test('works without saving when the browser blocks storage', () => {
+test('works without saving when the browser blocks storage', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  start(() => {
-    throw new Error('blocked');
-  });
+  saved.blocked = true;
+  await start();
   add('a');
   expect(texts()).toEqual(['a']);
   expect(warn).toHaveBeenCalled();

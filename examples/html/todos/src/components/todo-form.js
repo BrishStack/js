@@ -1,13 +1,14 @@
 import { html } from '@brishstack/web/html';
+import { todos } from '../state/todos.js';
 
-/** The field for a new todo. `onAdd` gets the trimmed text, never a blank one. */
-export function TodoForm({ onAdd }) {
+/** The field for a new todo. A blank one is not added. */
+export function TodoForm() {
   const submit = (event) => {
     event.preventDefault();
     const field = event.currentTarget.elements.text;
     const text = field.value.trim();
     if (!text) return;
-    onAdd(text);
+    todos.add(text);
     field.value = '';
   };
 
