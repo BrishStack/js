@@ -2,11 +2,11 @@
 // takes over the server's HTML instead of building it again.
 import { render } from '@brishstack/web';
 import { hydrate } from '@brishstack/web/hydrate';
-import { renderToString } from '@brishstack/web/server';
+import { renderToString, renderToStringAsync } from '@brishstack/web/server';
 import { afterEach, expect, test } from 'vitest';
-import { App } from './hydrate-app.js';
+import { App, Profile } from './hydrate-app.js';
 // @ts-expect-error: the same module, compiled for the server (see vitest.config.ts).
-import { App as ServerApp } from './hydrate-app.js?server';
+import { App as ServerApp, Profile as ServerProfile } from './hydrate-app.js?server';
 
 type Props = Parameters<typeof App>[0];
 const host = document.body.appendChild(document.createElement('div'));
@@ -110,4 +110,39 @@ test('the page keeps its scroll position', () => {
   if (!navigator.userAgent.includes('HappyDOM')) expect(y).toBeGreaterThan(0);
   dispose = hydrate(() => <App name="Ada" items={items} />, host);
   expect(window.scrollY).toBe(y);
+});
+
+test('a resource with a key is sent with the page: not fetched again, its content taken over', async () => {
+  const ada = async () => ({ name: 'Ada' });
+  host.innerHTML = await renderToStringAsync(() => <ServerProfile load={ada} key="user" />);
+  expect(host.innerHTML).toContain('{"user":{"name":"Ada"}}');
+  const heading = host.querySelector('h2');
+  let calls = 0;
+  const never = () => {
+    calls++;
+    return new Promise<{ name: string }>(() => {});
+  };
+  dispose = hydrate(() => <Profile load={never} key="user" />, host);
+  expect(calls).toBe(0);
+  expect(host.querySelector('h2')).toBe(heading);
+  expect(host.innerHTML).toBe('<h2>Ada</h2>');
+});
+
+test('a resource without a key is fetched again in the browser', async () => {
+  host.innerHTML = await renderToStringAsync(() => <ServerProfile load={async () => ({ name: 'Ada' })} />);
+  expect(host.querySelector('script')).toBeNull();
+  let calls = 0;
+  dispose = hydrate(
+    () => (
+      <Profile
+        load={() => {
+          calls++;
+          return new Promise(() => {});
+        }}
+      />
+    ),
+    host,
+  );
+  expect(calls).toBe(1);
+  expect(host.innerHTML).toBe('<p>loading</p>');
 });

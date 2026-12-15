@@ -43,35 +43,55 @@ export type Fetcher<S, T> = (source: S, info: FetchInfo) => T | PromiseLike<T>;
 
 type Source<S> = Accessor<S | false | null | undefined>;
 
+export interface ResourceOptions {
+  /**
+   * Names the value for server rendering: the server sends it with the page, and while the browser
+   * hydrates, a resource with the same key starts from it instead of fetching. It must survive JSON.
+   */
+  key?: string;
+}
+
 export function resource<T>(
   fetcher: (info: FetchInfo) => T | PromiseLike<T>,
-  options: { initialValue: T },
+  options: ResourceOptions & { initialValue: T },
 ): [Resource<T>, ResourceActions<T>];
 export function resource<T>(
   fetcher: (info: FetchInfo) => T | PromiseLike<T>,
+  options?: ResourceOptions,
 ): [Resource<T | undefined>, ResourceActions<T>];
 export function resource<S, T>(
   source: Source<S>,
   fetcher: Fetcher<S, T>,
-  options: { initialValue: T },
+  options: ResourceOptions & { initialValue: T },
 ): [Resource<T>, ResourceActions<T>];
 export function resource<S, T>(
   source: Source<S>,
   fetcher: Fetcher<S, T>,
+  options?: ResourceOptions,
 ): [Resource<T | undefined>, ResourceActions<T>];
-export function resource(first: unknown, second?: unknown, third?: { initialValue: unknown }): unknown {
+export function resource(
+  first: unknown,
+  second?: unknown,
+  third?: ResourceOptions & { initialValue?: unknown },
+): unknown {
   const sourced = typeof second === 'function';
   const source = sourced ? (first as Source<unknown>) : undefined;
   const fetcher = sourced
     ? (second as Fetcher<unknown, unknown>)
     : (_: unknown, info: FetchInfo) => (first as (info: FetchInfo) => unknown)(info);
-  const options = (sourced ? third : second) as { initialValue: unknown } | undefined;
+  const options = (sourced ? third : second) as (ResourceOptions & { initialValue?: unknown }) | undefined;
+  const key = options?.key;
+  // Where the server writes the value, or where hydration finds it.
+  const data = key === undefined ? null : serverRender.data;
+  const sent = data !== null && Object.hasOwn(data, key!);
 
-  const [value, setValue] = signal<unknown>(options?.initialValue);
-  const [state, setState] = signal<ResourceState>('unresolved');
+  const [value, setValue] = signal<unknown>(sent ? data[key!] : options?.initialValue);
+  const [state, setState] = signal<ResourceState>(sent ? 'ready' : 'unresolved');
   const [error, setError] = signal<unknown>(undefined);
   // Whether there is a value to show while another is fetched.
-  let has = options !== undefined;
+  let has = sent || (options !== undefined && 'initialValue' in options);
+  // A value sent with the page is not fetched again when the resource starts.
+  let skip = sent;
   let request = 0;
   let controller: AbortController | undefined;
   let disposed = false;
@@ -103,6 +123,7 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
   const succeed = (result: unknown) => {
     controller = undefined;
     has = true;
+    if (data) data[key!] = result;
     batch(() => {
       setValue(() => result);
       setError(() => undefined);
@@ -156,7 +177,8 @@ export function resource(first: unknown, second?: unknown, third?: { initialValu
 
   renderEffect(() => {
     const from = source ? source() : true;
-    untrack(() => load(from));
+    if (skip) skip = false;
+    else untrack(() => load(from));
   });
   onCleanup(() => {
     disposed = true;

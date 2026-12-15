@@ -260,12 +260,23 @@ export function ssrSpread(props: Record<string, unknown>, own: boolean): Markup 
   );
 }
 
-/** One render: what it waits for, and the next template's key. */
+/**
+ * The values of resources with a key, for `hydrate`: JSON in a script that never runs, with `<`
+ * written as `\u003c` so no text in it can end the script.
+ */
+function sendData(data: Record<string, unknown>): string {
+  if (Object.keys(data).length === 0) return '';
+  return `<script type="application/json" data-bs-data>${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+}
+
+/** One render: what it waits for, the values it sends, and the next template's key. */
 interface State {
   pending: Set<PromiseLike<unknown>> | null;
+  /** The values of resources with a key, sent with the page. */
+  data: Record<string, unknown>;
   key: number;
 }
-let state: State = { pending: null, key: 0 };
+let state: State = { pending: null, data: {}, key: 0 };
 
 /** Run `fn` as part of a server render: hooks on, effects off. */
 function rendering<T>(current: State, fn: () => T): T {
@@ -273,6 +284,7 @@ function rendering<T>(current: State, fn: () => T): T {
   hooks.html = html;
   hooks.element = element;
   serverRender.pending = current.pending;
+  serverRender.data = current.data;
   state = current;
   setServerRendering(true);
   try {
@@ -281,6 +293,7 @@ function rendering<T>(current: State, fn: () => T): T {
     setServerRendering(before[0] !== null);
     [hooks.html, hooks.element, state] = before;
     serverRender.pending = state.pending;
+    serverRender.data = before[0] === null ? null : state.data;
   }
 }
 
@@ -300,10 +313,11 @@ function write(view: unknown): string {
 
 /** The HTML of what `fn` renders now. A `Suspense` still waiting shows its fallback. */
 export function renderToString(fn: () => Renderable): string {
-  return rendering({ pending: null, key: 0 }, () =>
+  const current: State = { pending: null, data: {}, key: 0 };
+  return rendering(current, () =>
     createRoot((dispose) => {
       try {
-        return write(fn());
+        return write(fn()) + sendData(current.data);
       } finally {
         dispose();
       }
@@ -323,7 +337,7 @@ export interface AsyncOptions {
  */
 export async function renderToStringAsync(fn: () => Renderable, options: AsyncOptions = {}): Promise<string> {
   const pending = new Set<PromiseLike<unknown>>();
-  const current: State = { pending, key: 0 };
+  const current: State = { pending, data: {}, key: 0 };
   const deadline = Date.now() + (options.timeout ?? 10_000);
   let dispose!: () => void;
   const view = rendering(current, () =>
@@ -337,7 +351,7 @@ export async function renderToStringAsync(fn: () => Renderable, options: AsyncOp
       // Reading the view makes what is ready, which may start more requests.
       const html = rendering(current, () => write(view));
       const left = deadline - Date.now();
-      if (pending.size === 0 || left <= 0) return html;
+      if (pending.size === 0 || left <= 0) return html + sendData(current.data);
       const waiting = [...pending];
       pending.clear();
       let timer: ReturnType<typeof setTimeout> | undefined;

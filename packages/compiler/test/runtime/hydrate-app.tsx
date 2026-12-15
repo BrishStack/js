@@ -1,6 +1,7 @@
 // biome-ignore-all lint/a11y: elements to compile, not to be used.
 // Compiled twice by the tests: for the browser, and for the server when imported with `?server`.
 import { createContext, For, Show, signal, useContext } from '@brishstack/js';
+import { resource, Suspense } from '@brishstack/js/async';
 import { Dynamic, Portal } from '@brishstack/web';
 
 const Theme = createContext('light');
@@ -45,5 +46,15 @@ export function App(props: { name: string; items: string[]; start?: number }) {
         </section>
       </main>
     </Theme.Provider>
+  );
+}
+
+/** A profile that waits for its user: sent with the page when `key` is given. */
+export function Profile(props: { load: () => Promise<{ name: string }>; key?: string }) {
+  const [user] = resource(props.load, props.key ? { key: props.key } : {});
+  return (
+    <Suspense fallback={<p>loading</p>}>
+      <h2>{user()?.name}</h2>
+    </Suspense>
   );
 }

@@ -5,6 +5,7 @@ export {
   type Fetcher,
   type Resource,
   type ResourceActions,
+  type ResourceOptions,
   type ResourceState,
   resource,
 } from './resource.js';

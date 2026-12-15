@@ -44,6 +44,9 @@ With a `source`, it fetches again whenever the source changes, and not at all wh
 aborted, and its answer is ignored either way. `refetch()` fetches again; `mutate(value)` writes the
 value and drops the request under way.
 
+The options take `initialValue` (there is a value, so `data()` never suspends) and `key`, which
+sends the value with a server-rendered page ([server rendering](server.md#resource-data)).
+
 ## `Suspense`
 
 Shows `fallback` while a resource read under it has no value yet. The children are created once and

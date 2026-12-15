@@ -253,3 +253,17 @@ test('gives up waiting after the timeout and renders what is there', async () =>
   expect(out).toBe('still loading');
   expect(Date.now() - started).toBeLessThan(1000);
 });
+
+test('sends the values of resources with a key, as JSON no text can break out of', async () => {
+  const Part = () => {
+    const [note] = resource(async () => '</script><script>alert(1)</script>', { key: 'note' });
+    const [other] = resource(async () => 'not sent');
+    return html`<p>${() => note()}${() => other()}</p>`;
+  };
+  const out = await renderToStringAsync(() => Suspense({ fallback: '…', children: Part() as never }));
+  expect(out).toContain(
+    '<script type="application/json" data-bs-data>{"note":"\\u003c/script>\\u003cscript>alert(1)\\u003c/script>"}</script>',
+  );
+  expect(out).not.toContain('not sent"');
+  expect(renderToString(() => html`<p>plain</p>`)).toBe('<p>plain</p>');
+});

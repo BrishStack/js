@@ -72,13 +72,34 @@ The server marks each JSX template (`data-hk`) and the places the browser fills 
 any element that does not match its template, so the page always ends as `render` would make it.
 
 - Elements are moved back into place, so an `<iframe>` among them reloads.
-- Content that waits for a resource is not sent to the browser yet: render with `renderToString`,
-  so the server and the browser both show the `Suspense` fallback. After `renderToStringAsync` the
-  browser shows the fallback again until its own request settles.
+- A resource with a `key` is sent with the page (see below). One without a key fetches again in the
+  browser: after `renderToStringAsync` its `Suspense` shows the fallback until that request settles.
 - `html` templates are made again in the browser; the JSX inside them is taken over.
+
+## Resource data
+
+Give a resource a `key` and the server sends its value with the page, as JSON in a
+`<script type="application/json">` at the end of the HTML. While the browser hydrates, a resource
+with that key starts from the value instead of fetching, so its content is taken over as it is.
+
+```jsx
+function Profile(props) {
+  const [user] = resource(() => fetchUser(props.id), { key: `user:${props.id}` });
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <h1>{user()?.name}</h1>
+    </Suspense>
+  );
+}
+```
+
+- A key names one value: resources with different data need different keys.
+- The value must survive JSON: a `Date` arrives as a string, a `Map` as `{}`.
+- Only while `hydrate` runs: a resource made later (a lazy component, a page the user opens) fetches.
+- A failed request is not sent: the browser fetches it again.
+- The values are visible in the page source, like the HTML: do not key anything private to the server.
 
 ## Not yet
 
-- Sending resource data to the browser with the HTML.
 - Hydration of `html` templates.
 - Streaming.
