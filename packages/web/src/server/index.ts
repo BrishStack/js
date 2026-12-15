@@ -9,7 +9,7 @@ import type { Renderable } from '@brishstack/js';
 import { serverRender } from '@brishstack/js/internal';
 import { sanitizeUrl } from '../dom/attributes.js';
 import { markup } from '../html/parse.js';
-import { ssr } from '../ssr.js';
+import { ssr as hooks } from '../ssr.js';
 
 /**
  * Markup, kept apart from text, which is escaped. It is written when the page is, from values that
@@ -183,27 +183,77 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
 }
 
 /** The server's `Dynamic` with a tag name. */
-function element(tag: string, props: Record<string, unknown>): Markup {
+function element(tag: string, props: Record<string, unknown>, own?: { children: unknown }): Markup {
   // As in the browser: never a script, whatever the name says.
   if (/^(\w+:)?script$/i.test(tag)) return new Markup(() => '');
   return new Markup(() => {
     const open = `<${tag}${attributes(props)}>`;
-    return VOID.test(tag) ? open : `${open}${content(props.children)}</${tag}>`;
+    return VOID.test(tag) ? open : `${open}${content(own ? own.children : props.children)}</${tag}>`;
   });
+}
+
+// ---- What JSX compiled for the server calls ----------------------------------------------------
+// The compiler writes the markup it can see as strings and leaves holes for the rest: a child, an
+// attribute, or an element with a spread. The components around them compile as for the browser.
+
+export { createComponent, mergeProps } from '@brishstack/js';
+export { memo, untrack } from '@brishstack/signals';
+
+/** Markup with holes: `strings` around each of `holes`, a child or the markup of another helper. */
+export function ssr(strings: readonly string[], ...holes: unknown[]): Markup {
+  const values = holes.map(computeSlot);
+  return new Markup(() => {
+    let out = strings[0]!;
+    for (let i = 0; i < values.length; i++) out += content(values[i]) + strings[i + 1]!;
+    return out;
+  });
+}
+
+/** One attribute whose value is known only when the code runs. */
+export function ssrAttribute(name: string, value: unknown): Markup {
+  const computed = computeSlot(value);
+  return new Markup(() => attribute(name, computed));
+}
+
+/** `innerHTML`: markup as it is given, as the browser would set it. */
+export function ssrRaw(value: unknown): Markup {
+  const computed = computeSlot(value);
+  return new Markup(() => String(read(computed) ?? ''));
+}
+
+/** Text inside a `style` or `script`, which is not escaped: only an end tag in it is broken up. */
+export function ssrRawText(value: unknown): Markup {
+  const computed = computeSlot(value);
+  return new Markup(() => rawText(read(computed)));
+}
+
+const rawText = (value: unknown): string =>
+  Array.isArray(value)
+    ? value.map((each) => rawText(read(each))).join('')
+    : value == null || typeof value === 'boolean'
+      ? ''
+      : String(value).replace(/<\/(?=(style|script))/gi, '<\\/');
+
+/**
+ * An element with a spread: its attributes from `props`, its children those written in the markup
+ * or, when there are none, the props' own.
+ */
+export function ssrElement(tag: string, props: Record<string, unknown>, ...children: unknown[]): Markup {
+  return element(tag, props, children.length > 0 ? { children: children[0] } : undefined);
 }
 
 /** Run `fn` as part of a server render: hooks on, effects off. */
 function rendering<T>(pending: Set<PromiseLike<unknown>> | null, fn: () => T): T {
-  const before = [ssr.html, ssr.element, serverRender.pending] as const;
-  ssr.html = html;
-  ssr.element = element;
+  const before = [hooks.html, hooks.element, serverRender.pending] as const;
+  hooks.html = html;
+  hooks.element = element;
   serverRender.pending = pending;
   setServerRendering(true);
   try {
     return fn();
   } finally {
     setServerRendering(before[0] !== null);
-    [ssr.html, ssr.element, serverRender.pending] = before;
+    [hooks.html, hooks.element, serverRender.pending] = before;
   }
 }
 

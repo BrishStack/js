@@ -20,11 +20,13 @@ export interface TransformResult {
 
 /** Compile the JSX in `code`. */
 export function transform(code: string, options: TransformOptions): TransformResult {
-  const { filename, sourceFileName, stripTypes = false, sourceMap = true, moduleName } = options;
+  const { filename, sourceFileName, stripTypes = false, sourceMap = true, moduleName, generate } = options;
   const typed = /\.[cm]?tsx?$/.test(filename);
   // A `.ts` file has no JSX, and `<T>x` there is a type assertion.
   const jsx = !/\.[cm]?ts$/.test(filename);
-  const plugins: unknown[] = [[brishstackJsx, moduleName ? { moduleName } : {}]];
+  const plugins: unknown[] = [
+    [brishstackJsx, { ...(moduleName ? { moduleName } : {}), ...(generate ? { generate } : {}) }],
+  ];
   if (typed && stripTypes) plugins.push([typescript, { isTSX: jsx, allExtensions: true }]);
   const result = transformSync(code, {
     filename,

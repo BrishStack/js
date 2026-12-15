@@ -22,6 +22,11 @@ await build({ entryPoints: ['src/main.tsx'], bundle: true, plugins: [brishstack(
 bsc src --out-dir dist   # a library: one output file for each source file
 ```
 
+Every plugin takes `{ generate, moduleName }`. `generate: 'server'` writes elements as HTML strings
+for [server rendering](server.md), with the helpers from `@brishstack/web/server`; the Vite plugin
+chooses it by itself in a server build (Vite's `ssr`, and Vitest's `node` environment). `moduleName`
+names another module to take the helpers from.
+
 TypeScript only checks the types: `@brishstack/tsconfig` sets it up. An app needs `@brishstack/js`,
 `@brishstack/web` and `@brishstack/signals`.
 
@@ -61,7 +66,7 @@ flips between truthy and falsy.
 
 ## Limits
 
-- Output is for the browser DOM. Server rendering and hydration are later milestones.
+- The browser renders a server-rendered page again: hydration is a later milestone.
 - `bsc` writes ES modules and refuses CommonJS sources.
 - A component whose root is `<a>`, `<title>`, `<style>`, `<script>` or `<font>` makes an HTML element, also inside SVG.
 - `{...spread}` of a function call on a component is read once.

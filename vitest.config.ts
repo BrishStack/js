@@ -59,6 +59,8 @@ export default defineConfig({
             // Server rendering runs here, where there is no DOM.
             'packages/web/test/server/**/*.test.ts',
             'packages/compiler/test/*.test.ts',
+            // JSX compiled for the server: Vite compiles a Node test as a server build.
+            'packages/compiler/test/server/*.test.tsx',
             'tests/**/*.test.ts',
           ],
           environment: 'node',

@@ -118,6 +118,10 @@ test('compiles every construct the behaviour tests run', () => {
   const source = readFileSync(new URL('./runtime/dom.test.tsx', import.meta.url), 'utf8');
   hasNoJsx(compile(source));
   expect(compile(source, { stripTypes: true })).not.toContain(': () => unknown');
+  // In the browser and on the server: Vite compiles the tests in a process coverage does not see.
+  hasNoJsx(compile(source, { generate: 'server' }));
+  const server = readFileSync(new URL('./server/render.test.tsx', import.meta.url), 'utf8');
+  hasNoJsx(compile(server, { generate: 'server' }));
 });
 
 test.each([
@@ -188,4 +192,21 @@ test('the esbuild plugin loads files only', () => {
   const filters: { filter: RegExp; namespace?: string }[] = [];
   brishstackEsbuild().setup({ onLoad: (options) => void filters.push(options) });
   expect(filters).toEqual([{ filter: expect.any(RegExp), namespace: 'file' }]);
+});
+
+test('compiles for the server when asked: markup as strings, no DOM helpers', () => {
+  const code = compile('const x = <p class="a" onClick={go}>{n()}</p>;', { generate: 'server' });
+  expect(code).toContain('from "@brishstack/web/server"');
+  expect(code).toContain('<p class=\\"a\\">');
+  expect(code).not.toMatch(/template|insert|addEventListener|delegateEvents/);
+  expect(code).not.toContain('go');
+});
+
+test('the Vite plugin compiles for the server in a server build, unless told otherwise', () => {
+  const plugin = brishstackVite();
+  plugin.config();
+  expect(plugin.transform('const x = <p />;', '/a/app.tsx', { ssr: true })?.code).toContain('@brishstack/web/server');
+  expect(plugin.transform('const x = <p />;', '/a/app.tsx', { ssr: false })?.code).toContain('from "@brishstack/web"');
+  const dom = brishstackVite({ generate: 'dom' });
+  expect(dom.transform('const x = <p />;', '/a/app.tsx', { ssr: true })?.code).toContain('from "@brishstack/web"');
 });

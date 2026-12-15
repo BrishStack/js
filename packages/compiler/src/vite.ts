@@ -6,7 +6,7 @@ export interface BrishstackPlugin {
   name: string;
   enforce: 'pre';
   config(): void;
-  transform(code: string, id: string): { code: string; map: never } | null;
+  transform(code: string, id: string, options?: { ssr?: boolean }): { code: string; map: never } | null;
 }
 
 export default function brishstack(options: PluginOptions = {}): BrishstackPlugin {
@@ -19,10 +19,12 @@ export default function brishstack(options: PluginOptions = {}): BrishstackPlugi
     config() {
       vite = true;
     },
-    transform(code, id) {
+    // A server build (Vite's `ssr`) writes HTML, unless the options say which to make.
+    transform(code, id, build) {
       const filename = id.split('?')[0]!;
       if (!/\.[jt]sx$/.test(filename)) return null;
-      const result = transform(code, { ...options, filename, stripTypes: !vite });
+      const generate = options.generate ?? (build?.ssr ? 'server' : 'dom');
+      const result = transform(code, { ...options, generate, filename, stripTypes: !vite });
       return result as { code: string; map: never };
     },
   };

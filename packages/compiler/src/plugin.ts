@@ -3,8 +3,10 @@ import type { NodePath, PluginObj, PluginPass, types as Types } from '@babel/cor
 import { namespaceOf, parsesAsWritten, serialize, type TemplateNode } from './html.js';
 
 export interface PluginOptions {
-  /** The module the helpers are imported from (default `@brishstack/web`). */
+  /** The module the helpers are imported from (default `@brishstack/web`, or `@brishstack/web/server`). */
   moduleName?: string;
+  /** `dom` (default) builds elements in the browser; `server` writes them as HTML strings. */
+  generate?: 'dom' | 'server';
 }
 
 // The events `html` and `addEventListener` delegate: keep in step with `@brishstack/web`.
@@ -12,6 +14,11 @@ const DELEGATED =
   /^(beforeinput|click|contextmenu|dblclick|focusin|focusout|input|keydown|keyup|mouse(down|move|out|over|up)|pointer(down|move|out|over|up)|touch(end|move|start))$/;
 // Properties that are always written from code, never as markup in the template.
 const PROPERTY = /^(innerHTML|textContent|innerText|classList|muted)$/;
+// Elements with no end tag, and elements whose text is not escaped.
+const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
+const RAW_TEXT = /^(style|script)$/;
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const escapeHtml = (text: string, quoted = false) => text.replace(quoted ? /[&<>"]/g : /[&<>]/g, (c) => ENTITIES[c]!);
 
 type Element = Types.JSXElement;
 type Fragment = Types.JSXFragment;
@@ -22,6 +29,8 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
   const t = babel.types;
 
   interface File {
+    /** Compiling for the server: elements become HTML strings. */
+    server: boolean;
     helper(name: string): Types.Identifier;
     template(markup: string, namespace: 'svg' | 'mathml' | undefined, importNode: boolean): Types.Identifier;
     delegate(event: string): void;
@@ -29,12 +38,13 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     finish(): void;
   }
 
-  function createFile(program: NodePath<Types.Program>, moduleName: string): File {
+  function createFile(program: NodePath<Types.Program>, moduleName: string, server: boolean): File {
     const helpers = new Map<string, Types.Identifier>();
     const templates = new Map<string, Types.Identifier>();
     const declarations: Statement[] = [];
     const events = new Set<string>();
     const file: File = {
+      server,
       program,
       helper(name) {
         let id = helpers.get(name);
@@ -223,7 +233,8 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
   }
 
   function compileElement(file: File, path: NodePath<Element>): Expression {
-    return isComponent(path.node) ? compileComponent(file, path) : compileNative(file, path);
+    if (isComponent(path.node)) return compileComponent(file, path);
+    return file.server ? compileServer(file, path) : compileNative(file, path);
   }
 
   interface Attribute {
@@ -479,6 +490,128 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     return call(arrow(t.blockStatement(statements)));
   }
 
+  // ---- Native elements, for the server ---------------------------------------------------------
+
+  /**
+   * An element as HTML: the markup the compiler can see is written here, as strings, and what is
+   * known only when the code runs is a hole for `ssr`. Nothing that needs a DOM is kept: listeners,
+   * refs and directives are left out.
+   */
+  function compileServer(file: File, path: NodePath<Element>): Expression {
+    const strings: string[] = [''];
+    const holes: Expression[] = [];
+    const write = (text: string) => {
+      strings[strings.length - 1] += text;
+    };
+    const hole = (value: Expression) => {
+      holes.push(value);
+      strings.push('');
+    };
+    const live = (value: Expression) => (isLive(value) ? arrow(value) : value);
+    const helper = (name: string, ...args: Expression[]) => call(file.helper(name), ...args);
+    const LEFT_OUT = /^(on|ref$|use:|prop:)/;
+
+    const visit = (element: Element, errors: NodePath) => {
+      const tag = tagName(element.openingElement.name);
+      const attributes = attributesOf({
+        node: element,
+        buildCodeFrameError: errors.buildCodeFrameError.bind(errors),
+      } as unknown as NodePath<Element>);
+      let children: Child[] = childrenOf(path, element);
+      const given = attributes.find((each) => !('spread' in each) && each.name === 'children') as Attribute | undefined;
+
+      if (attributes.some((attribute) => 'spread' in attribute)) {
+        const objects: Expression[] = [];
+        let properties: (Types.ObjectProperty | Types.ObjectMethod)[] = [];
+        const flush = () => {
+          if (properties.length > 0) objects.push(t.objectExpression(properties));
+          properties = [];
+        };
+        for (const attribute of attributes) {
+          if ('spread' in attribute) {
+            flush();
+            objects.push(attribute.spread);
+            continue;
+          }
+          if (LEFT_OUT.test(attribute.name)) continue;
+          const value = attribute.value ?? t.booleanLiteral(true);
+          const key = t.isValidIdentifier(attribute.name, false)
+            ? t.identifier(attribute.name)
+            : t.stringLiteral(attribute.name);
+          properties.push(
+            isLive(value)
+              ? t.objectMethod('get', key, [], t.blockStatement([t.returnStatement(value)]))
+              : t.objectProperty(key, value),
+          );
+        }
+        flush();
+        const merged = objects.length === 1 ? objects[0]! : untracked(file, helper('mergeProps', ...objects));
+        const args: Expression[] = [t.stringLiteral(tag), merged];
+        if (children.length > 0) args.push(compileChildren(file, path, children, tag));
+        hole(helper('ssrElement', ...args));
+        return;
+      }
+
+      write(`<${tag}`);
+      let inner: Expression | undefined;
+      for (const attribute of attributes as Attribute[]) {
+        const { value } = attribute;
+        // What sets an element's content is written as its content, as a property or not.
+        const content =
+          /^prop:(innerHTML|textContent|innerText)$/.test(attribute.name) ||
+          (attribute.name === 'prop:value' && tag === 'textarea');
+        const name = content ? attribute.name.slice(5) : attribute.name;
+        if (LEFT_OUT.test(name) || name === 'children') continue;
+        if (name === 'innerHTML') {
+          if (value) inner = helper('ssrRaw', live(value));
+          continue;
+        }
+        if (/^(textContent|innerText)$/.test(name) || (name === 'value' && tag === 'textarea')) {
+          if (value) inner = live(value);
+          continue;
+        }
+        // A select shows its value by the option that is selected, which is not known here.
+        if (name === 'value' && tag === 'select') continue;
+        const fixed = value === undefined ? '' : literal(value);
+        if (value !== undefined && isNothing(value) && !t.isBooleanLiteral(value, { value: true })) continue;
+        if (fixed !== undefined && name !== 'style' && name !== 'classList') {
+          const written = name === 'className' ? 'class' : name.startsWith('attr:') ? name.slice(5) : name;
+          const bare = value === undefined || t.isBooleanLiteral(value, { value: true });
+          write(bare ? ` ${written}` : ` ${written}="${escapeHtml(fixed, true)}"`);
+        } else hole(helper('ssrAttribute', t.stringLiteral(name), live(value ?? t.booleanLiteral(true))));
+      }
+      write('>');
+      if (VOID.test(tag)) return;
+      if (inner) hole(inner);
+      else {
+        if (children.length === 0 && given?.value) children = [given.value];
+        for (const child of children) {
+          const text = typeof child === 'string' ? child : literal(child);
+          if (text !== undefined) write(RAW_TEXT.test(tag) ? text : escapeHtml(text));
+          else if (isNothing(child as Expression)) continue;
+          else if (t.isJSXElement(child as Expression) && !isComponent(child as Element))
+            visit(child as Element, errors);
+          else {
+            const value = childValue(file, path, child);
+            hole(RAW_TEXT.test(tag) ? helper('ssrRawText', value) : value);
+          }
+        }
+      }
+      write(`</${tag}>`);
+    };
+    visit(path.node, path);
+    return helper('ssr', t.arrayExpression(strings.map((each) => t.stringLiteral(each))), ...holes);
+  }
+
+  /** Children as one value: markup when they hold elements, written by a server element. */
+  function compileChildren(file: File, path: NodePath, children: Child[], tag: string): Expression {
+    const items = children.map((child) => {
+      const value = childValue(file, path, child);
+      return RAW_TEXT.test(tag) ? call(file.helper('ssrRawText'), value) : value;
+    });
+    return items.length === 1 ? items[0]! : t.arrayExpression(items);
+  }
+
   function spreadElement(
     file: File,
     path: NodePath,
@@ -640,8 +773,13 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
       Program: {
         // All at once and first, so later plugins (type stripping) see the references made here.
         enter(program, state) {
-          const moduleName = (state.opts as PluginOptions).moduleName ?? '@brishstack/web';
-          const file = createFile(program, moduleName);
+          const { moduleName, generate } = state.opts as PluginOptions;
+          const server = generate === 'server';
+          const file = createFile(
+            program,
+            moduleName ?? (server ? '@brishstack/web/server' : '@brishstack/web'),
+            server,
+          );
           // JSX becomes functions and getters, where neither can appear.
           const refuse = (path: NodePath) => {
             const around = path.findParent((p) => p.isFunction() || p.isJSXElement() || p.isJSXFragment());

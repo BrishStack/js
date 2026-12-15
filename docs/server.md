@@ -16,6 +16,29 @@ const full = await renderToStringAsync(() => App()); // after every resource has
 | `renderToStringAsync(fn, { timeout })` | The HTML once every resource `fn` started has settled, lazy components and resources they start included. After `timeout` ms (default 10 000) it renders what is there |
 | `escapeHtml(text, quoted?)` | `text` escaped for an element's content, or with `quoted` for an attribute value |
 
+## JSX
+
+Compiled for the server, each element becomes its HTML as strings, with holes for what is known only
+when the code runs. Components compile as for the browser. Vite does this in a server build; with
+esbuild, Bun or `bsc`, pass `generate: 'server'`:
+
+```js
+// vite.config.js: `vite build --ssr src/server.tsx` compiles for the server
+import brishstack from '@brishstack/compiler/vite';
+export default { plugins: [brishstack()] };
+```
+
+```jsx
+import { renderToString } from '@brishstack/web/server';
+import { App } from './App.jsx';
+
+const html = renderToString(() => <App />);
+```
+
+On the server, `innerHTML` is written as it is, `textContent` and a textarea's `value` as escaped
+text, and the text of `<style>` and `<script>` unescaped, with an end tag in it broken up. A
+`<select>`'s `value` is not written: mark the `<option>` with `selected`.
+
 ## What runs on the server
 
 - **Memos, render effects, context, control flow, `Suspense`, `ErrorBoundary`, `lazy` and
@@ -31,7 +54,6 @@ const full = await renderToStringAsync(() => App()); // after every resource has
 
 ## Not yet
 
-- JSX on the server: the compiler's server output is the next step.
 - Hydration: the browser still renders the page itself. Render on the server for the first paint
   and for search engines, then render again in the browser.
 - Streaming.
