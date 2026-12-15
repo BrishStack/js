@@ -64,6 +64,7 @@ try {
     '@brishstack/signals/internal',
     '@brishstack/js',
     '@brishstack/js/internal',
+    '@brishstack/js/async',
     '@brishstack/js/jsx-runtime',
     '@brishstack/js/jsx-dev-runtime',
     '@brishstack/store',

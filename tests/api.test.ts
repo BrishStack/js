@@ -41,6 +41,11 @@ const ENGINE = [
   'indexArray',
 ];
 
+test('@brishstack/js/async exports exactly the documented names', async () => {
+  const entry = await import('@brishstack/js/async');
+  expect(Object.keys(entry).sort()).toEqual(['ErrorBoundary', 'Suspense', 'lazy', 'resource']);
+});
+
 test('@brishstack/signals exports exactly the engine', async () => {
   const entry = await import('@brishstack/signals');
   expect(Object.keys(entry).sort()).toEqual([...ENGINE].sort());

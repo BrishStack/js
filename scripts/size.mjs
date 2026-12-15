@@ -105,3 +105,7 @@ for (const name of EXTRAS) {
   const extra = await measure([...coreDomEntries, STORE, `packages/store/dist/${name}.js`]);
   gate(`store/${name} on top of the store`, extra.bytes - withStore.bytes, limit('SIZE_MAX_EXTRA', 1536), extra.inputs);
 }
+
+// The async entry of @brishstack/js (resources, boundaries, lazy): at most 1.5 KB on top of core+DOM.
+const withAsync = await measure([...coreDomEntries, 'packages/core/dist/async/index.js']);
+gate('js/async on top of core+DOM', withAsync.bytes - coreDom.bytes, limit('SIZE_MAX_EXTRA', 1536), withAsync.inputs);

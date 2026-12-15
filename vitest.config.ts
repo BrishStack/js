@@ -11,6 +11,7 @@ const alias = Object.entries({
   '@brishstack/signals/internal': 'signals/src/internal.ts',
   '@brishstack/js': 'core/src/index.ts',
   '@brishstack/js/internal': 'core/src/internal.ts',
+  '@brishstack/js/async': 'core/src/async/index.ts',
   '@brishstack/js/jsx-runtime': 'core/src/jsx-runtime.ts',
   '@brishstack/js/jsx-dev-runtime': 'core/src/jsx-dev-runtime.ts',
   '@brishstack/store': 'store/src/index.ts',

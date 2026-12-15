@@ -9,4 +9,7 @@ const [count] = signal(2);
 const double = memo(() => count() * 2);
 ```
 
+`@brishstack/js/async` adds resources, `Suspense`, `ErrorBoundary` and `lazy`: see
+[the guide](../../docs/async.md).
+
 Not published yet. See the [repository README](../../README.md).
