@@ -1,10 +1,10 @@
 import { For } from '@brishstack/js';
 import { html, live } from '@brishstack/web/html';
-import { useMoney } from '../lib/currency.js';
+import { cart } from '../state/cart.js';
+import { money } from '../state/currency.js';
 import { products } from '../products.js';
 
-export function Catalog({ onAdd }) {
-  const money = useMoney();
+export function Catalog() {
   return html`
     <ul class="catalog">
       ${For(
@@ -15,7 +15,7 @@ export function Catalog({ onAdd }) {
               <li>
                 <span>${product.name}</span>
                 <span>${() => money(product.price)}</span>
-                <button type="button" onClick=${() => onAdd(product.id)}>Add</button>
+                <button type="button" onClick=${() => cart.add(product.id)}>Add</button>
               </li>
             `,
           },

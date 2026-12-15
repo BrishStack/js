@@ -1,11 +1,12 @@
 import { For, Show } from '@brishstack/js';
 import { html, live } from '@brishstack/web/html';
-import { useMoney } from '../lib/currency.js';
+import { cart } from '../state/cart.js';
+import { setCheckingOut } from '../state/checkout.js';
+import { money } from '../state/currency.js';
 import { productById } from '../products.js';
 
 /** The lines of the cart. Rows follow the store's items, so a changed quantity keeps its row. */
-export function CartView({ cart, onCheckout }) {
-  const money = useMoney();
+export function CartView() {
   const line = (item) => {
     const product = productById.get(item.id);
     return html`
@@ -33,7 +34,7 @@ export function CartView({ cart, onCheckout }) {
           children: () => html`
             <ul class="lines">${For(live({ each: () => cart.state.items }, { children: line }))}</ul>
             <p class="total">Total: ${() => money(cart.total())}</p>
-            <button type="button" onClick=${onCheckout}>Check out</button>
+            <button type="button" onClick=${() => setCheckingOut(true)}>Check out</button>
           `,
         },
       ),

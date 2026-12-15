@@ -1,5 +1,8 @@
-import { afterEach, expect, test } from 'vitest';
-import { mount } from '../src/app.tsx';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+// The app reads its storage from this module: here it reads what each test gives it.
+const saved = vi.hoisted(() => ({ storage: null }));
+vi.mock('../src/lib/storage.ts', () => ({ storage: () => saved.storage }));
 
 function memory() {
   const items = new Map();
@@ -9,9 +12,17 @@ function memory() {
 let dispose;
 let root;
 
-function start(storage = memory()) {
+beforeEach(() => {
+  // The state lives in modules: each test loads them anew.
+  vi.resetModules();
+});
+
+/** Open the shop, as a fresh page load would, on `storage`. */
+async function start(storage = memory()) {
+  saved.storage = storage;
+  const { mount } = await import('../src/app.tsx');
   root = document.body.appendChild(document.createElement('div'));
-  dispose = mount(root, { storage });
+  dispose = mount(root);
   return storage;
 }
 
@@ -37,8 +48,8 @@ function setQuantity(index, value) {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-test('adds products, counts them and keeps a row when its quantity changes', () => {
-  start();
+test('adds products, counts them and keeps a row when its quantity changes', async () => {
+  await start();
   expect($('.hint').textContent).toBe('Your cart is empty.');
   add(0);
   add(0);
@@ -55,15 +66,15 @@ test('adds products, counts them and keeps a row when its quantity changes', () 
   expect(total()).toBe('Total: $34.50');
 });
 
-test('a quantity of zero removes the line', () => {
-  start();
+test('a quantity of zero removes the line', async () => {
+  await start();
   add(2);
   setQuantity(0, 0);
   expect(lines()).toEqual([]);
 });
 
-test('prices follow the chosen currency', () => {
-  start();
+test('prices follow the chosen currency', async () => {
+  await start();
   add(1);
   const select = $('select');
   select.value = 'EUR';
@@ -72,17 +83,18 @@ test('prices follow the chosen currency', () => {
   expect(root.querySelector('.catalog li span:nth-child(2)').textContent).toMatch(/^4,14\s€$/);
 });
 
-test('keeps the cart when the page is opened again', () => {
-  const storage = start();
+test('keeps the cart when the page is opened again', async () => {
+  const storage = await start();
   add(3);
   dispose();
   root.remove();
-  start(storage);
+  vi.resetModules();
+  await start(storage);
   expect(lines()).toEqual([['Wild honey', '1']]);
 });
 
-test('logs every change and can go back to an earlier state', () => {
-  start();
+test('logs every change and can go back to an earlier state', async () => {
+  await start();
   add(0);
   add(1);
   buttons('History')[0].click();
@@ -92,8 +104,8 @@ test('logs every change and can go back to an earlier state', () => {
   expect(lines()).toEqual([['Green tea', '1']]);
 });
 
-test('checks out in a dialog over the page', () => {
-  start();
+test('checks out in a dialog over the page', async () => {
+  await start();
   add(0);
   buttons('Check out')[0].click();
   const dialog = document.querySelector('[role=dialog]');

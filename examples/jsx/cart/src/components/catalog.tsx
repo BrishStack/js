@@ -1,9 +1,9 @@
 import { For } from '@brishstack/js';
-import { useMoney } from '../lib/currency.js';
-import { type Product, products } from '../products.js';
+import { products, type Product } from '../products.js';
+import { cart } from '../state/cart.js';
+import { money } from '../state/currency.js';
 
-export function Catalog(props: { onAdd: (id: string) => void }) {
-  const money = useMoney();
+export function Catalog() {
   return (
     <ul class="catalog">
       <For each={products}>
@@ -11,7 +11,7 @@ export function Catalog(props: { onAdd: (id: string) => void }) {
           <li>
             <span>{product.name}</span>
             <span>{money(product.price)}</span>
-            <button type="button" onClick={() => props.onAdd(product.id)}>
+            <button type="button" onClick={() => cart.add(product.id)}>
               Add
             </button>
           </li>

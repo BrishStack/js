@@ -1,30 +1,17 @@
 import { For, Show, signal } from '@brishstack/js';
-import { devtools } from '@brishstack/store/devtools';
-import type { PersistStorage } from '@brishstack/store/persist';
 import { render } from '@brishstack/web';
 import { CartView } from './components/cart.js';
 import { Catalog } from './components/catalog.js';
 import { Checkout } from './components/checkout.js';
 import { History } from './components/history.js';
-import { Currency, type CurrencyCode, currencies } from './lib/currency.js';
-import { createCart } from './state/cart.js';
+import { checkingOut, message } from './state/checkout.js';
+import { type CurrencyCode, currencies, currency, setCurrency } from './state/currency.js';
 
-function App(props: { storage: PersistStorage | (() => PersistStorage) }) {
-  const tools = devtools({ limit: 50 });
-  const cart = createCart({ storage: props.storage, middleware: [tools] });
-  const [currency, setCurrency] = signal<CurrencyCode>('USD');
-  const [checkingOut, setCheckingOut] = signal(false);
-  const [message, setMessage] = signal('');
+function App() {
+  // Only the header uses it: it stays here.
   const [showHistory, setShowHistory] = signal(false);
-
-  const confirm = () => {
-    setMessage(`Order placed: ${cart.count()} items.`);
-    cart.clear();
-    setCheckingOut(false);
-  };
-
   return (
-    <Currency.Provider value={currency}>
+    <>
       <header>
         <h1>Tea shop</h1>
         <select
@@ -44,22 +31,22 @@ function App(props: { storage: PersistStorage | (() => PersistStorage) }) {
       </header>
       <p role="status">{message()}</p>
       <div class="columns">
-        <Catalog onAdd={cart.add} />
+        <Catalog />
         <section>
-          <CartView cart={cart} onCheckout={() => setCheckingOut(true)} />
+          <CartView />
         </section>
       </div>
       <Show when={showHistory()}>
-        <History tools={tools} />
+        <History />
       </Show>
       <Show when={checkingOut()}>
-        <Checkout cart={cart} onConfirm={confirm} onCancel={() => setCheckingOut(false)} />
+        <Checkout />
       </Show>
-    </Currency.Provider>
+    </>
   );
 }
 
-/** Render the shop into `root`, keeping the cart in `storage`. Returns a function that removes it. */
-export function mount(root: Element, options: { storage: PersistStorage | (() => PersistStorage) }) {
-  return render(() => <App storage={options.storage} />, root);
+/** Render the shop into `root`. Returns a function that removes it. */
+export function mount(root: Element) {
+  return render(() => <App />, root);
 }

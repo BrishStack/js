@@ -1,12 +1,11 @@
 import { For, Show } from '@brishstack/js';
-import { useMoney } from '../lib/currency.js';
+import { cart, type CartItem } from '../state/cart.js';
+import { setCheckingOut } from '../state/checkout.js';
+import { money } from '../state/currency.js';
 import { productById } from '../products.js';
-import type { Cart, CartItem } from '../state/cart.js';
 
 /** The lines of the cart. Rows follow the store's items, so a changed quantity keeps its row. */
-export function CartView(props: { cart: Cart; onCheckout: () => void }) {
-  const money = useMoney();
-  const { cart } = props;
+export function CartView() {
   return (
     <>
       <h2>Cart ({cart.count()})</h2>
@@ -35,7 +34,7 @@ export function CartView(props: { cart: Cart; onCheckout: () => void }) {
           </For>
         </ul>
         <p class="total">Total: {money(cart.total())}</p>
-        <button type="button" onClick={props.onCheckout}>
+        <button type="button" onClick={() => setCheckingOut(true)}>
           Check out
         </button>
       </Show>

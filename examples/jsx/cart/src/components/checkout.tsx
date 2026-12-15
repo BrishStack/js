@@ -1,10 +1,12 @@
 import { Portal } from '@brishstack/web';
-import { useMoney } from '../lib/currency.js';
-import type { Cart } from '../state/cart.js';
+import { cart } from '../state/cart.js';
+import { placeOrder, setCheckingOut } from '../state/checkout.js';
+import { money } from '../state/currency.js';
+
+const cancel = () => setCheckingOut(false);
 
 /** A dialog over the page, in a portal so that the cart's layout does not clip it. */
-export function Checkout(props: { cart: Cart; onConfirm: () => void; onCancel: () => void }) {
-  const money = useMoney();
+export function Checkout() {
   return (
     <Portal>
       <div class="backdrop">
@@ -12,16 +14,16 @@ export function Checkout(props: { cart: Cart; onConfirm: () => void; onCancel: (
           role="dialog"
           aria-modal="true"
           aria-labelledby="checkout-title"
-          on:keydown={(e: KeyboardEvent) => e.key === 'Escape' && props.onCancel()}
+          on:keydown={(e: KeyboardEvent) => e.key === 'Escape' && cancel()}
         >
           <h2 id="checkout-title">Place the order?</h2>
           <p>
-            {props.cart.count()} items for {money(props.cart.total())}
+            {cart.count()} items for {money(cart.total())}
           </p>
-          <button type="button" onClick={props.onConfirm}>
+          <button type="button" onClick={placeOrder}>
             Place order
           </button>
-          <button type="button" onClick={props.onCancel}>
+          <button type="button" onClick={cancel}>
             Cancel
           </button>
         </div>

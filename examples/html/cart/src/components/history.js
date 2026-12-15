@@ -1,8 +1,9 @@
 import { For } from '@brishstack/js';
 import { html, live } from '@brishstack/web/html';
+import { tools } from '../state/cart.js';
 
 /** What devtools logged, newest last, with a way back to each state. */
-export function History({ tools }) {
+export function History() {
   return html`
     <section class="history">
       <h2>History</h2>
