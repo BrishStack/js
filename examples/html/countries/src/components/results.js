@@ -1,19 +1,21 @@
 import { For, Show } from '@brishstack/js';
 import { resource } from '@brishstack/js/async';
 import { html, live } from '@brishstack/web/html';
+import { api } from '../api.js';
+import { selected, setSelected, term } from '../state/search.js';
 
 /**
- * The countries matching `term` (an accessor). The resource is made here, inside the boundaries,
+ * The countries matching the search. The resource is made here, inside the boundaries,
  * so that the error boundary's reset makes a new one, which searches again.
  */
-export function Results({ api, term, selected, onSelect }) {
+export function Results() {
   const [countries] = resource(
     () => term().trim() || false,
     (query, { signal }) => api.search(query, { signal }),
   );
   const row = (country) => html`
     <li class=${() => (selected() === country.code ? 'selected' : '')}>
-      <button type="button" onClick=${() => onSelect(country.code)}>${country.name}</button>
+      <button type="button" onClick=${() => setSelected(country.code)}>${country.name}</button>
       <small>${country.region}</small>
     </li>
   `;

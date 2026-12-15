@@ -1,9 +1,9 @@
-import { afterEach, expect, test, vi } from 'vitest';
-import { mount } from '../src/app.js';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-/** A server under the test's control: each request waits until it is answered. */
-function server() {
-  const requests = [];
+// The app imports its server and its timing from these modules: here they are under the test's control.
+const server = vi.hoisted(() => ({ requests: [] }));
+vi.mock('../src/config.js', () => ({ SEARCH_DELAY: 0 }));
+vi.mock('../src/api.js', () => {
   const ask =
     (kind) =>
     (arg, { signal } = {}) =>
@@ -13,20 +13,26 @@ function server() {
           request.aborted = true;
           reject(new DOMException('aborted', 'AbortError'));
         });
-        requests.push(request);
+        server.requests.push(request);
       });
-  return { requests, api: { search: ask('search'), country: ask('country') } };
-}
+  return { api: { search: ask('search'), country: ask('country') } };
+});
 
 const later = () => new Promise((resolve) => setTimeout(resolve, 5));
 let dispose;
 let root;
 
-function start() {
-  const made = server();
+beforeEach(() => {
+  // The state lives in modules: each test loads them anew.
+  vi.resetModules();
+  server.requests = [];
+});
+
+async function start() {
+  const { mount } = await import('../src/app.js');
   root = document.body.appendChild(document.createElement('div'));
-  dispose = mount(root, { api: made.api, delay: 0 });
-  return made;
+  dispose = mount(root);
+  return server;
 }
 
 afterEach(() => {
@@ -45,7 +51,7 @@ async function type(value) {
 }
 
 test('waits for typing to pause, then searches, showing a fallback the first time', async () => {
-  const { requests } = start();
+  const { requests } = await start();
   expect(text('.hint')).toBe('Type a country name.');
   await type('an');
   expect(requests.map((request) => request.arg)).toEqual(['an']);
@@ -56,7 +62,7 @@ test('waits for typing to pause, then searches, showing a fallback the first tim
 });
 
 test('keeps the old results while the next search runs, and drops an answer that came too late', async () => {
-  const { requests } = start();
+  const { requests } = await start();
   await type('a');
   requests[0].resolve([{ code: 'CA', name: 'Canada', region: 'Americas' }]);
   await later();
@@ -71,7 +77,7 @@ test('keeps the old results while the next search runs, and drops an answer that
 });
 
 test('a failed search offers to try again', async () => {
-  const { requests } = start();
+  const { requests } = await start();
   await type('error');
   requests[0].reject(new Error('The server is not reachable'));
   await later();
@@ -84,7 +90,7 @@ test('a failed search offers to try again', async () => {
 });
 
 test('opens a country, loading its panel and its data when first needed', async () => {
-  const { requests } = start();
+  const { requests } = await start();
   await type('swe');
   requests[0].resolve([{ code: 'SE', name: 'Sweden', region: 'Europe' }]);
   await later();

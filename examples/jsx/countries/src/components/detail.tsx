@@ -1,12 +1,10 @@
 // Loaded only when a country is first opened.
 import { resource } from '@brishstack/js/async';
-import type { Api } from '../api.js';
+import { api } from '../api.js';
+import { selected } from '../state/search.js';
 
-export default function Detail(props: { api: Api; code: string }) {
-  const [country] = resource(
-    () => props.code,
-    (code, { signal }) => props.api.country(code, { signal }),
-  );
+export default function Detail() {
+  const [country] = resource(selected, (code, { signal }) => api.country(code, { signal }));
   return (
     <article>
       <h2>{country()?.name}</h2>

@@ -1,9 +1,9 @@
-import { Show, signal } from '@brishstack/js';
+import { Show } from '@brishstack/js';
 import { ErrorBoundary, lazy, Suspense } from '@brishstack/js/async';
 import { render } from '@brishstack/web';
 import { html, live } from '@brishstack/web/html';
 import { Results } from './components/results.js';
-import { debounced } from './lib/debounce.js';
+import { query, selected, setQuery } from './state/search.js';
 
 const Detail = lazy(() => import('./components/detail.js'));
 
@@ -16,11 +16,7 @@ function Failure(error, reset) {
   `;
 }
 
-function App({ api, delay }) {
-  const [query, setQuery] = signal('');
-  const term = debounced(query, delay);
-  const [selected, setSelected] = signal(null);
-
+function App() {
   return html`
     <h1>Countries</h1>
     <label>
@@ -35,7 +31,7 @@ function App({ api, delay }) {
             return Suspense({
               fallback: html`<p class="hint">Searching…</p>`,
               get children() {
-                return Results({ api, term, selected, onSelect: setSelected });
+                return Results();
               },
             });
           },
@@ -49,7 +45,7 @@ function App({ api, delay }) {
               Suspense({
                 fallback: html`<p class="hint">Loading the country…</p>`,
                 get children() {
-                  return Detail({ api, code: selected });
+                  return Detail();
                 },
               }),
           },
@@ -59,7 +55,7 @@ function App({ api, delay }) {
   `;
 }
 
-/** Render the app into `root`. `delay` is how long typing must pause before a search. */
-export function mount(root, { api, delay = 250 }) {
-  return render(() => App({ api, delay }), root);
+/** Render the app into `root`. Returns a function that removes it. */
+export function mount(root) {
+  return render(App, root);
 }

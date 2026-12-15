@@ -1,17 +1,12 @@
-import { Show, signal } from '@brishstack/js';
+import { Show } from '@brishstack/js';
 import { ErrorBoundary, lazy, Suspense } from '@brishstack/js/async';
 import { render } from '@brishstack/web';
-import type { Api } from './api.js';
 import { Results } from './components/results.js';
-import { debounced } from './lib/debounce.js';
+import { query, selected, setQuery } from './state/search.js';
 
 const Detail = lazy(() => import('./components/detail.js'));
 
-function App(props: { api: Api; delay: number }) {
-  const [query, setQuery] = signal('');
-  const term = debounced(query, props.delay);
-  const [selected, setSelected] = signal<string | null>(null);
-
+function App() {
   return (
     <>
       <h1>Countries</h1>
@@ -37,23 +32,21 @@ function App(props: { api: Api; delay: number }) {
             )}
           >
             <Suspense fallback={<p class="hint">Searching…</p>}>
-              <Results api={props.api} term={term} selected={selected()} onSelect={setSelected} />
+              <Results />
             </Suspense>
           </ErrorBoundary>
         </section>
         <Show when={selected()}>
-          {(code) => (
-            <Suspense fallback={<p class="hint">Loading the country…</p>}>
-              <Detail api={props.api} code={code()} />
-            </Suspense>
-          )}
+          <Suspense fallback={<p class="hint">Loading the country…</p>}>
+            <Detail />
+          </Suspense>
         </Show>
       </div>
     </>
   );
 }
 
-/** Render the app into `root`. `delay` is how long typing must pause before a search. */
-export function mount(root: Element, options: { api: Api; delay?: number }) {
-  return render(() => <App api={options.api} delay={options.delay ?? 250} />, root);
+/** Render the app into `root`. Returns a function that removes it. */
+export function mount(root: Element) {
+  return render(() => <App />, root);
 }

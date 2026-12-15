@@ -1,20 +1,16 @@
-import { type Accessor, For, Show } from '@brishstack/js';
+import { For, Show } from '@brishstack/js';
 import { resource } from '@brishstack/js/async';
-import type { Api, Country } from '../api.js';
+import { api, type Country } from '../api.js';
+import { selected, setSelected, term } from '../state/search.js';
 
 /**
- * The countries matching `term`. The resource is made here, inside the boundaries, so that the error
- * boundary's reset makes a new one, which searches again.
+ * The countries matching the search. The resource is made here, inside the boundaries, so that the
+ * error boundary's reset makes a new one, which searches again.
  */
-export function Results(props: {
-  api: Api;
-  term: Accessor<string>;
-  selected: string | null;
-  onSelect: (code: string) => void;
-}) {
+export function Results() {
   const [countries] = resource(
-    () => props.term().trim() || false,
-    (query, { signal }) => props.api.search(query, { signal }),
+    () => term().trim() || false,
+    (query, { signal }) => api.search(query, { signal }),
   );
   return (
     <>
@@ -24,8 +20,8 @@ export function Results(props: {
       <ul class={countries.loading ? 'busy' : ''}>
         <For each={countries() ?? []}>
           {(country: Country) => (
-            <li class={props.selected === country.code ? 'selected' : ''}>
-              <button type="button" onClick={() => props.onSelect(country.code)}>
+            <li class={selected() === country.code ? 'selected' : ''}>
+              <button type="button" onClick={() => setSelected(country.code)}>
                 {country.name}
               </button>
               <small>{country.region}</small>
