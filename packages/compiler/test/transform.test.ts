@@ -210,3 +210,14 @@ test('the Vite plugin compiles for the server in a server build, unless told oth
   const dom = brishstackVite({ generate: 'dom' });
   expect(dom.transform('const x = <p />;', '/a/app.tsx', { ssr: true })?.code).toContain('from "@brishstack/web"');
 });
+
+test('everything server code imports, @brishstack/web/server exports', async () => {
+  // Vitest turns imports into property reads, so a missing export would only show in real ESM.
+  const server = await import('@brishstack/web/server');
+  const source =
+    'let el; const x = <C ref={el} a={b()} {...p}>{c() && <i/>}<p {...q}>t</p><style>{s}</style><div innerHTML={h} /></C>;';
+  const code = compile(source, { generate: 'server' });
+  const names = [...code.matchAll(/(\w+) as _\$/g)].map(([, name]) => name!);
+  expect(names).toContain('use');
+  expect(names.filter((name) => !(name in server))).toEqual([]);
+});

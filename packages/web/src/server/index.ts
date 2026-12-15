@@ -199,6 +199,9 @@ function element(tag: string, props: Record<string, unknown>, own?: { children: 
 export { createComponent, mergeProps } from '@brishstack/js';
 export { memo, untrack } from '@brishstack/signals';
 
+/** Refs and directives: compiled JSX passes a component's `ref` on with this, and on the server nothing runs it. */
+export function use(): void {}
+
 /** Markup with holes: `strings` around each of `holes`, a child or the markup of another helper. */
 export function ssr(strings: readonly string[], ...holes: unknown[]): Markup {
   const values = holes.map(computeSlot);

@@ -201,3 +201,14 @@ test('less common markup: attr:, a select, several spreads and raw text with a s
     '<section data-x="1" class="c"><select><option value="x">X</option></select><p id="a" title="b" data-n="2">2 and text</p><style id="a">a > b {}</style></section>',
   );
 });
+
+test('a ref on a component compiles, and is never called with an element on the server', () => {
+  const seen: unknown[] = [];
+  const Field = (props: { ref?: (el: HTMLInputElement) => void }) => {
+    // A component may call its ref itself; compiled JSX hands it on through `use`, which does nothing here.
+    props.ref?.({} as HTMLInputElement);
+    return <input ref={props.ref} />;
+  };
+  expect(renderToString(() => <Field ref={(el) => seen.push(el)} />)).toBe('<input>');
+  expect(seen).toEqual([]);
+});
