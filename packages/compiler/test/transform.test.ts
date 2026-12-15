@@ -96,6 +96,12 @@ test('the esbuild plugin and the bsc command build a project', async () => {
     expect(out).toContain('@brishstack/web');
     expect(out).not.toContain(': () => number');
     expect(out).toContain('//# sourceMappingURL=view.js.map');
+    const map = JSON.parse(readFileSync(join(dir, 'out/sub/view.js.map'), 'utf8')) as { sources: string[] };
+    expect(map.sources).toEqual(['../../src/sub/view.tsx']);
+    writeFileSync(join(dir, 'src/old.cts'), 'export const a = 1;\n');
+    expect(() =>
+      execFileSync(process.execPath, [cli, join(dir, 'src'), '--out-dir', join(dir, 'out')], { stdio: 'pipe' }),
+    ).toThrow(/CommonJS/);
     expect(() => readFileSync(join(dir, 'out/types.d.js'))).toThrow();
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -139,7 +145,6 @@ test.each([
   ['many children and nothing', 'const x = <><C>a {b()} <i /></C><></><p>{null}{false}{"x"}{`y`}</p></>;'],
   ['conditions that need no memo', 'const x = <p>{flag && <b />}{n() && "text"}{f(a)}</p>;'],
   ['an await before the element', 'async function f() { const v = await g(); return <p>{v}</p>; }'],
-  ['awaited component children', 'async function f() { return <C>{await g()}</C>; }'],
   ['svg, mathml and a raw text element', 'const x = <><g /><mrow /><textarea>{t()}</textarea><br /></>;'],
 ])('compiles %s', (_, source) => {
   hasNoJsx(compile(source));
@@ -158,4 +163,29 @@ test('takes the helpers from another module when told to', () => {
   const plugin = brishstackVite({ moduleName: 'my-web' });
   // Plain Rollup: no `config` call, so types are removed too.
   expect(plugin.transform('const x: number = 1; const y = <p />;', '/a/b.tsx')?.code).not.toContain(': number');
+});
+
+test.each([
+  ['an await in a component prop', 'async () => <div><C a={await x} /></div>;'],
+  ['an await in component children', 'async () => <C>a{await x}</C>;'],
+  ['a yield in markup', 'function* g() { return <div>{yield 1}</div>; }'],
+])('refuses %s', (_, source) => {
+  expect(() => compile(source)).toThrow(/inside JSX/);
+});
+
+test('reads a .ts file as TypeScript without JSX', () => {
+  const source = 'const n = <number>y;';
+  expect(transform(source, { filename: 'util.ts', stripTypes: true, sourceMap: false }).code).toBe('const n = y;');
+  expect(transform(source, { filename: 'util.mts', sourceMap: false }).code).toContain('<number> y');
+});
+
+test('names the source in a map as asked', () => {
+  const { map } = transform('const x = 1;', { filename: '/a/src/x.ts', sourceFileName: '../src/x.ts' });
+  expect((map as { sources: string[] }).sources).toEqual(['../src/x.ts']);
+});
+
+test('the esbuild plugin loads files only', () => {
+  const filters: { filter: RegExp; namespace?: string }[] = [];
+  brishstackEsbuild().setup({ onLoad: (options) => void filters.push(options) });
+  expect(filters).toEqual([{ filter: expect.any(RegExp), namespace: 'file' }]);
 });

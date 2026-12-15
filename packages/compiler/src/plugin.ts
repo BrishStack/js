@@ -178,21 +178,37 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
   function accessor(file: File, path: NodePath, value: Expression): Expression {
     // `{count()}`: `count` is already the accessor.
     if (t.isCallExpression(value) && value.arguments.length === 0 && t.isIdentifier(value.callee)) return value.callee;
-    // `ready() && <List/>`: rebuild the branch only when the condition flips, not when it changes.
-    const test = branchTest(value);
-    if (!test) return arrow(value);
-    const memo = path.scope.generateUidIdentifier('c$');
-    const flag = call(t.cloneNode(memo));
-    const branch = t.isLogicalExpression(value)
-      ? t.conditionalExpression(flag, value.right, t.cloneNode(test))
-      : t.conditionalExpression(
-          flag,
-          (value as Types.ConditionalExpression).consequent,
-          (value as Types.ConditionalExpression).alternate,
-        );
-    const make = call(file.helper('memo'), arrow(t.unaryExpression('!', t.unaryExpression('!', test))));
-    return call(arrow(t.blockStatement([declare(memo, make), t.returnStatement(arrow(branch))])));
+    const memos: Statement[] = [];
+    const memoised = (read: Expression): Expression => {
+      const id = path.scope.generateUidIdentifier('c$');
+      memos.push(declare(id, call(file.helper('memo'), arrow(read))));
+      return call(t.cloneNode(id));
+    };
+    const truth = (read: Expression) => t.unaryExpression('!', t.unaryExpression('!', read));
+    // `ready() && <List/>` and ternaries, however deeply nested: a branch is rebuilt only when its
+    // condition flips. A memo is computed when first read, so an inner condition waits for its branch.
+    const branches = (node: Expression): Expression => {
+      if (t.isLogicalExpression(node) && node.operator === '&&' && holdsJsx(node.right)) {
+        const left = node.left as Expression;
+        const right = branches(node.right);
+        if (!isLive(left)) return t.logicalExpression('&&', left, right);
+        // Read through one memo, so a falsy condition is not evaluated again for its value.
+        const held = memoised(left);
+        return t.conditionalExpression(memoised(truth(held)), right, t.cloneNode(held));
+      }
+      if (t.isConditionalExpression(node) && (holdsJsx(node.consequent) || holdsJsx(node.alternate))) {
+        const test = isLive(node.test) ? memoised(truth(node.test)) : node.test;
+        return t.conditionalExpression(test, branches(node.consequent), branches(node.alternate));
+      }
+      return node;
+    };
+    const body = branches(value);
+    if (memos.length === 0) return arrow(body);
+    return call(arrow(t.blockStatement([...memos, t.returnStatement(arrow(body))])));
   }
+
+  /** `read`, subscribing nothing: setting an element up must not make the branch around it run again. */
+  const untracked = (file: File, read: Expression) => call(file.helper('untrack'), arrow(read));
 
   /** A child that is not part of a template, as a value `insert`, a fragment or a component takes. */
   function childValue(file: File, path: NodePath, child: Child): Expression {
@@ -224,12 +240,12 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
         ? `${attribute.name.namespace.name}:${attribute.name.name.name}`
         : attribute.name.name;
       let value = attribute.value as Expression | Types.JSXExpressionContainer | null | undefined;
+      // A quoted string may span lines; one in braces is a JavaScript string, kept as written.
+      if (value && t.isStringLiteral(value)) value = t.stringLiteral(value.value.replace(/\n\s+/g, ' '));
       if (value && t.isJSXExpressionContainer(value)) {
         if (t.isJSXEmptyExpression(value.expression)) throw path.buildCodeFrameError(`${name}={} has no value`);
         value = value.expression;
       }
-      // JSX attribute strings may span lines.
-      if (value && t.isStringLiteral(value)) value = t.stringLiteral(value.value.replace(/\n\s+/g, ' '));
       return { name, value: (value ?? undefined) as Expression | undefined };
     });
   }
@@ -239,6 +255,18 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
    * variable or property is assigned it. Which of these `x` is, is told when the code runs.
    */
   function assignRef(file: File, path: NodePath, target: Expression, element: Expression): Expression {
+    while (t.isTSNonNullExpression(target) || t.isTSAsExpression(target)) target = target.expression;
+    // `ref={get().el}`: `get()` is called once, however often the target is used below.
+    if (t.isMemberExpression(target) && !t.isIdentifier(target.object) && !t.isThisExpression(target.object)) {
+      const object = path.scope.generateUidIdentifier('o$');
+      const member = t.memberExpression(t.cloneNode(object), target.property, target.computed);
+      return call(arrow(assignTo(file, path, member, element), [object]), untracked(file, target.object as Expression));
+    }
+    if (t.isFunction(target) || t.isIdentifier(target)) return assignTo(file, path, target, element);
+    return untracked(file, assignTo(file, path, target, element));
+  }
+
+  function assignTo(file: File, path: NodePath, target: Expression, element: Expression): Expression {
     while (t.isTSNonNullExpression(target) || t.isTSAsExpression(target)) target = target.expression;
     const use = (fn: Expression) => call(file.helper('use'), fn, t.cloneNode(element));
     if (t.isFunction(target)) return use(target);
@@ -329,6 +357,7 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     // A spread alone is passed through `mergeProps` too, so the component never gets the caller's object.
     if (objects.length > 1 || (objects.length === 1 && !t.isObjectExpression(props))) {
       props = call(file.helper('mergeProps'), ...objects);
+      props = untracked(file, props);
     }
     return call(file.helper('createComponent'), component, props);
   }
@@ -343,7 +372,6 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
 
   function compileNative(file: File, path: NodePath<Element>): Expression {
     const refs: Statement[] = [];
-    const ops: Statement[] = [];
     let importNode = false;
     const rootId = path.scope.generateUidIdentifier('el$');
     const root: Position = { parent: null, index: 0, id: rootId };
@@ -359,10 +387,15 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
       return t.cloneNode(position.id);
     };
 
-    const visit = (elementPath: NodePath<Element>, element: Element, position: Position): TemplateNode => {
+    // The statements that set an element up, in the order of the markup.
+    const visit = (
+      elementPath: NodePath<Element>,
+      element: Element,
+      position: Position,
+    ): { node: TemplateNode; ops: Statement[] } => {
       const tag = tagName(element.openingElement.name);
       const node: TemplateNode = { kind: 'element', tag, attributes: [], children: [] };
-      const custom = tag.includes('-');
+      const custom = tag.includes('-') && !/^(annotation-xml|color-profile|font-face.*|missing-glyph)$/.test(tag);
       if (custom) importNode = true;
       const attributes =
         element === path.node
@@ -383,12 +416,22 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
         if ('spread' in attribute) continue;
         const { name } = attribute;
         if (name === 'is') importNode = true;
+        if (name === 'children' && !spreads) continue;
         // In a spread element the props object holds everything but what `spread` cannot do.
         if (spreads && !/^use:|^(prop:)?(innerHTML|outerHTML|srcdoc)$/.test(name)) continue;
         compileAttribute(file, path, node, tag, custom, attribute, () => ref(position), own);
       }
 
-      const children = childrenOf(path, element);
+      let children = childrenOf(path, element);
+      // `children={…}` on an element without any of its own.
+      const given = attributes.find((each) => !('spread' in each) && each.name === 'children') as Attribute | undefined;
+      if (!spreads && children.length === 0 && given?.value) children = [given.value];
+      // These hold text only, where a marker would be text too: mixed content is inserted as one list.
+      const mixed =
+        /^(textarea|title|style|script)$/.test(tag) &&
+        children.length > 1 &&
+        children.some((child) => literal(child) === undefined);
+      if (mixed) children = [t.arrayExpression(children.map((child) => childValue(file, path, child)))];
       const onlyChild = children.length === 1;
       const childOps: Statement[] = [];
       let text = '';
@@ -403,10 +446,12 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
         else if (t.isJSXElement(child as Expression) && !isComponent(child as Element)) {
           flushText();
           const at: Position = { parent: position, index: node.children.length };
-          node.children.push(visit(elementPath, child as Element, at));
+          const nested = visit(elementPath, child as Element, at);
+          node.children.push(nested.node);
+          childOps.push(...nested.ops);
         } else {
           flushText();
-          const inserted = childValue(file, path, child);
+          const inserted = mixed ? (child as Expression) : childValue(file, path, child);
           if (onlyChild) childOps.push(run(call(file.helper('insert'), ref(position), inserted)));
           else {
             const marker: Position = { parent: position, index: node.children.length };
@@ -417,11 +462,10 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
       }
       flushText();
       // A `<select value>` needs its options before the value is set.
-      ops.push(...(tag === 'select' ? [...childOps, ...own] : [...own, ...childOps]));
-      return node;
+      return { node, ops: tag === 'select' ? [...childOps, ...own] : [...own, ...childOps] };
     };
 
-    const tree = visit(path, path.node, root);
+    const { node: tree, ops } = visit(path, path.node, root);
     const tag = tagName(path.node.openingElement.name);
     const namespace = namespaceOf(tag);
     if (!parsesAsWritten(tree, namespace)) {
@@ -432,9 +476,6 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     const template = file.template(serialize(tree), namespace, importNode);
     if (ops.length === 0) return call(template);
     const statements = [declare(rootId, call(template)), ...refs, ...ops, t.returnStatement(t.cloneNode(rootId))];
-    if (statements.some((statement) => has(statement, (each) => t.isAwaitExpression(each)))) {
-      throw path.buildCodeFrameError('`await` inside JSX is not supported: await before the element');
-    }
     return call(arrow(t.blockStatement(statements)));
   }
 
@@ -470,7 +511,8 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
       } else properties.push(t.objectProperty(key, value));
     }
     flush();
-    const props = objects.length === 1 ? objects[0]! : call(file.helper('mergeProps'), ...objects);
+    const merged = objects.length === 1 ? objects[0]! : call(file.helper('mergeProps'), ...objects);
+    const props = isLive(merged) ? untracked(file, merged) : merged;
     // Children written in the markup are inserted by the code around it, and win over a spread's.
     const options = t.objectExpression([
       t.objectProperty(t.identifier('svg'), t.booleanLiteral(svg)),
@@ -506,7 +548,7 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
       const event = exact ? name.slice(3) : name.slice(2).toLowerCase();
       const delegated = !exact && DELEGATED.test(event);
       if (delegated) file.delegate(event);
-      const args: Expression[] = [element(), t.stringLiteral(event), value];
+      const args: Expression[] = [element(), t.stringLiteral(event), isLive(value) ? untracked(file, value) : value];
       if (delegated) args.push(t.booleanLiteral(true));
       ops.push(run(call(file.helper('addEventListener'), ...args)));
       return;
@@ -600,6 +642,14 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
         enter(program, state) {
           const moduleName = (state.opts as PluginOptions).moduleName ?? '@brishstack/web';
           const file = createFile(program, moduleName);
+          // JSX becomes functions and getters, where neither can appear.
+          const refuse = (path: NodePath) => {
+            const around = path.findParent((p) => p.isFunction() || p.isJSXElement() || p.isJSXFragment());
+            if (around && !around.isFunction()) {
+              throw path.buildCodeFrameError('`await` and `yield` inside JSX are not supported: use them before it');
+            }
+          };
+          program.traverse({ AwaitExpression: refuse, YieldExpression: refuse });
           program.traverse({
             JSXElement(path) {
               path.replaceWith(compileElement(file, path));

@@ -12,7 +12,7 @@ const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$
 const SVG =
   /^(animate|animateMotion|animateTransform|circle|clipPath|defs|desc|ellipse|fe[A-Z]\w*|filter|foreignObject|g|image|line|linearGradient|marker|mask|metadata|mpath|path|pattern|polygon|polyline|radialGradient|rect|set|stop|switch|symbol|text|textPath|tspan|use|view)$/;
 const MATHML =
-  /^(mi|mn|mo|ms|mtext|mrow|mfrac|msqrt|mroot|mstyle|merror|mpadded|mphantom|menclose|msub|msup|msubsup|munder|mover|munderover|mmultiscripts|mtable|mtr|mtd|semantics)$/;
+  /^(mspace|annotation|annotation-xml|mprescripts|maction|mi|mn|mo|ms|mtext|mrow|mfrac|msqrt|mroot|mstyle|merror|mpadded|mphantom|menclose|msub|msup|msubsup|munder|mover|munderover|mmultiscripts|mtable|mtr|mtd|semantics)$/;
 
 export const namespaceOf = (tag: string): 'svg' | 'mathml' | undefined =>
   SVG.test(tag) ? 'svg' : MATHML.test(tag) ? 'mathml' : undefined;

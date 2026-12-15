@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `bsc <src> --out-dir <dir>`: compile a library's sources, one output file for each.
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { transform } from './transform.js';
 
@@ -24,9 +24,12 @@ try {
   if (!from || !out || positionals.length > 1) throw new Error(usage);
   const root = statSync(from).isDirectory() ? from : dirname(from);
   for (const file of sources(from)) {
+    // The output is ES modules: CommonJS sources would be written as something they are not.
+    if (/\.c[jt]sx?$/.test(file)) throw new Error(`${file}: CommonJS sources are not supported`);
     const target = join(out, relative(root, file).replace(/\.([cm]?)[jt]sx?$/, '.$1js'));
     const { code, map } = transform(readFileSync(file, 'utf8'), {
-      filename: relative(dirname(target), file),
+      filename: resolve(file),
+      sourceFileName: relative(dirname(target), file),
       stripTypes: true,
     });
     mkdirSync(dirname(target), { recursive: true });

@@ -6,7 +6,7 @@ import type { PluginOptions } from './plugin.js';
 
 interface Build {
   onLoad(
-    options: { filter: RegExp },
+    options: { filter: RegExp; namespace?: string },
     load: (args: { path: string }) => Promise<{ contents: string; loader: 'ts' | 'js'; resolveDir?: string }>,
   ): void;
 }
@@ -15,7 +15,8 @@ export default function brishstack(options: PluginOptions = {}): { name: string;
   return {
     name: 'brishstack',
     setup(build) {
-      build.onLoad({ filter: /\.[jt]sx$/ }, async ({ path }) => {
+      // Files only: another plugin's virtual modules are not on disk.
+      build.onLoad({ filter: /\.[jt]sx$/, namespace: 'file' }, async ({ path }) => {
         const source = await readFile(path, 'utf8');
         const { code } = transform(source, { ...options, filename: path, sourceMap: 'inline' });
         return { contents: code, loader: path.endsWith('.tsx') ? 'ts' : 'js', resolveDir: dirname(path) };

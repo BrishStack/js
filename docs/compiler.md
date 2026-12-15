@@ -57,11 +57,13 @@ flips between truthy and falsy.
 
 - Markup the HTML parser would rearrange, such as `<tr>` directly in `<table>` or `<div>` in `<p>`.
 - An `on…` attribute written as a string.
-- `{...children}` spread as children, and `await` inside JSX.
+- `{...children}` spread as children, and `await` or `yield` inside JSX.
 
 ## Limits
 
 - Output is for the browser DOM. Server rendering and hydration are later milestones.
+- `bsc` writes ES modules and refuses CommonJS sources.
+- A component whose root is `<a>`, `<title>`, `<style>`, `<script>` or `<font>` makes an HTML element, also inside SVG.
 - `{...spread}` of a function call on a component is read once.
 - Each element with a live attribute gets one effect per such attribute.
 - An event handler is read once, when the element is made.
