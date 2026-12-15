@@ -78,6 +78,9 @@ every commit in a pull request. To sign off commits you already made:
 
 ## Releases
 
+See [docs/releasing.md](docs/releasing.md). Each pull request that changes a package adds a changeset
+(`npm run changeset`).
+
 Before any release is pushed, the full CI matrix (Node 22, 24 and 26 with TypeScript 5 and 7)
 and the release toolchain job (npm@latest: `npm ci`, test, build, `check:packed`, `npm pack --dry-run --workspaces`) must be
 green on the commit being released. A release is never pushed on a red or partial run.

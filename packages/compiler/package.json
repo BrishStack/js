@@ -47,7 +47,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "bsc": "./dist/cli.js"
+    "bsc": "dist/cli.js"
   },
   "files": [
     "dist",
