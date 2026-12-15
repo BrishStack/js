@@ -7,9 +7,9 @@ import brishstack from './packages/compiler/src/vite.ts';
 // would also catch the subpaths.
 const source = (path: string) => fileURLToPath(new URL(`./packages/${path}`, import.meta.url));
 const alias = Object.entries({
-  '#env': 'signals/src/env.dev.ts',
   '@brishstack/signals': 'signals/src/index.ts',
-  '@brishstack/signals/internal': 'signals/src/internal.ts',
+  // Tests run with the development warnings on.
+  '@brishstack/signals/internal': 'signals/src/internal.dev.ts',
   '@brishstack/js': 'core/src/index.ts',
   '@brishstack/js/internal': 'core/src/internal.ts',
   '@brishstack/js/async': 'core/src/async/index.ts',

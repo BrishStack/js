@@ -13,4 +13,4 @@ export {
 } from './core/runtime.js';
 export type { OwnerNode, SourceNode } from './core/types.js';
 export { $TRACK } from './track.js';
-export { DEV } from '#env';
+export { DEV } from './env.js';

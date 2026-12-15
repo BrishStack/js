@@ -3,7 +3,7 @@
 //
 //   npm run build && npm run check:packed
 import { execFileSync, spawnSync } from 'node:child_process';
-import { globSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +86,26 @@ try {
   check('every entry imports in Node', process.execPath, ['entries.mjs']);
   write('view.tsx', 'export const view = (n: () => number) => <p>{n()}</p>;\n');
   check('the bsc command compiles', join(app, 'node_modules/.bin/bsc'), ['view.tsx', '--out-dir', 'out']);
+
+  // A page without a bundler maps each public entry to a file and nothing more, so the runtime may
+  // import only relative paths and public entries: no `#name` imports, no other packages.
+  const runtime = ['signals', 'core', 'store', 'web'];
+  const servable = new Set(
+    runtime.flatMap((folder) => {
+      const { name, exports } = JSON.parse(readFileSync(join(root, 'packages', folder, 'package.json'), 'utf8'));
+      return Object.keys(exports).map((key) => (key === '.' ? name : `${name}${key.slice(1)}`));
+    }),
+  );
+  const strays = runtime.flatMap((folder) =>
+    globSync('**/*.js', { cwd: join(root, 'packages', folder, 'dist') }).flatMap((file) => {
+      const code = readFileSync(join(root, 'packages', folder, 'dist', file), 'utf8');
+      return [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)]
+        .map((match) => match[1])
+        .filter((spec) => !spec.startsWith('.') && !servable.has(spec))
+        .map((spec) => `${folder}/dist/${file}: ${spec}`);
+    }),
+  );
+  report('the runtime imports only what an import map can serve', strays.length === 0, strays.join('\n'));
 
   // Development warnings reach an app only when it asks for them.
   write(

@@ -28,6 +28,7 @@
     },
     "./internal": {
       "types": "./dist/internal.d.ts",
+      "development": "./dist/internal.dev.js",
       "default": "./dist/internal.js"
     },
     "./package.json": "./package.json"
@@ -37,12 +38,6 @@
     "src",
     "!dist/.tsbuildinfo"
   ],
-  "imports": {
-    "#env": {
-      "development": "./dist/env.dev.js",
-      "default": "./dist/env.js"
-    }
-  },
   "publishConfig": {
     "access": "public",
     "provenance": true

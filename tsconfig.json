@@ -5,7 +5,7 @@
     "noEmit": true,
     "paths": {
       "@brishstack/signals": ["./packages/signals/src/index.ts"],
-      "@brishstack/signals/internal": ["./packages/signals/src/internal.ts"],
+      "@brishstack/signals/internal": ["./packages/signals/src/internal.dev.ts"],
       "@brishstack/js": ["./packages/core/src/index.ts"],
       "@brishstack/js/internal": ["./packages/core/src/internal.ts"],
       "@brishstack/js/jsx-runtime": ["./packages/core/src/jsx-runtime.ts"],
@@ -16,8 +16,7 @@
       "@brishstack/store/persist": ["./packages/store/src/persist.ts"],
       "@brishstack/store/define": ["./packages/store/src/define.ts"],
       "@brishstack/store/devtools": ["./packages/store/src/devtools.ts"],
-      "@brishstack/js/async": ["./packages/core/src/async/index.ts"],
-      "#env": ["./packages/signals/src/env.dev.ts"]
+      "@brishstack/js/async": ["./packages/core/src/async/index.ts"]
     },
     "jsxImportSource": "@brishstack/js",
     "types": ["node"]
