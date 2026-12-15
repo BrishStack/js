@@ -3,6 +3,7 @@
 import { onCleanup, onMount, Show, signal } from '@brishstack/js';
 import { ErrorBoundary, lazy, resource, Suspense } from '@brishstack/js/async';
 import { Portal, render } from '@brishstack/web';
+import { html, live } from '@brishstack/web/html';
 import { afterEach, expect, test } from 'vitest';
 
 let dispose: (() => void) | undefined;
@@ -219,4 +220,61 @@ test('lazy tells the boundary of a module without a default export, and preload 
   await settle();
   globalThis.removeEventListener?.('unhandledrejection', listen);
   expect(rejected).toEqual([]);
+});
+
+test('a lazy component that reads a resource of its own shows once the data is there', async () => {
+  const data = deferred();
+  const Panel = lazy(async () => ({
+    default: () => {
+      const [value] = resource(() => data.promise);
+      return <b>{value()}</b>;
+    },
+  }));
+  show(() => (
+    <Suspense fallback="loading">
+      <Panel />
+    </Suspense>
+  ));
+  await settle();
+  expect(text()).toBe('loading');
+  data.resolve('ready');
+  await settle();
+  expect(text()).toBe('ready');
+});
+
+test('a branch made by a function is made once, however what it made changes', async () => {
+  const data = deferred();
+  let fetches = 0;
+  let made = 0;
+  const [on, setOn] = signal<string | null>(null);
+  const Body = () => {
+    const [value] = resource(on, () => {
+      fetches++;
+      return data.promise;
+    });
+    return html`<b>${() => value()}</b>`;
+  };
+  show(() =>
+    Show(
+      live(
+        { when: on },
+        {
+          children: () => {
+            made++;
+            return Suspense({
+              fallback: 'loading',
+              get children() {
+                return Body();
+              },
+            });
+          },
+        },
+      ),
+    ),
+  );
+  setOn('x');
+  await settle();
+  data.resolve('ready');
+  await settle();
+  expect([text(), fetches, made]).toEqual(['ready', 1, 1]);
 });
