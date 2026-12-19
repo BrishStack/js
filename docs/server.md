@@ -12,8 +12,9 @@ const full = await renderToStringAsync(() => App()); // after every resource has
 
 | Function | Returns |
 |---|---|
-| `renderToString(fn)` | The HTML now. A `Suspense` still waiting shows its fallback |
-| `renderToStringAsync(fn, { timeout })` | The HTML once every resource `fn` started has settled, lazy components and resources they start included. After `timeout` ms (default 10 000) it renders what is there |
+| `renderToString(fn, { hydrate? })` | The HTML now. A `Suspense` still waiting shows its fallback. Pass `{ hydrate: true }` to emit `data-hk` markers on `html` templates for hydration |
+| `renderToStringAsync(fn, { timeout, hydrate? })` | The HTML once every resource `fn` started has settled, lazy components and resources they start included. After `timeout` ms (default 10 000) it renders what is there |
+| `renderToStream(fn, { timeout, hydrate? })` | A Web `ReadableStream<string>` that flushes the initial shell (with `Suspense` fallbacks) immediately, then streams a self-removing `<template>` swap chunk and resource data once pending resources settle |
 | `escapeHtml(text, quoted?)` | `text` escaped for an element's content, or with `quoted` for an attribute value |
 
 ## JSX
@@ -76,7 +77,7 @@ any element that does not match its template, so the page always ends as `render
   variable first) is made again in the browser, as is the element around it.
 - A resource with a `key` is sent with the page (see below). One without a key fetches again in the
   browser: after `renderToStringAsync` its `Suspense` shows the fallback until that request settles.
-- `html` templates are made again in the browser; the JSX inside them is taken over.
+- `html` templates are hydrated when rendered with `{ hydrate: true }` (e.g. `renderToString(() => App(), { hydrate: true })`). Without `{ hydrate: true }`, they are made again in the browser while any JSX inside them is taken over.
 
 ## Resource data
 
@@ -101,7 +102,20 @@ function Profile(props) {
 - A failed request is not sent: the browser fetches it again.
 - The values are visible in the page source, like the HTML: do not key anything private to the server.
 
-## Not yet
+## Streaming
 
-- Hydration of `html` templates.
-- Streaming.
+`renderToStream` returns a Web `ReadableStream<string>` compatible with Node.js 22+, Bun, Deno, and
+edge runtimes:
+
+```js
+import { renderToStream } from '@brishstack/web/server';
+
+const stream = renderToStream(() => <App />, { timeout: 10_000 });
+return new Response(stream, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+```
+
+When there are no pending async resources, the stream emits the exact same single chunk as
+`renderToString`. When resources are pending, the initial shell flushes immediately between marker
+comments (`<!--bs:s:N-->...<!--bs:e:N-->`), and once resources settle, a self-removing `<template>`
+and inline `<script>` swap the resolved markup in place and append `<script data-bs-data>` for
+`hydrate()`.
