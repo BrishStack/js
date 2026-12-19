@@ -71,6 +71,7 @@ export const [priorityFilter, setPriorityFilter] = signal<'all' | Priority>('all
 export const isPriorityFilter = createSelector(priorityFilter);
 export const [searchQuery, setSearchQuery] = signal('');
 export const [draggedId, setDraggedId] = signal<number | null>(null);
+export const [dragOverColumn, setDragOverColumn] = signal<ColumnId | null>(null);
 export const [editingId, setEditingId] = signal<number | null>(null);
 
 export const board = defineStore(
@@ -110,6 +111,18 @@ export const board = defineStore(
         });
       },
       editingTask: () => state.tasks.find((task) => task.id === editingId()) ?? null,
+      totalCount: () => state.tasks.length,
+      doneCount: () => state.tasks.filter((task) => task.column === 'done').length,
+      donePercent: () => {
+        if (state.tasks.length === 0) return 0;
+        const done = state.tasks.filter((task) => task.column === 'done').length;
+        return Math.round((done / state.tasks.length) * 100);
+      },
+      countByColumn: () => ({
+        todo: state.tasks.filter((task) => task.column === 'todo').length,
+        doing: state.tasks.filter((task) => task.column === 'doing').length,
+        done: state.tasks.filter((task) => task.column === 'done').length,
+      }),
     }),
     middleware: [persisted({ key: 'kanban', storage, validate: isSaved })],
   },
