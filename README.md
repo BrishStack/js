@@ -414,10 +414,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off r
 ## Documentation
 
 - [The DOM layer](docs/dom.md): templates, events, components and safety
-- [Examples](examples/): five small apps, each with `html` templates (no build step) and in JSX
+- [Examples](examples/): five small apps (each in `html` templates and JSX) plus a server-rendered JSX blog example
 - [The compiler guide](docs/compiler.md)
 - [Async, Suspense and error boundaries](docs/async.md)
-- [Server rendering](docs/server.md)
+- [Server rendering & streaming](docs/server.md)
 - [Releasing](docs/releasing.md)
 - [Reactive core algorithm decision](docs/decisions/reactive-core-algorithm.md)
 - [The reactive engine](docs/engine.md): modules, algorithm and invariants, for contributors

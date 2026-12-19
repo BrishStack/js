@@ -2,7 +2,7 @@
 
 ## Two ways to write markup
 
-**`html` templates** run as they are, with no build step. **JSX** is compiled by [`@brishstack/compiler`](compiler.md).
+**`html` templates** run as they are, with no build step (and support server rendering and opt-in hydration via `{ hydrate: true }`; see [server rendering](server.md)). **JSX** is compiled by [`@brishstack/compiler`](compiler.md).
 
 ```js
 import { For, Show, signal } from '@brishstack/js';
