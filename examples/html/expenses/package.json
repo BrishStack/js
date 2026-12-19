@@ -1,0 +1,24 @@
+{
+  "name": "brishstack-example-html-expenses",
+  "private": true,
+  "description": "Expense tracker: a BrishStack example with html templates and @brishstack/css.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@brishstack/css": "file:../../../../css",
+    "@brishstack/js": "0.0.0",
+    "@brishstack/signals": "0.0.0",
+    "@brishstack/store": "0.0.0",
+    "@brishstack/web": "0.0.0"
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.4",
+    "vite": "^8.4.3",
+    "vitest": "5.1.2"
+  }
+}

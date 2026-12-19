@@ -1,0 +1,28 @@
+{
+  "name": "brishstack-example-jsx-kanban",
+  "private": true,
+  "description": "Kanban board: a BrishStack example with JSX and @brishstack/css.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@brishstack/css": "file:../../../../css",
+    "@brishstack/js": "0.0.0",
+    "@brishstack/signals": "0.0.0",
+    "@brishstack/store": "0.0.0",
+    "@brishstack/web": "0.0.0"
+  },
+  "devDependencies": {
+    "@brishstack/compiler": "0.0.0",
+    "@brishstack/tsconfig": "^0.1.1",
+    "happy-dom": "21.0.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vitest": "5.1.2"
+  }
+}

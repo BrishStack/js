@@ -1,0 +1,5 @@
+@import "@brishstack/css";
+
+@variants {
+  dark (&:where(.dark, .dark *));
+}
