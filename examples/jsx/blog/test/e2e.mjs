@@ -9,9 +9,9 @@ import { chromium, firefox, webkit } from 'playwright';
 
 const port = 3000 + Math.floor(Math.random() * 1000);
 const url = `http://localhost:${port}/`;
-const server = spawn(process.execPath, ['server.mjs'], {
+const server = spawn('npx', ['vite', 'preview', '--outDir', 'dist/client', '--port', String(port), '--strictPort'], {
   cwd: fileURLToPath(new URL('..', import.meta.url)),
-  env: { ...process.env, PORT: String(port) },
+  env: { ...process.env },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 await new Promise((resolve, reject) => {

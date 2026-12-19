@@ -4,8 +4,9 @@
   "description": "Blog: a BrishStack example rendered on the server and hydrated in the browser, written with JSX.",
   "type": "module",
   "scripts": {
+    "dev": "vite",
     "build": "vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server",
-    "start": "node server.mjs",
+    "preview": "vite preview --outDir dist/client",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e": "node test/e2e.mjs",

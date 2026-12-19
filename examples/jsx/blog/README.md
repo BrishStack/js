@@ -12,8 +12,9 @@ A project of its own: everything it needs is in this folder and in [`package.jso
 
 ```sh
 npm install
+npm run dev          # Vite dev server with SSR at http://localhost:2747/
 npm run build        # dist/client for the browser, dist/server for the server
-npm start            # then open http://localhost:2747/
+npm run preview      # Vite preview server with built SSR at http://localhost:2747/
 npm test
 npm run test:e2e     # after a build: the page in Chromium, Firefox and WebKit (npx playwright install)
 ```
@@ -30,7 +31,7 @@ packages, and `npm run build` there builds them.
 | [`src/api.ts`](src/api.ts) | The posts: read directly on the server, fetched from `/api/posts` in the browser |
 | [`src/entry-server.tsx`](src/entry-server.tsx) | `render()`: the page as HTML, with the posts sent along |
 | [`src/entry-client.tsx`](src/entry-client.tsx) | `hydrate`: takes the page over |
-| [`server.mjs`](server.mjs) | Serves the page, `/api/posts` and the built files |
+| [`vite.config.mjs`](vite.config.mjs) | Vite SSR middleware (`dev` and `preview`): renders the page, `/api/posts` and built files |
 
 `vite build --ssr` compiles the JSX for the server: elements become HTML strings, marked so that
 `hydrate` can find them. See [server rendering](../../../docs/server.md).

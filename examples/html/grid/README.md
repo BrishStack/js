@@ -1,6 +1,6 @@
 # People
 
-A table of a thousand people to sort, filter, page through and select from. Rows keep their elements when the order changes. With `html` templates: the browser runs these files as they are. The same app [in JSX](../../jsx/grid/).
+A table of a thousand people to sort, filter, page through and select from. Rows keep their elements when the order changes. With `html` templates (no JSX compiler), served and built with Vite. The same app [in JSX](../../jsx/grid/).
 
 ## Run it
 
@@ -8,7 +8,8 @@ A project of its own: everything it needs is in this folder and in [`package.jso
 
 ```sh
 npm install
-npm start            # then open http://localhost:2747/
+npm run dev          # then open http://localhost:2747/
+npm run build
 npm test
 ```
 

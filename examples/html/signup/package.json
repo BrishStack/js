@@ -4,7 +4,9 @@
   "description": "Sign up: a BrishStack example, written with html templates.",
   "type": "module",
   "scripts": {
-    "start": "node serve.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "test": "vitest run"
   },
   "dependencies": {
@@ -15,6 +17,7 @@
   },
   "devDependencies": {
     "happy-dom": "21.0.4",
+    "vite": "^8.4.3",
     "vitest": "5.1.2"
   }
 }

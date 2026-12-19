@@ -1,11 +1,11 @@
 # Todos, with `html` templates
 
-A small app written with `html` templates and `@brishstack/store`, with no build step of its own:
-the browser runs these files as they are.
+A small app written with `html` templates and `@brishstack/store` (no JSX compiler), served and built with Vite.
 
 ```
 html/todos/
-├─ index.html          the page and its import map
+├─ index.html          the page
+├─ vite.config.mjs     Vite dev/build/test config
 ├─ styles.css
 ├─ src/
 │  ├─ main.js          entry point: mounts the app
@@ -25,7 +25,8 @@ A project of its own: everything it needs is in this folder and in [`package.jso
 
 ```sh
 npm install
-npm start            # then open http://localhost:2747/
+npm run dev          # then open http://localhost:2747/
+npm run build
 npm test
 ```
 

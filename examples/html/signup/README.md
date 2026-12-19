@@ -1,6 +1,6 @@
 # Sign up
 
-A form with text, select, radio and checkbox inputs; errors that show once a field has been left; a name check that waits for typing to pause; and a submit that can fail. With `html` templates: the browser runs these files as they are. The same app [in JSX](../../jsx/signup/).
+A form with text, select, radio and checkbox inputs; errors that show once a field has been left; a name check that waits for typing to pause; and a submit that can fail. With `html` templates (no JSX compiler), served and built with Vite. The same app [in JSX](../../jsx/signup/).
 
 ## Run it
 
@@ -8,7 +8,8 @@ A project of its own: everything it needs is in this folder and in [`package.jso
 
 ```sh
 npm install
-npm start            # then open http://localhost:2747/
+npm run dev          # then open http://localhost:2747/
+npm run build
 npm test
 ```
 

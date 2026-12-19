@@ -1,4 +1,4 @@
-// A Node test is a server build: the app renders to a string, as server.mjs serves it.
+// A Node test is a server build: the app renders to a string, as Vite SSR serves it.
 import { expect, test } from 'vitest';
 import { render } from '../src/entry-server.js';
 
