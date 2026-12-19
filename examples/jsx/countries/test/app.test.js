@@ -70,7 +70,7 @@ test('keeps the old results while the next search runs, and drops an answer that
   await type('abc');
   expect(requests[1].aborted).toBe(true);
   expect(names()).toEqual(['Canada']);
-  expect(root.querySelector('ul').className).toBe('busy');
+  expect(root.querySelector('ul').classList.contains('busy')).toBe(true);
   requests[2].resolve([]);
   await later();
   expect(text('.hint')).toBe('No country matches.');
@@ -105,5 +105,5 @@ test('opens a country, loading its panel and its data when first needed', async 
   detail.resolve({ code: 'SE', name: 'Sweden', capital: 'Stockholm', millions: 11 });
   await later();
   expect(text('article h2')).toBe('Sweden');
-  expect(root.querySelector('li').className).toBe('selected');
+  expect(root.querySelector('li').classList.contains('selected')).toBe(true);
 });

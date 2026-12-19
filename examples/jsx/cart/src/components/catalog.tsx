@@ -5,13 +5,15 @@ import { money } from '../state/currency.js';
 
 export function Catalog() {
   return (
-    <ul class="catalog">
+    <ul class="catalog grid grid-cols-1 sm:grid-cols-2 gap-4">
       <For each={products}>
         {(product: Product) => (
-          <li>
-            <span>{product.name}</span>
-            <span>{money(product.price)}</span>
-            <button type="button" onClick={() => cart.add(product.id)}>
+          <li class="card bg-white border border-stone-200 rounded-xl shadow-sm p-5 flex flex-col justify-between gap-4">
+            <div class="flex items-start justify-between gap-2">
+              <span class="font-semibold text-base text-stone-900">{product.name}</span>
+              <span class="badge badge-outline font-semibold tabular-nums shrink-0">{money(product.price)}</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm self-end" onClick={() => cart.add(product.id)}>
               Add
             </button>
           </li>

@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@brishstack/css": "file:../../../../css",
     "@brishstack/js": "0.0.0",
     "@brishstack/signals": "0.0.0",
     "@brishstack/store": "0.0.0",

@@ -1,3 +1,4 @@
+import { bx } from '@brishstack/css/merge';
 import { For, Show } from '@brishstack/js';
 import { resource } from '@brishstack/js/async';
 import { api, type Country } from '../api.js';
@@ -15,22 +16,34 @@ export function Results() {
   return (
     <>
       <Show when={countries.state === 'unresolved'}>
-        <p class="hint">Type a country name.</p>
+        <p class="hint empty py-6 text-sm text-slate-500">Type a country name.</p>
       </Show>
-      <ul class={countries.loading ? 'busy' : ''}>
+      <ul class={bx('divide-y divide-slate-100', countries.loading && 'busy opacity-60 transition-opacity')}>
         <For each={countries() ?? []}>
           {(country: Country) => (
-            <li class={selected() === country.code ? 'selected' : ''}>
-              <button type="button" onClick={() => setSelected(country.code)}>
+            <li
+              class={bx(
+                'flex items-center justify-between gap-3 px-2 py-2.5 rounded-lg transition-colors',
+                selected() === country.code ? 'selected bg-blue-50' : 'hover:bg-slate-50',
+              )}
+            >
+              <button
+                type="button"
+                class={bx(
+                  'btn btn-ghost btn-sm font-semibold px-2',
+                  selected() === country.code ? 'text-blue-700' : 'text-slate-900',
+                )}
+                onClick={() => setSelected(country.code)}
+              >
                 {country.name}
               </button>
-              <small>{country.region}</small>
+              <small class="badge badge-outline text-xs">{country.region}</small>
             </li>
           )}
         </For>
       </ul>
       <Show when={countries.state === 'ready' && countries()?.length === 0}>
-        <p class="hint">No country matches.</p>
+        <p class="hint empty py-6 text-sm text-slate-500">No country matches.</p>
       </Show>
     </>
   );
