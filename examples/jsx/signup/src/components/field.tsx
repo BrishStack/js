@@ -9,12 +9,13 @@ export function TextField(props: {
   label: string;
   type?: string;
   autocomplete?: string;
+  placeholder?: string;
   children?: Renderable;
 }) {
   const { name } = props;
   return (
-    <div class="field grid gap-1.5">
-      <label for={name} class="label text-sm font-medium text-slate-800">
+    <div class="field flex flex-col gap-1.5">
+      <label for={name} class="label text-xs font-semibold uppercase tracking-wide text-ink-muted leading-none">
         {props.label}
       </label>
       <input
@@ -22,7 +23,11 @@ export function TextField(props: {
         name={name}
         type={props.type ?? 'text'}
         autocomplete={props.autocomplete}
-        class={bx('input w-full bg-white', shown(name) && 'input-error')}
+        placeholder={props.placeholder}
+        class={bx(
+          'input w-full h-10 bg-surface-subtle border-line-subtle text-ink transition-colors',
+          shown(name) && 'input-error border-red-500',
+        )}
         value={String(values[name])}
         aria-invalid={shown(name) ? 'true' : 'false'}
         aria-describedby={`${name}-error`}
@@ -30,7 +35,7 @@ export function TextField(props: {
         onBlur={() => touch(name)}
       />
       {props.children}
-      <p class="error text-xs font-medium text-red-600 min-h-4" id={`${name}-error`}>
+      <p class="error text-xs font-medium text-red-600 dark:text-red-400 empty:hidden" id={`${name}-error`}>
         {shown(name) ?? ''}
       </p>
     </div>
