@@ -5,7 +5,7 @@ import type { PluginOptions } from './plugin.js';
 export interface BrishstackPlugin {
   name: string;
   enforce: 'pre';
-  config(): void;
+  config(): { server: { port: number } };
   transform(code: string, id: string, options?: { ssr?: boolean }): { code: string; map: never } | null;
 }
 
@@ -18,6 +18,7 @@ export default function brishstack(options: PluginOptions = {}): BrishstackPlugi
     enforce: 'pre',
     config() {
       vite = true;
+      return { server: { port: 2747 } };
     },
     // A server build (Vite's `ssr`) writes HTML, unless the options say which to make.
     transform(code, id, build) {

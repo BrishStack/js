@@ -19,9 +19,9 @@ In its folder:
 
 ```sh
 npm install
-npm start          # html examples: serves the page at http://localhost:4173/
+npm start          # html examples: serves the page at http://localhost:2747/
 npm run dev        # JSX examples: Vite's dev server
-npm run build && npm start   # the server-rendered blog: http://localhost:3000/
+npm run build && npm start   # the server-rendered blog: http://localhost:2747/
 npm test
 ```
 

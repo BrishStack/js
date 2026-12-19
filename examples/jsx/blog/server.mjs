@@ -9,7 +9,7 @@ const client = join(root, 'dist/client');
 const { render } = await import('./dist/server/entry-server.js');
 const page = await readFile(join(client, 'index.html'), 'utf8');
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' };
-const port = Number(process.env.PORT ?? 3000);
+const port = Number(process.env.PORT ?? 2747);
 
 createServer(async (request, response) => {
   const path = new URL(request.url ?? '/', 'http://localhost').pathname;

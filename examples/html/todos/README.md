@@ -25,7 +25,7 @@ A project of its own: everything it needs is in this folder and in [`package.jso
 
 ```sh
 npm install
-npm start            # then open http://localhost:4173/
+npm start            # then open http://localhost:2747/
 npm test
 ```
 

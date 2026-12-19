@@ -13,7 +13,7 @@ A project of its own: everything it needs is in this folder and in [`package.jso
 ```sh
 npm install
 npm run build        # dist/client for the browser, dist/server for the server
-npm start            # then open http://localhost:3000/
+npm start            # then open http://localhost:2747/
 npm test
 npm run test:e2e     # after a build: the page in Chromium, Firefox and WebKit (npx playwright install)
 ```
