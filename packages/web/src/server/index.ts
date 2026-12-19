@@ -162,8 +162,8 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
   if (!found) prepared.set(strings, (found = prepare(strings)));
   const values = given.map(computeSlot);
   const { text, names, pattern, slot } = found;
-  return new Markup(() =>
-    text.replace(pattern, (_, node?: string, named?: string, raw?: string, rcdata?: string) => {
+  return new Markup(() => {
+    const rendered = text.replace(pattern, (_, node?: string, named?: string, raw?: string, rcdata?: string) => {
       if (node !== undefined) return content(values[Number(node)]);
       if (rcdata !== undefined) return escapeHtml(String(read(values[Number(rcdata)]) ?? ''));
       const name = names[Number(named)]!;
@@ -180,8 +180,24 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
         name,
         parts.map((part, i) => (i % 2 ? String(read(values[Number(part)]) ?? '') : part)).join(''),
       );
-    }),
-  );
+    });
+    if (!state.hydrateHtml) return rendered;
+    // Stamp hydration key on the root element when hydrating `html` templates.
+    const trimmed = rendered.trimStart();
+    if (!trimmed.startsWith('<') || trimmed.startsWith('<!') || trimmed.startsWith('</')) return rendered;
+    const tagEnd = trimmed.search(/[\s/>]/);
+    if (tagEnd === -1) return rendered;
+    const lead = rendered.length - trimmed.length;
+    const key = ` data-hk="${state.key++}"`;
+    // If the entire inner content is dynamic (single node slot), mark it `data-ht` so hydrate clears it before matching.
+    const openEnd = trimmed.indexOf('>');
+    const alone =
+      openEnd > 0 &&
+      trimmed[openEnd - 1] !== '/' &&
+      text.includes('<!--$') &&
+      trimmed.indexOf('<', openEnd + 1) === trimmed.lastIndexOf('</');
+    return `${rendered.slice(0, lead + tagEnd)}${key}${alone ? ' data-ht' : ''}${trimmed.slice(tagEnd)}`;
+  });
 }
 
 /** The server's `Dynamic` with a tag name. */
@@ -274,6 +290,7 @@ interface State {
   /** The values of resources with a key, sent with the page. */
   data: Record<string, unknown>;
   key: number;
+  hydrateHtml?: boolean | undefined;
 }
 let state: State = { pending: null, data: {}, key: 0 };
 
@@ -314,9 +331,14 @@ function write(view: unknown): string {
   return html;
 }
 
+export interface RenderOptions {
+  /** Emit `data-hk` markers on `html` templates so `hydrate()` can reuse their server elements. */
+  hydrate?: boolean | undefined;
+}
+
 /** The HTML of what `fn` renders now. A `Suspense` still waiting shows its fallback. */
-export function renderToString(fn: () => Renderable): string {
-  const current: State = { pending: null, data: {}, key: 0 };
+export function renderToString(fn: () => Renderable, options: RenderOptions = {}): string {
+  const current: State = { pending: null, data: {}, key: 0, hydrateHtml: options.hydrate };
   return rendering(current, () =>
     createRoot((dispose) => {
       try {
@@ -328,7 +350,7 @@ export function renderToString(fn: () => Renderable): string {
   );
 }
 
-export interface AsyncOptions {
+export interface AsyncOptions extends RenderOptions {
   /** Stop waiting after this many milliseconds and render what is there (default 10 000). */
   timeout?: number;
 }
@@ -340,7 +362,7 @@ export interface AsyncOptions {
  */
 export async function renderToStringAsync(fn: () => Renderable, options: AsyncOptions = {}): Promise<string> {
   const pending = new Set<PromiseLike<unknown>>();
-  const current: State = { pending, data: {}, key: 0 };
+  const current: State = { pending, data: {}, key: 0, hydrateHtml: options.hydrate };
   const deadline = Date.now() + (options.timeout ?? 10_000);
   let dispose!: () => void;
   const view = rendering(current, () =>
@@ -371,4 +393,81 @@ export async function renderToStringAsync(fn: () => Renderable, options: AsyncOp
   } finally {
     dispose();
   }
+}
+
+let streamSeq = 0;
+
+/**
+ * Stream the HTML of `fn` as a Web `ReadableStream<string>`: the initial shell (with `Suspense`
+ * fallbacks) flushes immediately, and once pending resources settle (or `timeout` ms pass), a
+ * self-removing `<template>` swap chunk updates the streamed range in place along with resource
+ * data for `hydrate()`.
+ */
+export function renderToStream(fn: () => Renderable, options: AsyncOptions = {}): ReadableStream<string> {
+  let dispose: (() => void) | undefined;
+  let cancelled = false;
+  return new ReadableStream<string>({
+    async start(controller) {
+      const pending = new Set<PromiseLike<unknown>>();
+      const current: State = { pending, data: {}, key: 0, hydrateHtml: options.hydrate };
+      const deadline = Date.now() + (options.timeout ?? 10_000);
+      const view = rendering(current, () =>
+        createRoot((done) => {
+          dispose = done;
+          return fn();
+        }),
+      );
+      try {
+        const shell = rendering(current, () => write(view));
+        if (pending.size === 0) {
+          if (!cancelled) controller.enqueue(shell + sendData(current.data));
+          return;
+        }
+        const id = streamSeq++;
+        if (!cancelled) controller.enqueue(`<!--bs:s:${id}-->${shell}<!--bs:e:${id}-->`);
+        let settledHtml = shell;
+        for (;;) {
+          if (cancelled) return;
+          const left = deadline - Date.now();
+          if (pending.size === 0 || left <= 0) break;
+          const waiting = [...pending];
+          pending.clear();
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            Promise.allSettled(waiting),
+            new Promise((resolve) => {
+              timer = setTimeout(resolve, left);
+            }),
+          ]);
+          clearTimeout(timer);
+          await Promise.resolve();
+          settledHtml = rendering(current, () => write(view));
+        }
+        if (!cancelled) {
+          const script =
+            `<template data-bs-stream="${id}">${settledHtml}</template>` +
+            `<script>(function(){var s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128),a,b,n;` +
+            `while((n=w.nextNode())){if(n.data==='bs:s:${id}')a=n;else if(n.data==='bs:e:${id}')b=n;}` +
+            `if(a&&b){while(a.nextSibling&&a.nextSibling!==b)a.nextSibling.remove();b.parentNode.insertBefore(t.content.cloneNode(true),b);a.remove();b.remove();}` +
+            `t.remove();s.remove();})()</script>`;
+          controller.enqueue(script + sendData(current.data));
+        }
+      } catch (err) {
+        if (!cancelled) controller.error(err);
+      } finally {
+        dispose?.();
+        if (!cancelled) {
+          try {
+            controller.close();
+          } catch {
+            // Stream already closed or cancelled.
+          }
+        }
+      }
+    },
+    cancel() {
+      cancelled = true;
+      dispose?.();
+    },
+  });
 }

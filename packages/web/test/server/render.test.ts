@@ -14,7 +14,7 @@ import {
 import { ErrorBoundary, lazy, resource, Suspense } from '@brishstack/js/async';
 import { Dynamic, Portal } from '@brishstack/web';
 import { html, svg } from '@brishstack/web/html';
-import { renderToString, renderToStringAsync } from '@brishstack/web/server';
+import { renderToStream, renderToString, renderToStringAsync } from '@brishstack/web/server';
 import { expect, test } from 'vitest';
 
 test('there is no DOM here', () => {
@@ -266,4 +266,56 @@ test('sends the values of resources with a key, as JSON no text can break out of
   );
   expect(out).not.toContain('not sent"');
   expect(renderToString(() => html`<p>plain</p>`)).toBe('<p>plain</p>');
+});
+
+test('renderToString with hydrate: true stamps data-hk (and data-ht for single dynamic slots) on html templates', () => {
+  const [name] = signal('Ada');
+  expect(renderToString(() => html`<p>static</p>`, { hydrate: true })).toBe('<p data-hk="0">static</p>');
+  expect(renderToString(() => html`<h1>${name}</h1>`, { hydrate: true })).toBe('<h1 data-hk="0" data-ht>Ada</h1>');
+});
+
+test('renderToStream flushes sync markup in one chunk when nothing is pending', async () => {
+  const stream = renderToStream(() => html`<p>hello</p>`);
+  const reader = stream.getReader();
+  const chunks: string[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+  }
+  expect(chunks).toEqual(['<p>hello</p>']);
+});
+
+test('renderToStream flushes the Suspense fallback shell immediately, then streams resolved content', async () => {
+  const Part = () => {
+    const [data] = resource(
+      async () => {
+        await new Promise((r) => setTimeout(r, 15));
+        return 'loaded!';
+      },
+      { key: 'stream-data' },
+    );
+    return html`<p>${() => data()}</p>`;
+  };
+  const stream = renderToStream(() =>
+    Suspense({
+      fallback: html`<span>loading…</span>`,
+      get children() {
+        return Part();
+      },
+    }),
+  );
+  const reader = stream.getReader();
+  const chunks: string[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+  }
+  expect(chunks.length).toBe(2);
+  expect(chunks[0]).toContain('<span>loading…</span>');
+  expect(chunks[0]).toContain('<!--bs:s:');
+  expect(chunks[1]).toContain('<template data-bs-stream=');
+  expect(chunks[1]).toContain('<p>loaded!</p>');
+  expect(chunks[1]).toContain('"stream-data":"loaded!"');
 });
