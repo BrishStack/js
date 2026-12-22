@@ -14,7 +14,7 @@ import {
 import { ErrorBoundary, lazy, resource, Suspense } from '@brishstack/js/async';
 import { Dynamic, Portal } from '@brishstack/web';
 import { html, svg } from '@brishstack/web/html';
-import { renderToStream, renderToString, renderToStringAsync } from '@brishstack/web/server';
+import { renderToStream, renderToString, renderToStringAsync, ssrRawText } from '@brishstack/web/server';
 import { expect, test } from 'vitest';
 
 test('there is no DOM here', () => {
@@ -318,4 +318,46 @@ test('renderToStream flushes the Suspense fallback shell immediately, then strea
   expect(chunks[1]).toContain('<template data-bs-stream=');
   expect(chunks[1]).toContain('<p>loaded!</p>');
   expect(chunks[1]).toContain('"stream-data":"loaded!"');
+});
+
+test('ssrRawText joins arrays, drops null and booleans, and defuses a closing style or script tag', () => {
+  expect(renderToString(() => ssrRawText(['a{', null, true, false, ['b', 1], '}']))).toBe('a{b1}');
+  expect(renderToString(() => ssrRawText(undefined))).toBe('');
+  expect(renderToString(() => ssrRawText('x</style><b>y</SCRIPT>'))).toBe('x<\\/style><b>y<\\/SCRIPT>');
+});
+
+const never = () =>
+  Suspense({
+    fallback: html`<span>wait</span>`,
+    get children() {
+      const [data] = resource(() => new Promise<string>(() => {}), { key: 'never' });
+      return html`<p>${() => data()}</p>`;
+    },
+  });
+
+test('renderToStream gives up on resources that outlive the timeout and swaps in what it has', async () => {
+  const reader = renderToStream(never, { timeout: 20 }).getReader();
+  const chunks: string[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+  }
+  expect(chunks.length).toBe(2);
+  expect(chunks[1]).toContain('<template data-bs-stream=');
+});
+
+test('renderToStream errors the stream when the component throws', async () => {
+  const reader = renderToStream(() => {
+    throw new Error('boom');
+  }).getReader();
+  await expect(reader.read()).rejects.toThrow('boom');
+});
+
+test('renderToStream stops quietly when the reader cancels mid-flight', async () => {
+  const reader = renderToStream(never, { timeout: 5_000 }).getReader();
+  const first = await reader.read();
+  expect(first.value).toContain('<span>wait</span>');
+  await reader.cancel();
+  expect((await reader.read()).done).toBe(true);
 });
