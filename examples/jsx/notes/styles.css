@@ -111,7 +111,7 @@ body {
   background: var(--danger-soft);
 }
 
-.btn[aria-pressed='true'] {
+.btn[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
@@ -151,7 +151,7 @@ body {
   cursor: pointer;
 }
 
-.tag-chip[aria-pressed='true'] {
+.tag-chip[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
@@ -185,7 +185,7 @@ body {
   background: var(--surface-subtle);
 }
 
-.note-item[aria-current='true'] {
+.note-item[aria-current="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
@@ -274,7 +274,11 @@ body {
   width: 100%;
   min-height: 22rem;
   resize: vertical;
-  font: 0.95rem / 1.65 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font:
+    0.95rem / 1.65 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
   padding: 1rem;
   border-radius: var(--radius);
   border: 1px solid var(--border);

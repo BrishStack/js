@@ -46,7 +46,9 @@ const isNote = (value: unknown): value is Note => {
 };
 
 const isSaved = (data: unknown): data is { notes: Note[] } =>
-  !!data && typeof data === 'object' && Array.isArray((data as { notes?: unknown }).notes) &&
+  !!data &&
+  typeof data === 'object' &&
+  Array.isArray((data as { notes?: unknown }).notes) &&
   (data as { notes: unknown[] }).notes.every(isNote);
 
 export const [query, setQuery] = signal('');
@@ -81,7 +83,14 @@ export const notesStore = defineStore(
       set('notes', (list) => list.map((n) => (n.id === id ? { ...n, body, updatedAt: Date.now() } : n)));
     },
     updateTags(id: number, raw: string) {
-      const tags = [...new Set(raw.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))];
+      const tags = [
+        ...new Set(
+          raw
+            .split(',')
+            .map((t) => t.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      ];
       set('notes', (list) => list.map((n) => (n.id === id ? { ...n, tags, updatedAt: Date.now() } : n)));
     },
     togglePin(id: number) {

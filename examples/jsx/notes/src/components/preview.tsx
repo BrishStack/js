@@ -35,9 +35,7 @@ function InlineText(props: { text: string }) {
   );
 }
 
-type Block =
-  | { kind: 'h2' | 'h3' | 'quote' | 'p'; text: string }
-  | { kind: 'ul'; items: string[] };
+type Block = { kind: 'h2' | 'h3' | 'quote' | 'p'; text: string } | { kind: 'ul'; items: string[] };
 
 function parseBlocks(markdown: string): Block[] {
   const blocks: Block[] = [];

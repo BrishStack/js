@@ -53,7 +53,17 @@ function App() {
             class="h-11 w-11 rounded-2xl bg-blue-600 text-white grid place-items-center shadow-sm shrink-0 transition-transform hover:scale-105"
             aria-hidden="true"
           >
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
               <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
               <circle cx="9" cy="7" r="4" />
               <line x1="19" y1="8" x2="19" y2="14" />
@@ -62,9 +72,7 @@ function App() {
           </div>
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-ink leading-tight">Create an account</h1>
-            <p class="mt-0.5 text-sm text-ink-muted">
-              Reactive validation &amp; async checks with @brishstack/css
-            </p>
+            <p class="mt-0.5 text-sm text-ink-muted">Reactive validation &amp; async checks with @brishstack/css</p>
           </div>
         </div>
 
@@ -87,18 +95,11 @@ function App() {
       <form ref={form} novalidate onSubmit={submit} class="signup-card overflow-hidden">
         <div class="p-6 sm:p-7 flex flex-col gap-5">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-            <TextField
-              name="username"
-              label="User name"
-              autocomplete="username"
-              placeholder="ada_lovelace"
-            >
+            <TextField name="username" label="User name" autocomplete="username" placeholder="ada_lovelace">
               <p
                 class={bx(
                   'hint text-xs font-medium empty:hidden',
-                  availability() === 'available'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-ink-muted',
+                  availability() === 'available' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-muted',
                 )}
                 aria-live="polite"
               >
@@ -106,13 +107,7 @@ function App() {
               </p>
             </TextField>
 
-            <TextField
-              name="email"
-              label="Email"
-              type="email"
-              autocomplete="email"
-              placeholder="you@example.com"
-            />
+            <TextField name="email" label="Email" type="email" autocomplete="email" placeholder="you@example.com" />
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
@@ -153,7 +148,10 @@ function App() {
           </div>
 
           <div class="field flex flex-col gap-1.5">
-            <label for="country" class="label text-xs font-semibold uppercase tracking-wide text-ink-muted leading-none">
+            <label
+              for="country"
+              class="label text-xs font-semibold uppercase tracking-wide text-ink-muted leading-none"
+            >
               Country
             </label>
             <select

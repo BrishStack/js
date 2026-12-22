@@ -12,7 +12,10 @@ export function CartView() {
         <h2 class="text-lg font-bold tracking-tight text-stone-900">Cart ({cart.count()})</h2>
         <span class="badge badge-primary tabular-nums">{cart.count()} items</span>
       </div>
-      <Show when={cart.count() > 0} fallback={<p class="hint empty py-8 text-sm text-stone-500">Your cart is empty.</p>}>
+      <Show
+        when={cart.count() > 0}
+        fallback={<p class="hint empty py-8 text-sm text-stone-500">Your cart is empty.</p>}
+      >
         <ul class="lines divide-y divide-stone-100">
           <For each={cart.state.items}>
             {(item: CartItem) => {

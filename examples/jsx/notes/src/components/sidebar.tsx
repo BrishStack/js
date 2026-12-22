@@ -1,5 +1,14 @@
 import { For, Show } from '@brishstack/js';
-import { activeTag, isActiveTag, isSelected, notesStore, query, setActiveTag, setQuery, setSelectedId } from '../state/notes.js';
+import {
+  activeTag,
+  isActiveTag,
+  isSelected,
+  notesStore,
+  query,
+  setActiveTag,
+  setQuery,
+  setSelectedId,
+} from '../state/notes.js';
 
 export function Sidebar() {
   return (
@@ -48,7 +57,11 @@ export function Sidebar() {
 
       <Show
         when={notesStore.visible().length > 0}
-        fallback={<p class="note-item-meta" data-test="no-notes">No matching notes.</p>}
+        fallback={
+          <p class="note-item-meta" data-test="no-notes">
+            No matching notes.
+          </p>
+        }
       >
         <ul class="note-list">
           <For each={notesStore.visible()}>
