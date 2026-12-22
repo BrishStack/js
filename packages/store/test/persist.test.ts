@@ -172,3 +172,15 @@ test('reports a clear that the storage cannot do', () => {
   handle.clear();
   expect(onError).toHaveBeenCalledWith(expect.anything(), 'clear');
 });
+
+test('warns on the console when no onError is given', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const [state, setState] = store(initial());
+    persist(state, setState, { key: 'k', storage: memory('not JSON').storage });
+    expect(warn).toHaveBeenCalledWith('@brishstack/store: persist could not load', expect.any(SyntaxError));
+    expect(state.filter).toBe('all');
+  } finally {
+    warn.mockRestore();
+  }
+});

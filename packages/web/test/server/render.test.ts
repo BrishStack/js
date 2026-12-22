@@ -3,6 +3,7 @@ import {
   createContext,
   effect,
   For,
+  onCleanup,
   onMount,
   renderEffect,
   Show,
@@ -318,4 +319,30 @@ test('renderToStream flushes the Suspense fallback shell immediately, then strea
   expect(chunks[1]).toContain('<template data-bs-stream=');
   expect(chunks[1]).toContain('<p>loaded!</p>');
   expect(chunks[1]).toContain('"stream-data":"loaded!"');
+});
+
+test('cancelling a stream disposes what it rendered and sends nothing more', async () => {
+  let disposed = 0;
+  let settle = (_: string) => {};
+  const Part = () => {
+    onCleanup(() => disposed++);
+    const [data] = resource(() => new Promise<string>((resolve) => (settle = resolve)));
+    return html`<p>${() => data()}</p>`;
+  };
+  const stream = renderToStream(() =>
+    Suspense({
+      fallback: html`<span>loading</span>`,
+      get children() {
+        return Part();
+      },
+    }),
+  );
+  const reader = stream.getReader();
+  expect((await reader.read()).value).toContain('loading');
+  await reader.cancel();
+  expect(disposed).toBe(1);
+  settle('late');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(await reader.read()).toEqual({ done: true, value: undefined });
+  expect(disposed).toBe(1);
 });

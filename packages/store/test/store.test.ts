@@ -239,6 +239,7 @@ describe('tracking', () => {
     expect(() => {
       state.list.push(2);
     }).toThrow(TypeError);
+    expect(() => Object.defineProperty(state, 'a', { value: 2 })).toThrow(TypeError);
     expect(state.a).toBe(1);
     expect(state.list).toEqual([1]);
   });
