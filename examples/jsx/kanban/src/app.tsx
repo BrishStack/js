@@ -41,7 +41,7 @@ function App() {
             class="h-10 w-10 rounded-xl bg-blue-600 text-white grid place-items-center shadow-sm shrink-0 transition-transform hover:scale-105"
             aria-hidden="true"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4" width="5" height="16" rx="1.5" />
               <rect x="10" y="4" width="4" height="10" rx="1.5" />
               <rect x="16" y="4" width="5" height="13" rx="1.5" />
@@ -151,7 +151,7 @@ function App() {
         </form>
 
         <div class="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-line-subtle">
-          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by priority">
+          <fieldset class="flex flex-wrap items-center gap-1.5 min-w-0 m-0 p-0 border-0" aria-label="Filter by priority">
             <span class="text-xs font-medium text-ink-muted mr-1">Priority:</span>
             <For each={filters}>
               {(prio) => (
@@ -170,7 +170,7 @@ function App() {
                 </button>
               )}
             </For>
-          </div>
+          </fieldset>
           <input
             type="search"
             name="search"

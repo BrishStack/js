@@ -22,7 +22,7 @@ export function Sidebar() {
       />
 
       <Show when={notesStore.allTags().length > 0}>
-        <div class="tag-row" role="group" aria-label="Filter by tag">
+        <fieldset class="tag-row" aria-label="Filter by tag">
           <button
             type="button"
             class="tag-chip"
@@ -43,7 +43,7 @@ export function Sidebar() {
               </button>
             )}
           </For>
-        </div>
+        </fieldset>
       </Show>
 
       <Show
@@ -63,7 +63,7 @@ export function Sidebar() {
                   <span class="note-item-title">
                     <span>{note.title || 'Untitled note'}</span>
                     <Show when={note.pinned}>
-                      <span class="pin-mark" aria-label="Pinned">
+                      <span class="pin-mark" role="img" aria-label="Pinned">
                         PIN
                       </span>
                     </Show>

@@ -6,8 +6,17 @@
     "useIgnoreFile": true
   },
   "files": {
-    // Markdown is written by hand: tables and wrapping are kept as authored.
-    "includes": ["**", "!!**/dist", "!!**/coverage", "!**/*.md"]
+    // Markdown is written by hand: tables and wrapping are kept as authored. Biome cannot parse the
+    // `@theme` and `@variants` blocks of @brishstack/css, which these examples' stylesheets use.
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!!**/coverage",
+      "!**/*.md",
+      "!examples/html/expenses/src/styles.css",
+      "!examples/jsx/kanban/src/styles.css",
+      "!examples/jsx/signup/src/styles.css"
+    ]
   },
   "formatter": {
     "enabled": true,

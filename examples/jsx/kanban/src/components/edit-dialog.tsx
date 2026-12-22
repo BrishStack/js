@@ -16,6 +16,7 @@ export function EditDialog() {
   }
 
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the click closes from the backdrop; Escape does the same through `onCancel`.
     <dialog
       ref={(el) => {
         dialog = el;
