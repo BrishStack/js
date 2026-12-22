@@ -16,6 +16,7 @@ export function EditDialog() {
   }
 
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: clicking the backdrop is a mouse shortcut; Escape already closes the dialog through onCancel
     <dialog
       ref={(el) => {
         dialog = el;
@@ -45,12 +46,7 @@ export function EditDialog() {
                 </span>
                 <h2 class="text-base font-bold text-ink">Edit task</h2>
               </div>
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Close dialog"
-                onClick={close}
-              >
+              <button type="button" class="icon-btn" aria-label="Close dialog" onClick={close}>
                 ✕
               </button>
             </header>

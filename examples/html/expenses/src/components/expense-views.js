@@ -103,11 +103,7 @@ export function ExpenseList() {
                   <button
                     type="button"
                     class="${() =>
-                      `btn btn-sm ${
-                        isCategory(cat)
-                          ? 'btn-primary'
-                          : 'btn-ghost text-slate-600 dark:text-slate-300'
-                      }`}"
+                      `btn btn-sm ${isCategory(cat) ? 'btn-primary' : 'btn-ghost text-slate-600 dark:text-slate-300'}`}"
                     aria-pressed="${() => String(isCategory(cat))}"
                     onClick="${() => setActiveCategory(cat)}"
                   >
@@ -127,7 +123,8 @@ export function ExpenseList() {
         live(
           {
             when: () => expenses.visible().length > 0,
-            fallback: () => html`<p class="empty py-6 text-sm text-slate-500 dark:text-slate-400" data-test="empty">No expenses in this category.</p>`,
+            fallback: () =>
+              html`<p class="empty py-6 text-sm text-slate-500 dark:text-slate-400" data-test="empty">No expenses in this category.</p>`,
           },
           {
             children: () => html`

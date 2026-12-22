@@ -20,10 +20,7 @@ const isEntry = (item) =>
   typeof item.date === 'string';
 
 const isSaved = (data) =>
-  typeof data?.budget === 'number' &&
-  data.budget > 0 &&
-  Array.isArray(data.items) &&
-  data.items.every(isEntry);
+  typeof data?.budget === 'number' && data.budget > 0 && Array.isArray(data.items) && data.items.every(isEntry);
 
 export const [activeCategory, setActiveCategory] = signal('All');
 export const isCategory = createSelector(activeCategory);

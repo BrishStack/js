@@ -19,7 +19,9 @@ function blogSsr() {
             const template = await readFile(join(server.config.root, 'index.html'), 'utf8');
             const transformed = await server.transformIndexHtml(path, template);
             const { render } = await server.ssrLoadModule('/src/entry-server.tsx');
-            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(transformed.replace('<!--app-->', await render()));
+            res
+              .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+              .end(transformed.replace('<!--app-->', await render()));
             return;
           }
           next();
@@ -43,7 +45,9 @@ function blogSsr() {
           if (path === '/') {
             const page = await readFile(join(clientDir, 'index.html'), 'utf8');
             const { render } = await import(serverEntry);
-            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page.replace('<!--app-->', await render()));
+            res
+              .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+              .end(page.replace('<!--app-->', await render()));
             return;
           }
           next();

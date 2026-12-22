@@ -32,7 +32,8 @@ const isDurations = (d) =>
   typeof d.long === 'number' &&
   d.long >= 1;
 
-const isSaved = (data) => isDurations(data?.durations) && Array.isArray(data?.sessions) && data.sessions.every(isSession);
+const isSaved = (data) =>
+  isDurations(data?.durations) && Array.isArray(data?.sessions) && data.sessions.every(isSession);
 
 export const pomodoro = defineStore(
   {

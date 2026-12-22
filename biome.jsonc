@@ -7,7 +7,16 @@
   },
   "files": {
     // Markdown is written by hand: tables and wrapping are kept as authored.
-    "includes": ["**", "!!**/dist", "!!**/coverage", "!**/*.md"]
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!!**/coverage",
+      "!**/*.md",
+      // Written in BrishStack CSS (@base, @components, ...), which Biome cannot parse.
+      "!examples/html/expenses/src/styles.css",
+      "!examples/jsx/signup/src/styles.css",
+      "!examples/jsx/kanban/src/styles.css"
+    ]
   },
   "formatter": {
     "enabled": true,

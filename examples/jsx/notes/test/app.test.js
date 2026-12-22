@@ -64,7 +64,9 @@ test('creates, edits, persists and deletes a note', async () => {
   await start(storage);
   expect(noteButtons().some((b) => b.textContent.includes('Meeting notes'))).toBe(true);
 
-  noteButtons().find((b) => b.textContent.includes('Meeting notes')).click();
+  noteButtons()
+    .find((b) => b.textContent.includes('Meeting notes'))
+    .click();
   $('[data-test=delete]').click();
   expect(noteButtons()).toHaveLength(2);
 });

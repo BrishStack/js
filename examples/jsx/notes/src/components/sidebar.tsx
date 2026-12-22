@@ -1,5 +1,14 @@
 import { For, Show } from '@brishstack/js';
-import { activeTag, isActiveTag, isSelected, notesStore, query, setActiveTag, setQuery, setSelectedId } from '../state/notes.js';
+import {
+  activeTag,
+  isActiveTag,
+  isSelected,
+  notesStore,
+  query,
+  setActiveTag,
+  setQuery,
+  setSelectedId,
+} from '../state/notes.js';
 
 export function Sidebar() {
   return (
@@ -22,6 +31,7 @@ export function Sidebar() {
       />
 
       <Show when={notesStore.allTags().length > 0}>
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add default border and padding to a row of toggle chips */}
         <div class="tag-row" role="group" aria-label="Filter by tag">
           <button
             type="button"
@@ -48,7 +58,11 @@ export function Sidebar() {
 
       <Show
         when={notesStore.visible().length > 0}
-        fallback={<p class="note-item-meta" data-test="no-notes">No matching notes.</p>}
+        fallback={
+          <p class="note-item-meta" data-test="no-notes">
+            No matching notes.
+          </p>
+        }
       >
         <ul class="note-list">
           <For each={notesStore.visible()}>
@@ -63,9 +77,7 @@ export function Sidebar() {
                   <span class="note-item-title">
                     <span>{note.title || 'Untitled note'}</span>
                     <Show when={note.pinned}>
-                      <span class="pin-mark" aria-label="Pinned">
-                        PIN
-                      </span>
+                      <span class="pin-mark">PIN</span>
                     </Show>
                   </span>
                   <span class="note-item-meta">{note.body || 'Empty note'}</span>

@@ -84,12 +84,7 @@ export const board = defineStore(
       set('tasks', (list) => [...list, { id, title: clean, description: '', column, priority }]);
     },
     move(id: number, column: ColumnId) {
-      set(
-        'tasks',
-        (t) => t.id === id,
-        'column',
-        column,
-      );
+      set('tasks', (t) => t.id === id, 'column', column);
     },
     update(id: number, patch: Partial<Pick<Task, 'title' | 'description' | 'priority' | 'column'>>) {
       set('tasks', (list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
