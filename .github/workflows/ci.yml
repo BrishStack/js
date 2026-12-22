@@ -116,7 +116,7 @@ jobs:
         if: steps.image.outcome == 'success'
         run: |
           docker run --rm --ipc=host --env HOME=/root --env CI --volume "$PWD":/work --workdir /work "$IMAGE" \
-            bash -c 'npm ci && npm run test:browser && npm run build && npm run build --workspace examples/jsx/blog && npm run test:e2e --workspace examples/jsx/blog'
+            bash -cx 'npm ci && npm run test:browser && npm run build && npm run build --workspace examples/jsx/blog && npm run test:e2e --workspace examples/jsx/blog'
       # The registry and the Ubuntu mirror have each stalled, though not together.
       - uses: actions/setup-node@v7
         if: steps.image.outcome == 'failure'
