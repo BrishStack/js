@@ -3,3 +3,6 @@
 
 # style: format the codebase with Biome
 83ca4e51c396e2fb547942d033ee6a635b463ac1
+
+# style: format the examples with Biome
+02e6eba82c11f98139431b5b1648359c4b2065ed
