@@ -21,15 +21,15 @@ const PRIORITY_BADGE: Record<Priority, string> = {
 };
 
 const PRIORITY_ACCENT: Record<Priority, string> = {
-  low: 'border-l-4 border-l-slate-400 dark:border-l-slate-500',
-  medium: 'border-l-4 border-l-amber-500',
-  high: 'border-l-4 border-l-rose-500',
+  low: 'border-l-4 border-l-steel-400 dark:border-l-steel-500',
+  medium: 'border-l-4 border-l-mango-500',
+  high: 'border-l-4 border-l-lotus-500',
 };
 
 const COLUMN_DOT: Record<ColumnId, string> = {
-  todo: 'bg-slate-400 dark:bg-slate-500',
-  doing: 'bg-blue-500',
-  done: 'bg-emerald-500',
+  todo: 'bg-steel-400 dark:bg-steel-500',
+  doing: 'bg-cobalt-500',
+  done: 'bg-jade-500',
 };
 
 function adjacentColumn(current: ColumnId, delta: -1 | 1): ColumnId | null {

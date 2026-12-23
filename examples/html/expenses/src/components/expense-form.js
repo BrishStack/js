@@ -19,50 +19,50 @@ export function ExpenseForm() {
   }
 
   return html`
-    <section class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5">
-      <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">Add expense</h2>
+    <section class="card bg-white dark:bg-steel-900 border border-steel-200 dark:border-steel-800 rounded-xl shadow-sm p-5">
+      <h2 class="text-sm font-semibold text-steel-900 dark:text-steel-100 mb-3">Add expense</h2>
       <form class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end" onSubmit="${handleSubmit}">
         <div class="sm:col-span-4">
-          <label for="exp-title" class="label text-xs font-medium text-slate-600 dark:text-slate-400">Title</label>
+          <label for="exp-title" class="label text-xs font-medium text-steel-600 dark:text-steel-400">Title</label>
           <input
             id="exp-title"
             name="title"
             type="text"
-            class="input w-full dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100"
+            class="input w-full dark:bg-steel-800 dark:border-steel-700 dark:text-steel-100"
             placeholder="Coffee, groceries..."
             required
           />
         </div>
         <div class="sm:col-span-2">
-          <label for="exp-amount" class="label text-xs font-medium text-slate-600 dark:text-slate-400">Amount</label>
+          <label for="exp-amount" class="label text-xs font-medium text-steel-600 dark:text-steel-400">Amount</label>
           <input
             id="exp-amount"
             name="amount"
             type="number"
             step="any"
             min="0.01"
-            class="input w-full dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100"
+            class="input w-full dark:bg-steel-800 dark:border-steel-700 dark:text-steel-100"
             placeholder="0.00"
             required
           />
         </div>
         <div class="sm:col-span-2">
-          <label for="exp-category" class="label text-xs font-medium text-slate-600 dark:text-slate-400">Category</label>
+          <label for="exp-category" class="label text-xs font-medium text-steel-600 dark:text-steel-400">Category</label>
           <select
             id="exp-category"
             name="category"
-            class="select w-full dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100"
+            class="select w-full dark:bg-steel-800 dark:border-steel-700 dark:text-steel-100"
           >
             ${CATEGORIES.map((cat) => html`<option value="${cat}">${cat}</option>`)}
           </select>
         </div>
         <div class="sm:col-span-2">
-          <label for="exp-date" class="label text-xs font-medium text-slate-600 dark:text-slate-400">Date</label>
+          <label for="exp-date" class="label text-xs font-medium text-steel-600 dark:text-steel-400">Date</label>
           <input
             id="exp-date"
             name="date"
             type="date"
-            class="input w-full dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100"
+            class="input w-full dark:bg-steel-800 dark:border-steel-700 dark:text-steel-100"
             value="${today}"
           />
         </div>

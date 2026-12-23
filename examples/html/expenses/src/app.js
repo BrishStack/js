@@ -18,9 +18,9 @@ function App() {
       <header class="flex items-center justify-between gap-4">
         <div>
           <h1 class="text-2xl font-bold tracking-tight">Expenses</h1>
-          <p class="text-sm text-slate-500 dark:text-slate-400">Expense tracker styled with @brishstack/css and Vite.</p>
+          <p class="text-sm text-steel-500 dark:text-steel-400">Expense tracker styled with @brishstack/css and Vite.</p>
         </div>
-        <button type="button" class="btn btn-outline btn-sm dark:border-slate-700 dark:text-slate-200" onClick="${toggleTheme}">
+        <button type="button" class="btn btn-outline btn-sm dark:border-steel-700 dark:text-steel-200" onClick="${toggleTheme}">
           ${() => (dark() ? 'Light mode' : 'Dark mode')}
         </button>
       </header>

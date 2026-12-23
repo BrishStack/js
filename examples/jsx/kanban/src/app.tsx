@@ -38,7 +38,7 @@ function App() {
       <header class="sticky top-3 z-20 card bg-surface border border-line-subtle rounded-2xl px-4 py-3.5 sm:px-6 sm:py-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-3.5 min-w-0">
           <div
-            class="h-10 w-10 rounded-xl bg-blue-600 text-white grid place-items-center shadow-sm shrink-0 transition-transform hover:scale-105"
+            class="h-10 w-10 rounded-xl bg-cobalt-600 text-white grid place-items-center shadow-sm shrink-0 transition-transform hover:scale-105"
             aria-hidden="true"
           >
             <svg
@@ -78,7 +78,7 @@ function App() {
             </div>
             <div class="h-2 w-full rounded-full bg-lane overflow-hidden">
               <div
-                class="h-full rounded-full bg-emerald-500 transition-all"
+                class="h-full rounded-full bg-jade-500 transition-all"
                 style={{ width: `${board.donePercent()}%` }}
               />
             </div>
@@ -128,28 +128,28 @@ function App() {
       </header>
 
       <section class="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Board summary">
-        <div class="metric-card card bg-surface border border-line-subtle border-t-2 border-t-slate-400 rounded-xl px-4 py-3 shadow-sm flex items-center justify-between">
+        <div class="metric-card card bg-surface border border-line-subtle border-t-2 border-t-steel-400 rounded-xl px-4 py-3 shadow-sm flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <span class="status-dot bg-slate-400" aria-hidden="true" />
+            <span class="status-dot bg-steel-400" aria-hidden="true" />
             <span class="text-xs font-semibold text-ink-muted">To do</span>
           </div>
           <span class="text-xl font-bold tabular-nums text-ink">{board.countByColumn().todo}</span>
         </div>
-        <div class="metric-card card bg-surface border border-line-subtle border-t-2 border-t-blue-500 rounded-xl px-4 py-3 shadow-sm flex items-center justify-between">
+        <div class="metric-card card bg-surface border border-line-subtle border-t-2 border-t-cobalt-500 rounded-xl px-4 py-3 shadow-sm flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <span class="status-dot bg-blue-500" aria-hidden="true" />
+            <span class="status-dot bg-cobalt-500" aria-hidden="true" />
             <span class="text-xs font-semibold text-ink-muted">In progress</span>
           </div>
-          <span class="text-xl font-bold tabular-nums text-blue-600 dark:text-blue-400">
+          <span class="text-xl font-bold tabular-nums text-cobalt-600 dark:text-cobalt-400">
             {board.countByColumn().doing}
           </span>
         </div>
-        <div class="metric-card card bg-surface border border-line-subtle border-t-2 border-t-emerald-500 rounded-xl px-4 py-3 shadow-sm flex items-center justify-between">
+        <div class="metric-card card bg-surface border border-line-subtle border-t-2 border-t-jade-500 rounded-xl px-4 py-3 shadow-sm flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <span class="status-dot bg-emerald-500" aria-hidden="true" />
+            <span class="status-dot bg-jade-500" aria-hidden="true" />
             <span class="text-xs font-semibold text-ink-muted">Done</span>
           </div>
-          <span class="text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+          <span class="text-xl font-bold tabular-nums text-jade-600 dark:text-jade-400">
             {board.countByColumn().done}
           </span>
         </div>
@@ -175,7 +175,7 @@ function App() {
           >
             <For each={PRIORITIES}>{(prio) => <option value={prio}>{prio}</option>}</For>
           </select>
-          <button type="submit" class="btn btn-primary hover:bg-blue-700 transition-colors">
+          <button type="submit" class="btn btn-primary hover:bg-cobalt-700 transition-colors">
             Add task
           </button>
         </form>

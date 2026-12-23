@@ -26,7 +26,7 @@ export function TextField(props: {
         placeholder={props.placeholder}
         class={bx(
           'input w-full h-10 bg-surface-subtle border-line-subtle text-ink transition-colors',
-          shown(name) && 'input-error border-red-500',
+          shown(name) && 'input-error border-chili-500',
         )}
         value={String(values[name])}
         aria-invalid={shown(name) ? 'true' : 'false'}
@@ -35,7 +35,7 @@ export function TextField(props: {
         onBlur={() => touch(name)}
       />
       {props.children}
-      <p class="error text-xs font-medium text-red-600 dark:text-red-400 empty:hidden" id={`${name}-error`}>
+      <p class="error text-xs font-medium text-chili-600 dark:text-chili-400 empty:hidden" id={`${name}-error`}>
         {shown(name) ?? ''}
       </p>
     </div>

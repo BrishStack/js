@@ -5,13 +5,13 @@ import { CATEGORIES, activeCategory, expenses, formatMoney, isCategory, setActiv
 export function SummaryCards() {
   return html`
     <section class="grid grid-cols-1 sm:grid-cols-3 gap-4" aria-label="Spending summary">
-      <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-        <p class="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Spent</p>
+      <div class="card bg-white dark:bg-steel-900 border border-steel-200 dark:border-steel-800 rounded-xl p-4 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wide text-steel-500 dark:text-steel-400">Spent</p>
         <p class="mt-1 text-2xl font-bold tabular-nums" data-test="spent">${() => formatMoney(expenses.totalSpent())}</p>
       </div>
 
-      <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-        <p class="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Monthly budget</p>
+      <div class="card bg-white dark:bg-steel-900 border border-steel-200 dark:border-steel-800 rounded-xl p-4 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wide text-steel-500 dark:text-steel-400">Monthly budget</p>
         <div class="mt-1 flex items-center gap-2">
           <span class="text-2xl font-bold tabular-nums">$</span>
           <input
@@ -20,19 +20,19 @@ export function SummaryCards() {
             min="1"
             step="10"
             aria-label="Monthly budget"
-            class="input input-sm w-28 font-semibold tabular-nums dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100"
+            class="input input-sm w-28 font-semibold tabular-nums dark:bg-steel-800 dark:border-steel-700 dark:text-steel-100"
             .value="${() => String(expenses.state.budget)}"
             onChange="${(event) => expenses.setBudget(event.currentTarget.value)}"
           />
         </div>
       </div>
 
-      <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-        <p class="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Remaining</p>
+      <div class="card bg-white dark:bg-steel-900 border border-steel-200 dark:border-steel-800 rounded-xl p-4 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wide text-steel-500 dark:text-steel-400">Remaining</p>
         <p
           class="${() =>
             `mt-1 text-2xl font-bold tabular-nums ${
-              expenses.remaining() < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
+              expenses.remaining() < 0 ? 'text-chili-600 dark:text-chili-400' : 'text-jade-600 dark:text-jade-400'
             }`}"
           data-test="remaining"
         >
@@ -41,15 +41,15 @@ export function SummaryCards() {
       </div>
     </section>
 
-    <section class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+    <section class="card bg-white dark:bg-steel-900 border border-steel-200 dark:border-steel-800 rounded-xl p-5 shadow-sm">
       <div class="flex items-center justify-between text-sm mb-2">
         <span class="font-semibold">Budget usage</span>
-        <span class="tabular-nums text-slate-600 dark:text-slate-400" data-test="usage">${() => `${expenses.usedPercent()}%`}</span>
+        <span class="tabular-nums text-steel-600 dark:text-steel-400" data-test="usage">${() => `${expenses.usedPercent()}%`}</span>
       </div>
-      <div class="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+      <div class="h-2.5 w-full rounded-full bg-steel-200 dark:bg-steel-800 overflow-hidden">
         <div
           class="${() =>
-            `h-full rounded-full transition-all ${expenses.remaining() < 0 ? 'bg-red-500' : 'bg-blue-600'}`}"
+            `h-full rounded-full transition-all ${expenses.remaining() < 0 ? 'bg-chili-500' : 'bg-cobalt-600'}`}"
           style="${() => `width: ${expenses.usedPercent()}%`}"
         ></div>
       </div>
@@ -66,14 +66,14 @@ export function SummaryCards() {
                     {
                       children: (row) => html`
                         <div class="grid grid-cols-12 items-center gap-2 text-xs">
-                          <span class="col-span-3 font-medium text-slate-700 dark:text-slate-300">${row.category}</span>
-                          <div class="col-span-7 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <span class="col-span-3 font-medium text-steel-700 dark:text-steel-300">${row.category}</span>
+                          <div class="col-span-7 h-2 rounded-full bg-steel-100 dark:bg-steel-800 overflow-hidden">
                             <div
-                              class="h-full rounded-full bg-slate-600 dark:bg-slate-400"
+                              class="h-full rounded-full bg-steel-600 dark:bg-steel-400"
                               style="${() => `width: ${Math.max(4, Math.round((row.amount / Math.max(1, expenses.totalSpent())) * 100))}%`}"
                             ></div>
                           </div>
-                          <span class="col-span-2 text-right tabular-nums text-slate-600 dark:text-slate-400">${formatMoney(row.amount)}</span>
+                          <span class="col-span-2 text-right tabular-nums text-steel-600 dark:text-steel-400">${formatMoney(row.amount)}</span>
                         </div>
                       `,
                     },
@@ -92,7 +92,7 @@ export function ExpenseList() {
   const filterTabs = ['All', ...CATEGORIES];
 
   return html`
-    <section class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5">
+    <section class="card bg-white dark:bg-steel-900 border border-steel-200 dark:border-steel-800 rounded-xl shadow-sm p-5">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
           ${For(
@@ -103,7 +103,7 @@ export function ExpenseList() {
                   <button
                     type="button"
                     class="${() =>
-                      `btn btn-sm ${isCategory(cat) ? 'btn-primary' : 'btn-ghost text-slate-600 dark:text-slate-300'}`}"
+                      `btn btn-sm ${isCategory(cat) ? 'btn-primary' : 'btn-ghost text-steel-600 dark:text-steel-300'}`}"
                     aria-pressed="${() => String(isCategory(cat))}"
                     onClick="${() => setActiveCategory(cat)}"
                   >
@@ -114,7 +114,7 @@ export function ExpenseList() {
             ),
           )}
         </div>
-        <span class="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums" data-test="filtered-total">
+        <span class="text-xs font-medium text-steel-500 dark:text-steel-400 tabular-nums" data-test="filtered-total">
           ${() => `${activeCategory()}: ${formatMoney(expenses.filteredTotal())}`}
         </span>
       </div>
@@ -124,11 +124,11 @@ export function ExpenseList() {
           {
             when: () => expenses.visible().length > 0,
             fallback: () =>
-              html`<p class="empty py-6 text-sm text-slate-500 dark:text-slate-400" data-test="empty">No expenses in this category.</p>`,
+              html`<p class="empty py-6 text-sm text-steel-500 dark:text-steel-400" data-test="empty">No expenses in this category.</p>`,
           },
           {
             children: () => html`
-              <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+              <ul class="divide-y divide-steel-100 dark:divide-steel-800">
                 ${For(
                   live(
                     { each: expenses.visible },
@@ -137,7 +137,7 @@ export function ExpenseList() {
                         <li class="expense-row flex items-center justify-between gap-3 py-3">
                           <div class="min-w-0">
                             <p class="font-medium text-sm truncate">${item.title}</p>
-                            <div class="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                            <div class="mt-0.5 flex items-center gap-2 text-xs text-steel-500 dark:text-steel-400">
                               <span class="badge badge-outline">${item.category}</span>
                               <span>${item.date}</span>
                             </div>
@@ -146,7 +146,7 @@ export function ExpenseList() {
                             <span class="font-semibold text-sm tabular-nums">${formatMoney(item.amount)}</span>
                             <button
                               type="button"
-                              class="btn btn-sm btn-ghost text-red-600 dark:text-red-400"
+                              class="btn btn-sm btn-ghost text-chili-600 dark:text-chili-400"
                               aria-label="${`Delete ${item.title}`}"
                               onClick="${() => expenses.remove(item.id)}"
                             >

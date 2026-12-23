@@ -11,10 +11,10 @@ const COUNTRIES = ['Bangladesh', 'Canada', 'Germany', 'India', 'Japan', 'Kenya',
 const STRENGTH = ['', 'weak', 'fair', 'good', 'strong'];
 const STRENGTH_COLOR = [
   'text-ink-muted',
-  'text-red-600 dark:text-red-400',
-  'text-amber-600 dark:text-amber-400',
-  'text-blue-600 dark:text-blue-400',
-  'text-emerald-600 dark:text-emerald-400',
+  'text-chili-600 dark:text-chili-400',
+  'text-mango-600 dark:text-mango-400',
+  'text-cobalt-600 dark:text-cobalt-400',
+  'text-jade-600 dark:text-jade-400',
 ];
 const PLANS = {
   free: { label: 'Free', desc: 'Personal projects and core features' },
@@ -50,7 +50,7 @@ function App() {
       <header class="flex items-start justify-between gap-4">
         <div class="flex items-center gap-3.5">
           <div
-            class="h-11 w-11 rounded-2xl bg-blue-600 text-white grid place-items-center shadow-sm shrink-0 transition-transform hover:scale-105"
+            class="h-11 w-11 rounded-2xl bg-cobalt-600 text-white grid place-items-center shadow-sm shrink-0 transition-transform hover:scale-105"
             aria-hidden="true"
           >
             <svg
@@ -99,7 +99,7 @@ function App() {
               <p
                 class={bx(
                   'hint text-xs font-medium empty:hidden',
-                  availability() === 'available' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-muted',
+                  availability() === 'available' ? 'text-jade-600 dark:text-jade-400' : 'text-ink-muted',
                 )}
                 aria-live="polite"
               >
@@ -159,7 +159,7 @@ function App() {
               name="country"
               class={bx(
                 'select w-full h-10 bg-surface-subtle border-line-subtle text-ink transition-colors',
-                shown('country') && 'input-error border-red-500',
+                shown('country') && 'input-error border-chili-500',
               )}
               value={values.country}
               aria-invalid={shown('country') ? 'true' : 'false'}
@@ -170,7 +170,7 @@ function App() {
               <option value="">Choose…</option>
               <For each={COUNTRIES}>{(country: string) => <option>{country}</option>}</For>
             </select>
-            <p class="error text-xs font-medium text-red-600 dark:text-red-400 empty:hidden" id="country-error">
+            <p class="error text-xs font-medium text-chili-600 dark:text-chili-400 empty:hidden" id="country-error">
               {shown('country') ?? ''}
             </p>
           </div>
@@ -225,7 +225,10 @@ function App() {
                 />
                 <span>I accept the terms</span>
               </label>
-              <p class="error text-xs font-medium text-red-600 dark:text-red-400 px-2 empty:hidden" id="terms-error">
+              <p
+                class="error text-xs font-medium text-chili-600 dark:text-chili-400 px-2 empty:hidden"
+                id="terms-error"
+              >
                 {shown('terms') ?? ''}
               </p>
             </div>
@@ -248,7 +251,7 @@ function App() {
           </button>
           <button
             type="submit"
-            class="btn btn-primary hover:bg-blue-700 transition-colors gap-2"
+            class="btn btn-primary hover:bg-cobalt-700 transition-colors gap-2"
             disabled={register.pending() || availability() === 'checking'}
           >
             <Show when={register.pending()}>

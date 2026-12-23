@@ -13,15 +13,15 @@ function App() {
   const [showHistory, setShowHistory] = signal(false);
   return (
     <div class="grid gap-6">
-      <header class="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
+      <header class="flex flex-wrap items-center justify-between gap-4 border-b border-sand-200 pb-4">
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-stone-900">Tea shop</h1>
-          <p class="text-sm text-stone-500">Single-origin teas · powered by @brishstack/store &amp; @brishstack/css</p>
+          <h1 class="text-2xl font-bold tracking-tight text-sand-900">Tea shop</h1>
+          <p class="text-sm text-sand-500">Single-origin teas · powered by @brishstack/store &amp; @brishstack/css</p>
         </div>
         <div class="flex items-center gap-2">
           <select
             aria-label="Currency"
-            class="select select-sm bg-white border-stone-300"
+            class="select select-sm bg-white border-sand-300"
             value={currency()}
             onChange={(e) => setCurrency(e.currentTarget.value as CurrencyCode)}
           >
@@ -29,7 +29,7 @@ function App() {
           </select>
           <button
             type="button"
-            class={bx('btn btn-sm', showHistory() ? 'btn-primary' : 'btn-outline border-stone-300 bg-white')}
+            class={bx('btn btn-sm', showHistory() ? 'btn-primary' : 'btn-outline border-sand-300 bg-white')}
             aria-pressed={showHistory() ? 'true' : 'false'}
             onClick={() => setShowHistory(!showHistory())}
           >
@@ -49,7 +49,7 @@ function App() {
         <div class="md:col-span-7">
           <Catalog />
         </div>
-        <section class="md:col-span-5 card bg-white border border-stone-200 rounded-xl shadow-sm p-5">
+        <section class="md:col-span-5 card bg-white border border-sand-200 rounded-xl shadow-sm p-5">
           <CartView />
         </section>
       </div>

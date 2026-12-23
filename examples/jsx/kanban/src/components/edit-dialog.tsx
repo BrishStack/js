@@ -114,13 +114,13 @@ export function EditDialog() {
             <footer class="flex items-center justify-between gap-2 px-5 py-3.5 border-t border-line-subtle bg-canvas/60">
               <button
                 type="button"
-                class="btn btn-danger btn-sm hover:bg-red-700 transition-colors"
+                class="btn btn-danger btn-sm hover:bg-chili-700 transition-colors"
                 data-test="delete-task"
                 onClick={() => board.remove(task().id)}
               >
                 Delete
               </button>
-              <button type="submit" class="btn btn-primary btn-sm hover:bg-blue-700 transition-colors">
+              <button type="submit" class="btn btn-primary btn-sm hover:bg-cobalt-700 transition-colors">
                 Done
               </button>
             </footer>
