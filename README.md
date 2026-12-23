@@ -17,7 +17,7 @@ In development, add the `development` export condition for warnings about common
 that in its dev server); without it, builds hold none.
 Server rendering of `html` templates and JSX (`renderToString`, `renderToStringAsync`, `renderToStream`), hydration of JSX and `html` templates, and resource serialization are available ([guide](docs/server.md)).
 
-On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about 4.5 times faster than solid-js 2.0.5 (geometric mean, Node 26, Apple M1).
+On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs), the engine is about four times faster than solid-js 2.0.5 (geometric mean 0.23, Node 26, Apple M1; see [BENCHMARKS.md](BENCHMARKS.md)).
 These are micro-benchmarks of signals, memos and effects, not a measure of page-level performance.
 In [`bench/dom`](bench/dom), `html` templates take about the same time as SolidJS 2's compiled output or less (ratios of 0.92 to 0.94 on average and at most 1.10 in any scenario, over two runs).
 It times create, update, select, swap, remove and clear on the rows of a table (not replace-all or append), with layout included in the timing, in headless Chromium on an Apple M1.
@@ -410,6 +410,16 @@ npm run check       # Biome lint and format check (npm run format writes)
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off rules.
+
+## Project
+
+- [Architecture](ARCHITECTURE.md): how the packages fit together, and why
+- [Roadmap](ROADMAP.md): where we are, what is next, and what we will not do
+- [Versioning and stability](VERSIONING.md): what a version number promises, and the public API
+- [Compatibility](COMPATIBILITY.md): browsers, runtimes, TypeScript and build tools, and how each is checked
+- [Benchmarks](BENCHMARKS.md): what we claim, what we do not, and how to reproduce it
+- [Governance](GOVERNANCE.md): who decides, and how
+- [Security](SECURITY.md): how to report a vulnerability, and what is in scope
 
 ## Documentation
 
