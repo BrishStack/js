@@ -320,10 +320,13 @@ test('renderToStream flushes the Suspense fallback shell immediately, then strea
   expect(chunks[1]).toContain('"stream-data":"loaded!"');
 });
 
+// ssrRawText returns server markup, which the public Renderable type does not list.
+const raw = (value: unknown) => () => ssrRawText(value) as never;
+
 test('ssrRawText joins arrays, drops null and booleans, and defuses a closing style or script tag', () => {
-  expect(renderToString(() => ssrRawText(['a{', null, true, false, ['b', 1], '}']))).toBe('a{b1}');
-  expect(renderToString(() => ssrRawText(undefined))).toBe('');
-  expect(renderToString(() => ssrRawText('x</style><b>y</SCRIPT>'))).toBe('x<\\/style><b>y<\\/SCRIPT>');
+  expect(renderToString(raw(['a{', null, true, false, ['b', 1], '}']))).toBe('a{b1}');
+  expect(renderToString(raw(undefined))).toBe('');
+  expect(renderToString(raw('x</style><b>y</SCRIPT>'))).toBe('x<\\/style><b>y<\\/SCRIPT>');
 });
 
 const never = () =>
