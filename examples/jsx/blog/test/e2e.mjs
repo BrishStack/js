@@ -13,6 +13,8 @@ const server = spawn('npx', ['vite', 'preview', '--outDir', 'dist/client', '--po
   cwd: fileURLToPath(new URL('..', import.meta.url)),
   env: { ...process.env },
   stdio: ['ignore', 'pipe', 'inherit'],
+  // Its own process group, so the whole tree (npx, then vite) can be stopped at the end.
+  detached: true,
 });
 await new Promise((resolve, reject) => {
   server.stdout.on('data', resolve);
@@ -78,6 +80,7 @@ try {
     }
   }
 } finally {
-  server.kill();
+  // npx starts vite as a child: killing npx alone would leave vite holding this process open.
+  process.kill(-server.pid);
 }
-process.exitCode = failed ? 1 : 0;
+process.exit(failed ? 1 : 0);
