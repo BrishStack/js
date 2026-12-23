@@ -18,6 +18,7 @@ jobs:
     # Every Node and TypeScript version on main; a pull request runs the latest toolchain below.
     if: github.event_name == 'push'
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -48,6 +49,7 @@ jobs:
   latest-toolchain:
     name: Latest npm (release toolchain)
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -94,7 +96,7 @@ jobs:
   browser:
     name: Browsers (Chromium, Firefox, WebKit), and the server-rendered example in each
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       # Playwright's image has the three browsers and their system packages; installing those on the
       # runner stalled on the Ubuntu mirror. The tag must match the `playwright` version in package.json.
@@ -136,6 +138,7 @@ jobs:
   check:
     name: Lint and format (Biome)
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -148,6 +151,7 @@ jobs:
   coverage:
     name: Coverage thresholds
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -215,6 +219,7 @@ jobs:
     name: DCO sign-off
     if: github.event_name == 'pull_request'
     runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
