@@ -1,6 +1,6 @@
 import { createComputationNode, getOwnerNode } from '@brishstack/signals/internal';
 import type { OwnerNode } from '@brishstack/signals/internal';
-import { untrack } from '@brishstack/signals';
+import { memo, untrack } from '@brishstack/signals';
 import type { Renderable } from '@brishstack/js';
 
 const isArray = Array.isArray;
@@ -31,10 +31,40 @@ interface Slot {
  */
 export function insert(parent: Node, value: Renderable, marker?: Node | null): void {
   const slot: Slot = { parent, marker: marker ?? null, current: null, text: false };
-  if (typeof value === 'function' || (isArray(value) && hasAccessor(value))) {
-    createComputationNode(() => update(slot, value, getOwnerNode()), true);
+  if (typeof value === 'function') {
+    createComputationNode(() => run(slot, value as () => Renderable), true);
+  } else if (isArray(value) && hasAccessor(value)) {
+    const live = isolate(value);
+    createComputationNode(() => update(slot, live, getOwnerNode()), true);
   } else {
     update(slot, value, null);
+  }
+}
+
+const isLive = (value: unknown): boolean =>
+  typeof value === 'function' || (isArray(value) && hasAccessor(value as Renderable[]));
+
+/**
+ * `value` with every accessor in it made a memo, so reading it again gives what it made instead of
+ * making it again: otherwise the effect that reads a component's `<Show />` would create the
+ * component anew each time it changed, losing its state.
+ */
+function isolate(value: Renderable): Renderable {
+  if (typeof value === 'function') return memo(() => isolate((value as () => Renderable)()));
+  return isArray(value) && hasAccessor(value) ? value.map(isolate) : value;
+}
+
+/**
+ * The body of an insert's render effect for an accessor. A result that is itself live gets an effect
+ * of its own, so that its changes do not call the accessor again.
+ */
+function run(slot: Slot, value: () => Renderable): void {
+  const result = value();
+  if (isLive(result)) {
+    const live = isolate(result);
+    createComputationNode(() => update(slot, live, getOwnerNode()), true);
+  } else {
+    update(slot, result, getOwnerNode());
   }
 }
 
