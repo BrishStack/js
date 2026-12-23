@@ -408,15 +408,75 @@ describe('context', () => {
     expect(reads).toBe(1);
   });
 
-  test('Provider does not call a function child', () => {
+  test('Provider does not call a function child until it is read', () => {
     const ctx = createContext(0);
     let called = false;
     const child = () => {
       called = true;
     };
-    const result = ctx.Provider({ value: 1, children: child });
-    expect(result).toBe(child);
-    expect(called).toBe(false);
+    createRoot(() => {
+      const result = ctx.Provider({ value: 1, children: child }) as () => void;
+      expect(typeof result).toBe('function');
+      expect(called).toBe(false);
+      result();
+      expect(called).toBe(true);
+    });
+  });
+
+  test('a function child still sees the provided value when it runs later, outside the Provider', () => {
+    const ctx = createContext('default');
+    createRoot(() => {
+      const child = ctx.Provider({ value: 'provided', children: () => useContext(ctx) }) as () => string;
+      expect(child()).toBe('provided');
+    });
+  });
+
+  test('so does every function in an array of children, at any depth', () => {
+    const ctx = createContext('default');
+    createRoot(() => {
+      const read = () => useContext(ctx);
+      const children = ctx.Provider({ value: 'provided', children: [read, 'text', [read, () => read]] }) as unknown[];
+      const [first, text, nested] = children as [() => string, string, [() => string, () => () => string]];
+      expect(first()).toBe('provided');
+      expect(text).toBe('text');
+      expect(nested[0]()).toBe('provided');
+      expect(nested[1]()()).toBe('provided');
+    });
+  });
+
+  test('a function child stays reactive, and what it creates is disposed on each run', () => {
+    const ctx = createContext('default');
+    const [flag, setFlag] = signal(1);
+    const cleaned: number[] = [];
+    let seen = '';
+    const dispose = createRoot((dispose) => {
+      const read = ctx.Provider({
+        value: 'provided',
+        children: () => {
+          const value = flag();
+          onCleanup(() => cleaned.push(value));
+          return `${useContext(ctx)}${value}`;
+        },
+      }) as () => string;
+      renderEffect(() => {
+        seen = read();
+      });
+      return dispose;
+    });
+    expect(seen).toBe('provided1');
+    setFlag(2);
+    expect(seen).toBe('provided2');
+    setFlag(3);
+    expect(seen).toBe('provided3');
+    expect(cleaned).toEqual([1, 2]);
+    dispose();
+    expect(cleaned).toEqual([1, 2, 3]);
+  });
+
+  test('a function that takes arguments is not an accessor, and is left alone', () => {
+    const ctx = createContext(0);
+    const child = (n: number) => n;
+    expect(ctx.Provider({ value: 1, children: child })).toBe(child);
   });
 });
 
