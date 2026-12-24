@@ -110,13 +110,32 @@ function flatten(value: unknown, out: unknown[]): unknown[] {
   return out;
 }
 
+export function hasAccessor(items: readonly unknown[]): boolean {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (typeof item === 'function' || (Array.isArray(item) && hasAccessor(item))) return true;
+  }
+  return false;
+}
+
+/**
+ * `value` with every accessor in it made a memo, so reading it again gives what it made instead of
+ * making it again: otherwise what reads a component's `<Show />` would create the component anew
+ * each time it changed, losing its state and fetching again.
+ */
+export function isolate(value: unknown): unknown {
+  if (typeof value === 'function') return memo(() => isolate(value()));
+  return Array.isArray(value) && hasAccessor(value) ? value.map(isolate) : value;
+}
+
 /**
  * Resolve a children value: nested accessors and arrays are unwrapped inside
  * a memo, so the source runs once and re-runs only when its dependencies
- * change. `toArray` flattens and drops `null`, `undefined` and booleans.
+ * change, and so does each accessor in it. `toArray` flattens and drops `null`, `undefined` and booleans.
  */
 export function children(fn: Accessor<unknown>): Accessor<unknown> & { toArray(): unknown[] } {
-  const resolved = memo(() => resolve(fn()));
+  const source = memo(() => isolate(fn()));
+  const resolved = memo(() => resolve(source()));
   return Object.assign(() => resolved(), {
     toArray: () => flatten(resolved(), []),
   });

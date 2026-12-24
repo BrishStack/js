@@ -1,7 +1,8 @@
 import { createComputationNode, getOwnerNode } from '@brishstack/signals/internal';
 import type { OwnerNode } from '@brishstack/signals/internal';
-import { memo, untrack } from '@brishstack/signals';
+import { untrack } from '@brishstack/signals';
 import type { Renderable } from '@brishstack/js';
+import { hasAccessor, isolate } from '@brishstack/js/internal';
 
 const isArray = Array.isArray;
 
@@ -34,7 +35,7 @@ export function insert(parent: Node, value: Renderable, marker?: Node | null): v
   if (typeof value === 'function') {
     createComputationNode(() => run(slot, value as () => Renderable), true);
   } else if (isArray(value) && hasAccessor(value)) {
-    const live = isolate(value);
+    const live = isolate(value) as Renderable;
     createComputationNode(() => update(slot, live, getOwnerNode()), true);
   } else {
     update(slot, value, null);
@@ -45,35 +46,17 @@ const isLive = (value: unknown): boolean =>
   typeof value === 'function' || (isArray(value) && hasAccessor(value as Renderable[]));
 
 /**
- * `value` with every accessor in it made a memo, so reading it again gives what it made instead of
- * making it again: otherwise the effect that reads a component's `<Show />` would create the
- * component anew each time it changed, losing its state.
- */
-function isolate(value: Renderable): Renderable {
-  if (typeof value === 'function') return memo(() => isolate((value as () => Renderable)()));
-  return isArray(value) && hasAccessor(value) ? value.map(isolate) : value;
-}
-
-/**
  * The body of an insert's render effect for an accessor. A result that is itself live gets an effect
  * of its own, so that its changes do not call the accessor again.
  */
 function run(slot: Slot, value: () => Renderable): void {
   const result = value();
   if (isLive(result)) {
-    const live = isolate(result);
+    const live = isolate(result) as Renderable;
     createComputationNode(() => update(slot, live, getOwnerNode()), true);
   } else {
     update(slot, result, getOwnerNode());
   }
-}
-
-function hasAccessor(items: readonly Renderable[]): boolean {
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    if (typeof item === 'function' || (isArray(item) && hasAccessor(item))) return true;
-  }
-  return false;
 }
 
 /** Bring the slot to `value`. `owner` is the render effect running this update, if any. */

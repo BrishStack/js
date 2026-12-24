@@ -27,14 +27,7 @@ export function checkValue<T>(value: T, name: string): T {
  * the current owner, so what they create has that owner's context and is disposed with it.
  */
 export function live(read: () => unknown): Accessor<Renderable> {
-  return children(
-    memo(() => {
-      const value = read();
-      // A function without parameters makes something (a branch, a component) or reads a live value.
-      // In a memo of its own it runs again when what it reads changes, not when what it made does.
-      return typeof value === 'function' && !value.length ? memo(value as () => unknown) : value;
-    }),
-  ) as Accessor<Renderable>;
+  return children(read) as Accessor<Renderable>;
 }
 
 /** Render the case `pick` returns, or `props.fallback`; only a change of case renders again. */
