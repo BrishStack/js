@@ -2,7 +2,7 @@
 // Compiled twice by the tests: for the browser, and for the server when imported with `?server`.
 import { createContext, For, Show, signal, useContext } from '@brishstack/js';
 import { resource, Suspense } from '@brishstack/js/async';
-import { Dynamic, Portal } from '@brishstack/web';
+import { Dynamic, Portal, type Renderable } from '@brishstack/web';
 
 const Theme = createContext('light');
 
@@ -71,5 +71,195 @@ export function Feed(props: { load: () => Promise<string[]> }) {
       </Suspense>
       <footer>end</footer>
     </section>
+  );
+}
+
+/** A `Show` and a list with elements after them that nothing is around. */
+export function Mixed(props: { on: boolean; items: string[]; name?: string }) {
+  const last = <b id="last">last</b>;
+  return (
+    <>
+      <Show when={props.on}>
+        <a id="first" title="first" href="/first">
+          x
+        </a>
+      </Show>
+      <a id="second" lang="en">
+        x
+      </a>
+      <For each={props.items}>{(item) => <input name={item} class="row" />}</For>
+      <p>
+        Hello {props.name}. <input name="note" />
+      </p>
+      <main>
+        Hello {props.name} <textarea name="long" />
+        <select name="kind" value="b">
+          <For each={['a', 'b', 'c']}>
+            {(kind) => (
+              <option value={kind} selected={kind === 'b'}>
+                {kind}
+              </option>
+            )}
+          </For>
+        </select>
+        <input name="agree" type="checkbox" />
+        <input name="size" type="radio" value="s" checked />
+        <input name="size" type="radio" value="m" />
+        <input name="file" type="file" />
+        <input name="range" type="range" />
+      </main>
+      {last}
+    </>
+  );
+}
+
+export function Opened() {
+  return (
+    <>
+      <details>
+        <summary>More</summary>
+      </details>
+      {/* @ts-expect-error: an element of someone else. */}
+      <x-own />
+    </>
+  );
+}
+
+/** What a page is made of, for the random test. */
+export type Part =
+  | { kind: 'text'; text: string }
+  | {
+      kind: 'wrap' | 'mixed' | 'spread' | 'frame' | 'fragment' | 'list' | 'wait' | 'bare' | 'scope';
+      id: string;
+      parts: Part[];
+    }
+  | { kind: 'show'; id: string; on: boolean; parts: Part[]; other: Part[] }
+  | { kind: 'field'; id: string; title: string | undefined }
+  | { kind: 'leaf'; id: string; title: string | undefined }
+  | { kind: 'held'; id: string; title: string | undefined };
+
+function Frame(props: { id: string; children: Renderable }) {
+  return (
+    <>
+      {props.children}
+      <i id={`${props.id}-end`}>x</i>
+    </>
+  );
+}
+
+type Load = (id: string) => Promise<string>;
+
+export function Parts(props: { parts: Part[]; load?: Load | undefined }): Renderable {
+  return <For each={props.parts}>{(part) => <One part={part} load={props.load} />}</For>;
+}
+
+function One(props: { part: Part; load?: Load | undefined }): Renderable {
+  const part = props.part;
+  const load = props.load;
+  if (part.kind === 'text') return part.text;
+  if (part.kind === 'field') return <input id={part.id} name={part.id} title={part.title} />;
+  if (part.kind === 'leaf')
+    return (
+      <i id={part.id} title={part.title} class={part.title} classList={{ on: !!part.title }}>
+        x
+      </i>
+    );
+  if (part.kind === 'held') {
+    const held = <i id={part.id}>x</i>;
+    return (
+      <p id={`${part.id}-p`} style={part.title ? { color: 'red' } : undefined}>
+        <i title="fixed">x</i>
+        {held}
+      </p>
+    );
+  }
+  if (part.kind === 'show')
+    return (
+      <>
+        <Show when={part.on} fallback={<Parts parts={part.other} load={load} />}>
+          <Parts parts={part.parts} load={load} />
+        </Show>
+        <i id={part.id} lang="en">
+          x
+        </i>
+      </>
+    );
+  if (part.kind === 'wrap')
+    return (
+      <div id={part.id}>
+        <Parts parts={part.parts} load={load} />
+      </div>
+    );
+  if (part.kind === 'spread')
+    return (
+      <div {...{ id: part.id, title: part.parts.length ? 'some' : undefined }} class="fixed">
+        <Parts parts={part.parts} load={load} />
+      </div>
+    );
+  if (part.kind === 'mixed')
+    return (
+      <section id={part.id}>
+        before <Parts parts={part.parts} load={load} />
+        <b>between</b> {part.id}
+        <input name={`${part.id}-note`} />
+      </section>
+    );
+  if (part.kind === 'frame')
+    return (
+      <Frame id={part.id}>
+        <Parts parts={part.parts} load={load} />
+      </Frame>
+    );
+  if (part.kind === 'list')
+    return (
+      <>
+        <For each={part.parts}>{(one) => <One part={one} load={load} />}</For>
+        <i id={part.id}>x</i>
+      </>
+    );
+  if (part.kind === 'scope') {
+    const [text] = resource(() => load!(part.id), { key: part.id });
+    return (
+      <div id={part.id}>
+        <Theme.Provider value="late">
+          {text() && <input name={`${part.id}-late`} />}
+          <Parts parts={part.parts} load={load} />
+        </Theme.Provider>
+      </div>
+    );
+  }
+  if (part.kind === 'wait' || part.kind === 'bare') {
+    const [text] = resource(() => load!(part.id), { key: part.id });
+    if (part.kind === 'bare')
+      return (
+        <Suspense fallback={<i title="waiting">x</i>}>
+          <i id={part.id} title={text()}>
+            x
+          </i>
+          <input name={`${part.id}-field`} />
+          <Show when={text()}>
+            <input name={`${part.id}-late`} />
+          </Show>
+          <Parts parts={part.parts} load={load} />
+        </Suspense>
+      );
+    return (
+      <div id={part.id}>
+        <Suspense fallback={<i title="waiting">x</i>}>
+          <i id={`${part.id}-text`}>{text()}</i>
+          <Show when={text()}>
+            <i id={`${part.id}-late`}>x</i>
+          </Show>
+          <Parts parts={part.parts} load={load} />
+        </Suspense>
+        <i lang="de">x</i>
+      </div>
+    );
+  }
+  return (
+    <>
+      <Parts parts={part.parts} load={load} />
+      <i id={part.id}>x</i>
+    </>
   );
 }

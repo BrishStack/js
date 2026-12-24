@@ -3,7 +3,7 @@
  * `html` templates run as in the browser; while a render runs, the `html` tag, `Dynamic` and `Portal`
  * build markup instead of nodes, and effects and `onMount` do not run.
  */
-import { createRoot, memo, untrack } from '@brishstack/signals';
+import { createRoot, memo, onCleanup, untrack } from '@brishstack/signals';
 import { setServerRendering } from '@brishstack/signals/internal';
 import type { Renderable } from '@brishstack/js';
 import { serverRender } from '@brishstack/js/internal';
@@ -15,8 +15,86 @@ import { ssr as hooks } from '../ssr.js';
  * Markup, kept apart from text, which is escaped. It is written when the page is, from values that
  * the template's slots computed when it was made (see `computeSlot`).
  */
-class Markup {
+class Markup implements Place {
+  /** The number `hydrate` finds this template's element by, as the last `number()` gave it. */
+  key: number | undefined;
+  memo: Place | undefined;
+  depth = 0;
+  time = 0;
   constructor(readonly write: () => string) {}
+}
+
+/** Where something was made: when, and in which memo. */
+interface Place {
+  memo: Place | undefined;
+  depth: number;
+  time: number;
+}
+/** Put `made` where the render is now, or in `memo`. */
+function put(made: Place, memo = state.memo): Place {
+  made.memo = memo;
+  made.depth = (memo?.depth ?? 0) + 1;
+  made.time = state.clock++;
+  return made;
+}
+
+const isIn = (memo: Place | undefined, outer: Place): boolean =>
+  memo === outer || (memo !== undefined && isIn(memo.memo, outer));
+
+/**
+ * What a memo computes, with its place kept from the first run on: the browser needs one run, so what a
+ * later one makes belongs where the first was. So does a memo that a later run makes and returns, such as
+ * a branch that shows at last, although it runs when its reader gets to it.
+ */
+function placed<T>(compute: () => T): () => T {
+  const current = state;
+  const maker = current.late ? current.memo : undefined;
+  let own: Place | undefined;
+  return () => {
+    const { memo, late } = current;
+    current.late ||= own !== undefined || maker !== undefined;
+    own ??= put({ memo, depth: 0, time: 0 }, maker && !isIn(memo, maker) ? maker : memo);
+    current.memo = own;
+    try {
+      return compute();
+    } finally {
+      current.memo = memo;
+      current.late = late;
+    }
+  };
+}
+
+/** A template, which the browser makes too, until what made it runs again or ends. */
+function template(write: () => string): Markup {
+  const markup = new Markup(write);
+  // Outside a render nothing ends it.
+  if (!hooks.html) return markup;
+  const current = state;
+  put(markup);
+  current.made.add(markup);
+  current.stale = true;
+  onCleanup(() => {
+    current.made.delete(markup);
+    current.stale = true;
+  });
+  return markup;
+}
+
+/** Number the templates in the order the browser makes them, however many passes the server took. */
+function number(): void {
+  if (!state.stale) return;
+  state.stale = false;
+  const inOrder = [...state.made].sort((one, other) => {
+    let a: Place = one;
+    let b: Place = other;
+    while (a.depth > b.depth) a = a.memo!;
+    while (b.depth > a.depth) b = b.memo!;
+    while (a.memo !== b.memo) [a, b] = [a.memo!, b.memo!];
+    return a.time - b.time;
+  });
+  inOrder.forEach((markup, i) => {
+    markup.key = i;
+  });
 }
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -160,9 +238,10 @@ function computeSlot(value: unknown): unknown {
 function html(strings: TemplateStringsArray, given: unknown[]): Markup {
   let found = prepared.get(strings);
   if (!found) prepared.set(strings, (found = prepare(strings)));
-  const values = given.map(computeSlot);
   const { text, names, pattern, slot } = found;
-  return new Markup(() => {
+  const { hydrateHtml } = state;
+  let values: unknown[] = [];
+  const result = template(() => {
     const rendered = text.replace(pattern, (_, node?: string, named?: string, raw?: string, rcdata?: string) => {
       if (node !== undefined) return content(values[Number(node)]);
       if (rcdata !== undefined) return escapeHtml(String(read(values[Number(rcdata)]) ?? ''));
@@ -181,14 +260,14 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
         parts.map((part, i) => (i % 2 ? String(read(values[Number(part)]) ?? '') : part)).join(''),
       );
     });
-    if (!state.hydrateHtml) return rendered;
+    if (!hydrateHtml) return rendered;
     // Stamp hydration key on the root element when hydrating `html` templates.
     const trimmed = rendered.trimStart();
     if (!trimmed.startsWith('<') || trimmed.startsWith('<!') || trimmed.startsWith('</')) return rendered;
     const tagEnd = trimmed.search(/[\s/>]/);
     if (tagEnd === -1) return rendered;
     const lead = rendered.length - trimmed.length;
-    const key = ` data-hk="${state.key++}"`;
+    const key = ` data-hk="${result.key}"`;
     // If the entire inner content is dynamic (single node slot), mark it `data-ht` so hydrate clears it before matching.
     const openEnd = trimmed.indexOf('>');
     const alone =
@@ -198,6 +277,8 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
       trimmed.indexOf('<', openEnd + 1) === trimmed.lastIndexOf('</');
     return `${rendered.slice(0, lead + tagEnd)}${key}${alone ? ' data-ht' : ''}${trimmed.slice(tagEnd)}`;
   });
+  values = given.map(computeSlot);
+  return result;
 }
 
 /** The server's `Dynamic` with a tag name. */
@@ -224,16 +305,19 @@ export function use(): void {}
 
 /**
  * Markup with holes: `ssr(strings)(...holes)`. The template's key is written after the root's tag
- * name (between the first two strings), numbered as the page is written: in the order of the page,
- * which is the order the browser makes its templates in, however many passes the server took.
+ * name (between the first two strings). The template is made before its holes, as in the browser.
  */
 export function ssr(strings: readonly string[]): (...holes: unknown[]) => Markup {
-  return (...holes) =>
-    new Markup(() => {
-      let out = `${strings[0]} data-hk="${state.key++}"${strings[1]}`;
-      for (let i = 0; i < holes.length; i++) out += content(holes[i]) + strings[i + 2]!;
-      return out;
-    });
+  let holes: unknown[];
+  const result = template(() => {
+    let out = `${strings[0]} data-hk="${result.key}"${strings[1]}`;
+    for (let i = 0; i < holes.length; i++) out += content(holes[i]) + strings[i + 2]!;
+    return out;
+  });
+  return (...given) => {
+    holes = given;
+    return result;
+  };
 }
 
 /** A child, computed where it stands in the template. */
@@ -284,15 +368,25 @@ function sendData(data: Record<string, unknown>): string {
   return `<script type="application/json" data-bs-data>${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
 
-/** One render: what it waits for, the values it sends, and the next template's key as it is written. */
+/** One render: what it waits for, the values it sends, and the order its templates are made in. */
 interface State {
   pending: Set<PromiseLike<unknown>> | null;
   /** The values of resources with a key, sent with the page. */
   data: Record<string, unknown>;
-  key: number;
+  /** The templates there are, and whether that changed since they were numbered. */
+  made: Set<Markup>;
+  stale: boolean;
+  /** The memo that runs, and whether that is not its first time, or it is in one of which that is so. */
+  memo: Place | undefined;
+  late: boolean;
+  clock: number;
   hydrateHtml?: boolean | undefined;
 }
-let state: State = { pending: null, data: {}, key: 0 };
+const start = (pending: State['pending'], hydrateHtml?: boolean): State => ({
+  ...{ pending, hydrateHtml, data: {} },
+  ...{ made: new Set(), stale: false, memo: undefined, late: false, clock: 0 },
+});
+let state = start(null);
 
 /** Run `fn` as part of a server render: hooks on, effects off. */
 function rendering<T>(current: State, fn: () => T): T {
@@ -302,24 +396,24 @@ function rendering<T>(current: State, fn: () => T): T {
   serverRender.pending = current.pending;
   serverRender.data = current.data;
   state = current;
-  setServerRendering(true);
+  setServerRendering(placed);
   try {
     return fn();
   } finally {
-    setServerRendering(before[0] !== null);
+    setServerRendering(before[0] ? placed : null);
     [hooks.html, hooks.element, state] = before;
     serverRender.pending = state.pending;
-    serverRender.data = before[0] === null ? null : state.data;
+    serverRender.data = before[0] ? state.data : null;
   }
 }
 
 /**
  * Write `view` until it stops changing: writing it reads its slots, which may settle what a boundary
- * shows (an error reaches its `ErrorBoundary`, a value its `Suspense`).
+ * shows (an error reaches its `ErrorBoundary`, a value its `Suspense`) and numbers what is new.
  */
 function write(view: unknown): string {
   const once = () => {
-    state.key = 0;
+    number();
     return content(view);
   };
   let html = once();
@@ -338,11 +432,11 @@ export interface RenderOptions {
 
 /** The HTML of what `fn` renders now. A `Suspense` still waiting shows its fallback. */
 export function renderToString(fn: () => Renderable, options: RenderOptions = {}): string {
-  const current: State = { pending: null, data: {}, key: 0, hydrateHtml: options.hydrate };
+  const current = start(null, options.hydrate);
   return rendering(current, () =>
     createRoot((dispose) => {
       try {
-        return write(fn()) + sendData(current.data);
+        return write(computeSlot(fn())) + sendData(current.data);
       } finally {
         dispose();
       }
@@ -362,13 +456,13 @@ export interface AsyncOptions extends RenderOptions {
  */
 export async function renderToStringAsync(fn: () => Renderable, options: AsyncOptions = {}): Promise<string> {
   const pending = new Set<PromiseLike<unknown>>();
-  const current: State = { pending, data: {}, key: 0, hydrateHtml: options.hydrate };
+  const current = start(pending, options.hydrate);
   const deadline = Date.now() + (options.timeout ?? 10_000);
   let dispose!: () => void;
   const view = rendering(current, () =>
     createRoot((done) => {
       dispose = done;
-      return fn();
+      return computeSlot(fn());
     }),
   );
   try {
@@ -409,12 +503,12 @@ export function renderToStream(fn: () => Renderable, options: AsyncOptions = {})
   return new ReadableStream<string>({
     async start(controller) {
       const pending = new Set<PromiseLike<unknown>>();
-      const current: State = { pending, data: {}, key: 0, hydrateHtml: options.hydrate };
+      const current = start(pending, options.hydrate);
       const deadline = Date.now() + (options.timeout ?? 10_000);
       const view = rendering(current, () =>
         createRoot((done) => {
           dispose = done;
-          return fn();
+          return computeSlot(fn());
         }),
       );
       try {

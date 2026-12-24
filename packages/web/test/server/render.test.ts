@@ -14,7 +14,9 @@ import {
 import { ErrorBoundary, lazy, resource, Suspense } from '@brishstack/js/async';
 import { Dynamic, Portal } from '@brishstack/web';
 import { html, svg } from '@brishstack/web/html';
-import { renderToStream, renderToString, renderToStringAsync, ssrRawText } from '@brishstack/web/server';
+import { renderToStream, renderToString, renderToStringAsync, ssr, ssrRawText } from '@brishstack/web/server';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { expect, test } from 'vitest';
 
 test('there is no DOM here', () => {
@@ -363,4 +365,12 @@ test('renderToStream stops quietly when the reader cancels mid-flight', async ()
   expect(first.value).toContain('<span>wait</span>');
   await reader.cancel();
   expect((await reader.read()).done).toBe(true);
+});
+
+test('a template made outside a render is not kept', async () => {
+  setFlagsFromString('--expose_gc');
+  const made = new WeakRef(ssr(['<p', '>', '</p>'])('text'));
+  await new Promise((done) => setTimeout(done));
+  runInNewContext('gc')();
+  expect(made.deref()).toBeUndefined();
 });

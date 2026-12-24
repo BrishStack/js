@@ -1,7 +1,8 @@
 import { createOwnerNode, dispatchError } from './core/ownership.js';
-import { createMemoNode, getOwnerNode, queueMount, readSource, runRoot, setOwnerNode } from './core/runtime.js';
+import { getOwnerNode, queueMount, runRoot, setOwnerNode } from './core/runtime.js';
 import type { OwnerNode } from './core/types.js';
 import { serverRendering } from './server.js';
+import { memo } from './signal.js';
 import type { Context, Owner } from './types.js';
 
 export function createRoot<T>(fn: (dispose: () => void) => T, options?: { prefix?: string }): T {
@@ -71,8 +72,7 @@ export function catchError<T>(fn: () => T, handler: (err: unknown) => void): T |
 function inScope(value: unknown): unknown {
   if (typeof value === 'function') {
     if (value.length > 0) return value;
-    const node = createMemoNode(() => inScope((value as () => unknown)()), Object.is);
-    return () => readSource(node);
+    return memo(() => inScope((value as () => unknown)()));
   }
   return Array.isArray(value) ? value.map(inScope) : value;
 }

@@ -498,7 +498,7 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
    * refs and directives are left out.
    *
    * For hydration, the HTML is the browser's template with its holes filled in: the root carries a
-   * key (`ssr` writes it between the first two strings, in page order), a hole the browser inserts before a marker
+   * key (`ssr` writes it between the first two strings), a hole the browser inserts before a marker
    * starts with `<!--[-->` and ends with that marker, and an element the browser fills in by itself
    * is `data-ht`. Each hole is computed where it stands (`slot`), as the browser's `insert` computes
    * it: what it reads is read inside the boundaries around it.

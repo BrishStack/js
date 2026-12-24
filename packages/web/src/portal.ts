@@ -24,7 +24,7 @@ export function Portal(props: { mount?: Node | undefined; children: Renderable }
   wrapper[HOST] = marker;
   // Rendered in the browser only: hydration has no server elements for it.
   const claim = ssr.claim;
-  ssr.claim = null;
+  ssr.claim = undefined;
   insert(
     wrapper,
     live(() => props.children),

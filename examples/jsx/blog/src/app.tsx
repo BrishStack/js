@@ -27,6 +27,8 @@ export function App() {
         type="search"
         placeholder="Search titles"
         aria-label="Search titles"
+        // After Back a browser would fill in the last search, which the list knows nothing of.
+        autocomplete="off"
         onInput={(e) => setQuery(e.currentTarget.value)}
       />
       <Suspense fallback={<p class="muted">Loading posts…</p>}>

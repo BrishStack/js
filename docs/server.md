@@ -56,7 +56,8 @@ text, and the text of `<style>` and `<script>` unescaped, with an end tag in it 
 ## Hydration
 
 `hydrate` takes over the HTML instead of building the page again: the server's elements stay, with
-what a user typed and the focus, and the browser adds the listeners and what changes.
+what a user typed or chose, the focus and the selection in a field, and the browser adds the listeners and
+what changes.
 
 ```jsx
 // server
@@ -70,11 +71,26 @@ hydrate(() => <App />, document.getElementById('app'));
 
 The server marks each JSX template (`data-hk`) and the places the browser fills in (`<!--[-->`,
 `data-ht`); `hydrate` removes the marks. The browser makes the text, lists and branches again, and
-any element that does not match its template, so the page always ends as `render` would make it.
+any element that does not match its template. An element that matches gets the attributes the
+browser gives it and loses others, also those a script of yours has set by then, so the page always
+ends as `render` would make it.
 
 - Elements are moved back into place, so an `<iframe>` among them reloads.
-- Templates are matched in page order. JSX made before the element it goes into (held in a
-  variable first) is made again in the browser, as is the element around it.
+- Templates are matched in the order they are made, which is the same on both sides. What only one
+  side makes (`typeof window` in a view) can move the count: elements after it are made again, and
+  what was typed in them is lost.
+- What someone entered before the script ran counts more than what the app says: the field keeps it,
+  and gets an `input` and a `change` event once the page is whole, so that the app hears of it. A form
+  that sends itself on `change` does so then.
+- After Back, browsers put old values into fields by themselves, some before the script and some after
+  it. Give a field that shows what the address says, such as a filter, `autocomplete="off"`: then the
+  address counts.
+- A field is known by its `name`, or else its `id`. One with neither a `name` nor a fixed `id`
+  (`createUniqueId`) can lose what was typed in it when content arrived late.
+- Not kept: text of the page that is selected, and what was typed in a `contenteditable` element.
+- An `ErrorBoundary` that shows its fallback can move the count as well.
+- The element of a `Dynamic` with a tag name is made again. What is inside it stays.
+- A `<details>` stays open if someone opened it.
 - A resource with a `key` is sent with the page (see below). One without a key fetches again in the
   browser: after `renderToStringAsync` its `Suspense` shows the fallback until that request settles.
 - `html` templates are hydrated when rendered with `{ hydrate: true }` (e.g. `renderToString(() => App(), { hydrate: true })`). Without `{ hydrate: true }`, they are made again in the browser while any JSX inside them is taken over.

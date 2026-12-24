@@ -43,7 +43,7 @@ try {
       await page.goto(url, { waitUntil: 'commit' });
       await page.waitForSelector('article h2');
       await page.evaluate(() => {
-        for (const el of document.querySelectorAll('h1, input, article, h2, button')) el.dataset.mark = 'server';
+        for (const el of document.querySelectorAll('h1, input, article, h2, button')) el.server = true;
         const input = document.querySelector('input');
         input.value = 'take';
         input.focus();
@@ -52,15 +52,15 @@ try {
       await page.waitForFunction(() => !document.querySelector('[data-hk], [data-ht], script[data-bs-data]'));
       const state = await page.evaluate(() => ({
         replaced: [...document.querySelectorAll('h1, input, article, h2, button')]
-          .filter((el) => el.dataset.mark !== 'server')
+          .filter((el) => !el.server)
           .map((el) => el.localName),
         elements: document.querySelectorAll('article').length,
         typed: document.querySelector('input').value,
         focused: document.activeElement?.localName,
       }));
       assert.deepEqual(state.replaced, [], 'every server element is kept');
-      assert.equal(state.elements, 3);
       assert.equal(state.typed, 'take', 'what was typed before hydration stays');
+      assert.equal(state.elements, 1, 'and the list follows it');
       assert.equal(state.focused, 'input', 'the focus stays');
       // Live afterwards: search and likes.
       await page.fill('input', 'fetched');
@@ -70,6 +70,17 @@ try {
       await page.click('article button');
       assert.equal(await page.textContent('article button'), 'Like (2)');
       assert.deepEqual(api, [], 'the posts came with the page');
+      // Back from elsewhere: the browser does not fill in a search that the list knows nothing of.
+      await page.fill('input', 'take');
+      await page.goto('about:blank');
+      await page.goBack();
+      await page.waitForFunction(() => !document.querySelector('[data-hk]'));
+      await page.waitForTimeout(500);
+      const back = await page.evaluate(() => [
+        document.querySelector('input').value,
+        document.querySelectorAll('article').length,
+      ]);
+      assert.deepEqual(back, back[0] ? ['take', 1] : ['', 3], 'the search and the list agree');
       assert.deepEqual(errors, []);
       console.log(`PASS  ${type.name()}`);
     } catch (error) {

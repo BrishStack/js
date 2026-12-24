@@ -112,7 +112,7 @@ function tag(namespace?: 'svg' | 'mathml'): Tag {
     if (!template) cache.set(strings, (template = prepare(strings, namespace)));
     const { content, bindings, top } = template;
     const templateRoot = top ? content : content.firstChild!;
-    const root = (!top && ssr.claim?.(templateRoot)) || document.importNode(templateRoot, true);
+    const root = ssr.claim?.(templateRoot) || document.importNode(templateRoot, true);
     // Find every target before any binding changes the tree.
     const targets: Node[] = [];
     for (let k = 0; k < bindings.length; k++) {

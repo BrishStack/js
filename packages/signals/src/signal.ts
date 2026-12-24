@@ -26,7 +26,7 @@ export function signal<T>(value: T, options?: SignalOptions<T>): Signal<T> {
 
 /** A lazy derived value: computed on first read, recomputed only when read after a dependency changed. */
 export function memo<T>(fn: () => T, options?: SignalOptions<T>): Accessor<T> {
-  const node = createMemoNode(fn, options?.equals ?? Object.is);
+  const node = createMemoNode(serverRendering?.(fn) ?? fn, options?.equals ?? Object.is);
   return () => readSource(node);
 }
 
