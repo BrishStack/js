@@ -222,3 +222,8 @@ test('everything server code imports, @brishstack/web/server exports', async () 
   expect(names).toContain('use');
   expect(names.filter((name) => !(name in server))).toEqual([]);
 });
+
+test('the Vite plugin offers a port, and keeps the one the user chose', () => {
+  expect(brishstackVite().config({})).toEqual({ server: { port: 2747 } });
+  expect(brishstackVite().config({ server: { port: 5555 } })).toBeUndefined();
+});

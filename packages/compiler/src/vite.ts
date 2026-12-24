@@ -5,7 +5,7 @@ import type { PluginOptions } from './plugin.js';
 export interface BrishstackPlugin {
   name: string;
   enforce: 'pre';
-  config(): { server: { port: number } };
+  config(user?: { server?: { port?: number } }): { server: { port: number } } | undefined;
   transform(code: string, id: string, options?: { ssr?: boolean }): { code: string; map: never } | null;
 }
 
@@ -16,9 +16,10 @@ export default function brishstack(options: PluginOptions = {}): BrishstackPlugi
     name: 'brishstack',
     // Before anything else turns the JSX into calls of another kind.
     enforce: 'pre',
-    config() {
+    config(user) {
       vite = true;
-      return { server: { port: 2747 } };
+      // A default only: a port the user chose (in the config or with --port) wins.
+      return user?.server?.port === undefined ? { server: { port: 2747 } } : undefined;
     },
     // A server build (Vite's `ssr`) writes HTML, unless the options say which to make.
     transform(code, id, build) {
