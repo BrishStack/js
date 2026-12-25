@@ -4,6 +4,7 @@ Everything here comes from `@brishstack/js/async`. An app that does not import i
 
 ```tsx
 import { ErrorBoundary, resource, Suspense } from '@brishstack/js/async';
+import { render } from '@brishstack/web';
 
 function Profile(props: { id: number }) {
   const [user] = resource(
@@ -67,6 +68,8 @@ reports to the boundary around the `memo`.
 ## `lazy`
 
 ```ts
+import { lazy } from '@brishstack/js/async';
+
 const Settings = lazy(() => import('./settings.js'));
 ```
 
@@ -76,5 +79,6 @@ use tries again.
 
 ## Not here yet
 
-Transitions (keeping the old screen while a new one loads), and server rendering with streaming. The
-types use `AbortSignal`, which a TypeScript project gets from its DOM or Node types.
+Transitions: keeping the old screen while a new one loads.
+
+The types use `AbortSignal`, which a TypeScript project gets from its DOM or Node types.

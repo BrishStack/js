@@ -15,6 +15,8 @@ export default { plugins: [brishstack()] };
 ```js
 // esbuild, and Bun from '@brishstack/compiler/bun'
 import brishstack from '@brishstack/compiler/esbuild';
+import { build } from 'esbuild';
+
 await build({ entryPoints: ['src/main.tsx'], bundle: true, plugins: [brishstack()] });
 ```
 

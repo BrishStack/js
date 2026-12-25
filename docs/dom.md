@@ -1,5 +1,7 @@
 # The DOM layer
 
+`@brishstack/web` draws your components in the browser. This guide covers markup, attributes, events, and what is safe.
+
 ## Two ways to write markup
 
 **`html` templates** run as they are, with no build step (and support server rendering and opt-in hydration via `{ hydrate: true }`; see [server rendering](server.md)). **JSX** is compiled by [`@brishstack/compiler`](compiler.md).

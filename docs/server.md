@@ -5,6 +5,7 @@ server or anywhere without a DOM (Node.js 22+, Bun, Deno).
 
 ```js
 import { renderToString, renderToStringAsync } from '@brishstack/web/server';
+import { App } from './App.js';
 
 const page = renderToString(() => App());           // what is ready now
 const full = await renderToStringAsync(() => App()); // after every resource has settled
@@ -61,11 +62,18 @@ what changes.
 
 ```jsx
 // server
-const html = renderToString(() => <App />);
-// page: <div id="app">${html}</div>
+import { renderToString } from '@brishstack/web/server';
+import { App } from './App.jsx';
 
+const html = renderToString(() => <App />);
+const page = `<div id="app">${html}</div>`;
+```
+
+```jsx
 // browser
 import { hydrate } from '@brishstack/web/hydrate';
+import { App } from './App.jsx';
+
 hydrate(() => <App />, document.getElementById('app'));
 ```
 
@@ -102,6 +110,8 @@ Give a resource a `key` and the server sends its value with the page, as JSON in
 with that key starts from the value instead of fetching, so its content is taken over as it is.
 
 ```jsx
+import { resource, Suspense } from '@brishstack/js/async';
+
 function Profile(props) {
   const [user] = resource(() => fetchUser(props.id), { key: `user:${props.id}` });
   return (
@@ -123,11 +133,14 @@ function Profile(props) {
 `renderToStream` returns a Web `ReadableStream<string>` compatible with Node.js 22+, Bun, Deno, and
 edge runtimes:
 
-```js
+```jsx
 import { renderToStream } from '@brishstack/web/server';
+import { App } from './App.jsx';
 
-const stream = renderToStream(() => <App />, { timeout: 10_000 });
-return new Response(stream, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+export function answer() {
+  const stream = renderToStream(() => <App />, { timeout: 10_000 });
+  return new Response(stream, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+}
 ```
 
 When there are no pending async resources, the stream emits the exact same single chunk as

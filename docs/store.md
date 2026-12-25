@@ -67,6 +67,9 @@ instance in it is shared, and `reset` does not restore what was changed inside i
 Middleware runs around every action, `reset` included, the first one outermost:
 
 ```js
+import { defineStore } from '@brishstack/store/define';
+import { persisted } from '@brishstack/store/persist';
+
 const logger = {
   action(call, next) {
     console.log(call.name, call.args);
@@ -85,6 +88,9 @@ of `persist`; keep what it returns to call `stop()` or `clear()`, for example wh
 ## Devtools: `@brishstack/store/devtools`
 
 ```js
+import { defineStore } from '@brishstack/store/define';
+import { devtools } from '@brishstack/store/devtools';
+
 const tools = devtools({ limit: 100 });
 const todos = defineStore({ todos: [] }, actions, { middleware: [tools] });
 
@@ -101,10 +107,10 @@ code can read and render, not a browser extension.
 A store defined at module level is shared by everything that imports it. On a server that means every
 visitor, so make one per request:
 
-```js
+```ts
 import { createStoreScope, defineStore } from '@brishstack/store/define';
 
-const session = createStoreScope((user) => defineStore({ user }, actions));
+const session = createStoreScope((user: string) => defineStore({ user }, actions));
 
 session.provide((store, dispose) => {
   const page = renderPage(); // anything in here can call session.use()
@@ -114,11 +120,13 @@ session.provide((store, dispose) => {
 ```
 
 `use()` follows the owner of what is being set up: call it at the top of a component, not in an event
-handler or after an `await`. Server rendering itself is not part of BrishStack yet.
+handler or after an `await`. How to render on a server: [server rendering](server.md).
 
 ## Asynchronous actions
 
 ```js
+import { asyncAction, defineStore } from '@brishstack/store/define';
+
 const users = defineStore({ list: [] }, (set) => ({
   load: asyncAction(async () => set('list', await fetchUsers())),
 }));
@@ -130,5 +138,5 @@ users.load.error(); // why the latest call failed
 
 The call returns a promise that still rejects on failure; `error()` keeps the reason for the screen.
 When calls overlap, their writes happen in the order they finish: cancel or ignore stale requests in
-the function if that matters. This does not suspend rendering; that waits for async support in the
-engine.
+the function if that matters. An action does not make a `Suspense` wait. For data that a page needs
+before it can show, use a [`resource`](async.md#resource).
