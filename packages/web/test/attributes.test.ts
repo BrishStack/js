@@ -17,6 +17,16 @@ const DANGEROUS = [
   'javascript\t:alert(1)',
   'vbscript:msgbox(1)',
   'VBScript:msgbox(1)',
+  'data:text/html,<script>alert(1)</script>',
+  'DATA:TEXT/HTML;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==',
+  '  da\tta:text/html,<script>alert(1)</script>',
+  'data:text/javascript,alert(1)',
+  'data:application/xhtml+xml,<html xmlns="http://www.w3.org/1999/xhtml"/>',
+  'data:image/svg+xml,<svg onload="alert(1)"/>',
+  'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+',
+  'data:image/png+xml,<svg/>',
+  'data:,<script>alert(1)</script>',
+  'data:',
 ];
 
 const SAFE = [
@@ -26,7 +36,15 @@ const SAFE = [
   '../up',
   '#anchor',
   'data:image/png;base64,iVBORw0KGgo=',
+  'data:image/jpeg;base64,/9j/4AAQ',
+  'data:image/gif;base64,R0lGODlh',
+  'data:image/webp;base64,UklGR',
+  'data:image/avif;base64,AAAA',
+  'data:image/x-icon;base64,AAAB',
+  'data:image/bmp;base64,Qk0=',
+  'data:image/png;charset=utf-8;base64,iVBORw0KGgo=',
   '/search?q=javascript:',
+  '/search?q=data:text/html',
   '',
 ];
 
@@ -303,4 +321,45 @@ test('a boolean attribute named in any case sets the property too', () => {
   expect(box.checked).toBe(true);
   setAttribute(box, 'Disabled', true);
   expect(box.disabled).toBe(true);
+});
+
+test('classList ignores inherited enumerable properties on value and prev', () => {
+  const node = el('div');
+  node.className = 'keep';
+  const proto = { inherited: true, keep: true };
+  const first = Object.assign(Object.create(proto), { own: true }) as Record<string, unknown>;
+  classList(node, first);
+  expect(node.className).toBe('keep own');
+
+  const second = Object.create(proto) as Record<string, unknown>;
+  classList(node, second, first);
+  // `own` was an own key on `first` and is removed; `keep` was only on `proto` and must stay.
+  expect(node.className).toBe('keep');
+  expect(node.classList.contains('inherited')).toBe(false);
+});
+
+test('style ignores inherited enumerable properties on value and prev', () => {
+  const node = el('div');
+  node.style.margin = '1px';
+  const proto = { color: 'red', margin: '1px', '--inherited': '1' };
+  const first = Object.assign(Object.create(proto), { width: '10px' }) as Record<string, unknown>;
+  style(node, first);
+  expect(node.style.width).toBe('10px');
+  expect(node.style.color).toBe('');
+  expect(node.style.getPropertyValue('--inherited')).toBe('');
+
+  const second = Object.create(proto) as Record<string, unknown>;
+  style(node, second, first);
+  // `width` was an own key on `first` and is cleared; `margin` was only on `proto` and must stay.
+  expect(node.style.width).toBe('');
+  expect(node.style.marginTop).toBe('1px');
+  expect(node.style.color).toBe('');
+});
+
+test('protocol property cannot switch a link to data:', () => {
+  const link = el('a');
+  link.setAttribute('href', 'https://example.test/');
+  setProp(link, 'protocol', 'data');
+  setProp(link, 'protocol', 'DATA:');
+  expect(link.protocol).toBe('https:');
 });

@@ -10,6 +10,8 @@ const ANIMATION_NAMES = /^(to|from|values)$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point.
 const IGNORED_IN_URL = /[\u0000- \u007f-\u009f\s]+/g;
 const SCRIPT_URL = /^(java|vb)script:/i;
+const DATA_URL = /^data:/i;
+const SAFE_DATA_URL = /^data:image\/(png|jpeg|gif|webp|avif|x-icon|bmp)(?:;[^,]*)?,/i;
 // The boolean attributes whose property can stop following the attribute once the user acts.
 const BOOLEAN_PROPS = /^(checked|selected|disabled|muted|multiple)$/;
 const XLINK = 'http://www.w3.org/1999/xlink';
@@ -20,9 +22,15 @@ function removeAttribute(el: Element, name: string): void {
   if (el.hasAttribute(name)) el.removeAttribute(name);
 }
 
-/** `raw`, or `#` when it is a `javascript:` or `vbscript:` URL, however it is spelled. */
+/**
+ * `raw`, or `#` when it is a `javascript:`, `vbscript:`, or non-raster-image `data:` URL,
+ * however it is spelled.
+ */
 export function sanitizeUrl(raw: string): string {
-  return SCRIPT_URL.test(raw.replace(IGNORED_IN_URL, '')) ? '#' : raw;
+  const normalized = raw.replace(IGNORED_IN_URL, '');
+  if (SCRIPT_URL.test(normalized)) return '#';
+  if (DATA_URL.test(normalized) && !SAFE_DATA_URL.test(normalized)) return '#';
+  return raw;
 }
 
 /**
@@ -97,10 +105,14 @@ export function classList(
   const toggle = (key: string, on: boolean) => {
     for (const name of key.split(/[\t\n\f\r ]/)) if (name) list.toggle(name, on);
   };
-  for (const key in prev) {
-    if (prev[key] && !(value && Object.hasOwn(value, key))) toggle(key, false);
+  if (prev) {
+    for (const key of Object.keys(prev)) {
+      if (prev[key] && !(value && Object.hasOwn(value, key))) toggle(key, false);
+    }
   }
-  for (const key in value) toggle(key, !!value[key]);
+  if (value) {
+    for (const key of Object.keys(value)) toggle(key, !!value[key]);
+  }
 }
 
 /** Set one style property by its CSS name (`--x`, `padding-top`) or DOM name (`paddingTop`). */
@@ -127,10 +139,10 @@ export function style(el: Element, value: string | Record<string, unknown> | nul
     return;
   }
   if (typeof prev === 'string') css.cssText = '';
-  else {
-    for (const key in prev as Record<string, unknown> | undefined) {
+  else if (prev && typeof prev === 'object') {
+    for (const key of Object.keys(prev as Record<string, unknown>)) {
       if (!Object.hasOwn(value, key)) setStyle(css, key, '');
     }
   }
-  for (const key in value) setStyle(css, key, value[key]);
+  for (const key of Object.keys(value)) setStyle(css, key, value[key]);
 }

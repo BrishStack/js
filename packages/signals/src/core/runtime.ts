@@ -138,34 +138,26 @@ export function runRoot<T>(fn: (dispose: () => void) => T, prefix: string | unde
   currentOwner = root as Owner;
   currentObserver = null;
   holdDepth = depth + 1;
-  let result: T;
+  let failed = true;
   try {
-    result = fn(() => disposeNode(root));
-  } catch (err) {
+    const result = fn(() => disposeNode(root));
+    failed = false;
+    return result;
+  } finally {
     currentOwner = previousOwner;
     currentObserver = previousObserver;
     holdDepth = depth;
-    // Dispose the failed root so its queued effects and mounts are skipped, then flush
-    // work queued outside it. The root's error takes precedence over any error from either.
-    try {
-      disposeNode(root);
-    } catch {
-      // Dropped: the root's error is the one reported.
-    }
-    if (holdDepth === 0) {
+    if (failed) {
+      // Dispose the failed root so its queued effects and mounts are skipped, then flush
+      // work queued outside it. The root's error takes precedence over any error from either.
       try {
-        flush();
-      } catch {
-        // Dropped: the root's error is the one reported.
-      }
+        disposeNode(root);
+      } catch {}
+      if (depth === 0) flushQuietly();
+    } else if (depth === 0) {
+      flush();
     }
-    throw err;
   }
-  currentOwner = previousOwner;
-  currentObserver = previousObserver;
-  holdDepth = depth;
-  if (depth === 0) flush();
-  return result;
 }
 
 /** Run `fn` holding the scheduler; queued effects flush after the outermost root/batch. */
@@ -269,7 +261,7 @@ export function readSource<T>(node: SourceNode<T>): T {
   const source = node as Source;
   if ((source.flags & MEMO) !== 0) {
     const memo = source as Computation;
-    if ((memo.flags & RUNNING) !== 0) throw new Error('Cycle detected: a memo read itself while computing');
+    if ((memo.flags & RUNNING) !== 0) throw new Error('Cycle detected');
     // A disposed memo keeps its last value; one that never ran (created disposed, or
     // disposed before its first read) runs once, and being disposed it tracks nothing.
     if ((memo.flags & STATE) !== CLEAN && (!memo.disposed || (memo.flags & HAS_VALUE) === 0)) pull(memo);
@@ -290,7 +282,7 @@ function pull(memo: Computation): void {
   try {
     // A DIRTY memo runs directly: one stack frame less per level of a first read down a long chain.
     if ((memo.flags & STATE) === DIRTY) runComputation(memo);
-    else updateIfStale(memo);
+    else checkWalk(memo);
   } catch (err) {
     // Only reached for a memo that was not running (readSource throws first for one that
     // is). A RangeError near the stack limit can skip the run's own finishRun, so clear
@@ -300,15 +292,9 @@ function pull(memo: Computation): void {
   }
   // Restore the depth seen on entry rather than decrementing: see "Stack overflow" in docs/engine.md.
   holdDepth = depth;
-  if (depth === 0 && !flushing && (renderQueue.length > 0 || userQueue.length > 0)) {
+  if (depth === 0 && (renderQueue.length > 0 || userQueue.length > 0)) {
     if (failure === null) flush();
-    else {
-      try {
-        flush();
-      } catch {
-        // Dropped: the memo's error is the one reported.
-      }
-    }
+    else flushQuietly();
   }
   if (failure !== null) {
     // Stay subscribed to a failing memo so the reader re-runs once it recovers.
@@ -406,12 +392,8 @@ function markObservers(source: Source, state: number): void {
  * benchmark about 10% slower (one call per level of the walk).
  */
 function updateIfStale(node: Computation): void {
-  const state = node.flags & STATE;
-  if (state === DIRTY) {
-    runComputation(node);
-    return;
-  }
-  if (state === CHECK) checkWalk(node);
+  if ((node.flags & STATE) === DIRTY) runComputation(node);
+  else checkWalk(node);
 }
 
 /** The CHECK walk of `updateIfStale`, from a CHECK node. */
@@ -454,7 +436,12 @@ function checkWalk(node: Computation): void {
       if (link !== null) {
         // `link.source` is a CHECK memo: check it first, then resume after it.
         const memo = link.source as Computation;
-        saveCheckFrame(current, link.nextDep, failure, writes, rewalks);
+        checkNodes[checkTop] = current;
+        checkLinks[checkTop] = link.nextDep;
+        checkFailures[checkTop] = failure;
+        checkWrites[checkTop] = writes;
+        checkRewalks[checkTop] = rewalks;
+        checkTop++;
         current = memo;
         link = memo.depsHead;
         failure = null;
@@ -471,7 +458,8 @@ function checkWalk(node: Computation): void {
           link = current.depsHead;
           continue;
         }
-        failure = stopRechecking(current, failure);
+        failure ??= { err: new Error(MEMO_INVALIDATION_ERROR) };
+        flagStaleSources([current]);
       }
       const outcome = settleChecked(current, failure);
       if (checkTop === base) {
@@ -495,43 +483,19 @@ function checkWalk(node: Computation): void {
   }
 }
 
-/** Push the node being checked (with where its scan stopped) while the walk checks one of its sources. */
-function saveCheckFrame(
-  node: Computation,
-  link: Link | null,
-  failure: Failure | null,
-  writes: number,
-  rewalks: number,
-): void {
-  checkNodes[checkTop] = node;
-  checkLinks[checkTop] = link;
-  checkFailures[checkTop] = failure;
-  checkWrites[checkTop] = writes;
-  checkRewalks[checkTop] = rewalks;
-  checkTop++;
-}
-
 /** Release the objects a popped check frame holds. */
 function clearCheckFrame(index: number): void {
-  checkNodes[index] = null;
-  checkLinks[index] = null;
-  checkFailures[index] = null;
+  checkNodes[index] = checkLinks[index] = checkFailures[index] = null;
 }
 
-/**
- * Stop re-checking `node`'s sources: it failed, or MAX_MEMO_RUNS scans in a row found
- * them written again (memos that keep writing each other's sources). Its stale sources
- * are flagged, as an aborted flush does, so the next write still reaches it. Returns
- * its failure, or the error that it keeps being invalidated.
- */
-function stopRechecking(node: Computation, failure: Failure | null): Failure {
-  failure ??= {
-    err: new Error(
-      `A memo keeps invalidating itself or other memos: their sources were checked ${MAX_MEMO_RUNS} times in a row`,
-    ),
-  };
-  flagStaleSources([node]);
-  return failure;
+const MEMO_INVALIDATION_ERROR = 'A memo keeps invalidating itself';
+
+function flushQuietly(): void {
+  try {
+    flush();
+  } catch {
+    // Dropped: the primary error is the one reported.
+  }
 }
 
 /**
@@ -624,9 +588,7 @@ function rerunMemo(node: Computation, runs: number): void {
     return;
   }
   node.flags &= ~STATE;
-  const err = new Error(
-    `A memo keeps invalidating itself: it wrote a signal it read in each of ${MAX_MEMO_RUNS} runs in a row`,
-  );
+  const err = new Error(MEMO_INVALIDATION_ERROR);
   if (!dispatchError(node, err)) throw err;
 }
 
@@ -666,23 +628,20 @@ function flush(): void {
     while (renderQueue.length > 0 || userQueue.length > 0) {
       if (++rounds > MAX_FLUSH_ROUNDS) {
         discardQueues();
-        throw new Error(
-          `Maximum update depth exceeded: effects kept writing to signals they read for ${MAX_FLUSH_ROUNDS} flush rounds`,
-        );
+        throw new Error('Maximum update depth exceeded');
       }
       // Swap each queue with its spare while draining it, so entries queued meanwhile wait for the next round.
-      let roundFailure: Failure | null;
+      let queue: QueueEntry[];
       if (renderQueue.length > 0) {
-        const queue = renderQueue;
+        queue = renderQueue;
         renderQueue = spareRenderQueue;
-        spareRenderQueue = queue;
-        roundFailure = runQueue(queue);
+        spareRenderQueue = queue as Computation[];
       } else {
-        const queue = userQueue;
+        queue = userQueue;
         userQueue = spareUserQueue;
         spareUserQueue = queue;
-        roundFailure = runQueue(queue);
       }
+      const roundFailure = runQueue(queue);
       failure ??= roundFailure;
     }
   } finally {
@@ -749,7 +708,7 @@ function runTop(node: Computation): void {
   let ancestors: Computation[] | null = null;
   for (let owner = node.parent; owner !== null; owner = owner.parent) {
     if ((owner.flags & COMPUTATION) !== 0 && (owner.flags & STATE) !== CLEAN)
-      (ancestors ??= []).push(owner as Computation);
+      (ancestors ??= [node]).push(owner as Computation);
   }
   if (ancestors === null) {
     updateIfStale(node);
@@ -757,17 +716,10 @@ function runTop(node: Computation): void {
   }
   let failure: Failure | null = null;
   for (let i = ancestors.length - 1; i >= 0; i--) {
-    const ancestor = ancestors[i]!;
-    if (ancestor.disposed || (ancestor.flags & STATE) === CLEAN) continue;
+    const item = ancestors[i]!;
+    if (item.disposed || (item.flags & STATE) === CLEAN) continue;
     try {
-      updateIfStale(ancestor);
-    } catch (err) {
-      failure ??= { err };
-    }
-  }
-  if (!node.disposed && (node.flags & STATE) !== CLEAN) {
-    try {
-      updateIfStale(node);
+      updateIfStale(item);
     } catch (err) {
       failure ??= { err };
     }
@@ -785,17 +737,12 @@ function runTop(node: Computation): void {
  */
 function discardQueues(): void {
   const dropped: Computation[] = [];
-  for (const node of renderQueue) {
-    node.flags = (node.flags & ~STATE) | DIRTY | STALE_SUBS;
-    dropped.push(node);
-  }
-  for (const entry of userQueue) {
+  for (const entry of [...renderQueue, ...userQueue]) {
     if ((entry.flags & MOUNT) !== 0) continue;
     entry.flags = (entry.flags & ~STATE) | DIRTY | STALE_SUBS;
     dropped.push(entry as Computation);
   }
-  renderQueue.length = 0;
-  userQueue.length = 0;
+  renderQueue.length = userQueue.length = 0;
   flagStaleSources(dropped);
 }
 

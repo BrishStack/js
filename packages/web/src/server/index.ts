@@ -30,11 +30,11 @@ interface Place {
   depth: number;
   time: number;
 }
-/** Put `made` where the render is now, or in `memo`. */
-function put(made: Place, memo = state.memo): Place {
+/** Put `made` where `current` is now, or in `memo`. */
+function put(made: Place, current: State, memo = current.memo): Place {
   made.memo = memo;
   made.depth = (memo?.depth ?? 0) + 1;
-  made.time = state.clock++;
+  made.time = current.clock++;
   return made;
 }
 
@@ -53,7 +53,7 @@ function placed<T>(compute: () => T): () => T {
   return () => {
     const { memo, late } = current;
     current.late ||= own !== undefined || maker !== undefined;
-    own ??= put({ memo, depth: 0, time: 0 }, maker && !isIn(memo, maker) ? maker : memo);
+    own ??= put({ memo, depth: 0, time: 0 }, current, maker && !isIn(memo, maker) ? maker : memo);
     current.memo = own;
     try {
       return compute();
@@ -70,7 +70,7 @@ function template(write: () => string): Markup {
   // Outside a render nothing ends it.
   if (!hooks.html) return markup;
   const current = state;
-  put(markup);
+  put(markup, current);
   current.made.add(markup);
   current.stale = true;
   onCleanup(() => {
@@ -81,10 +81,10 @@ function template(write: () => string): Markup {
 }
 
 /** Number the templates in the order the browser makes them, however many passes the server took. */
-function number(): void {
-  if (!state.stale) return;
-  state.stale = false;
-  const inOrder = [...state.made].sort((one, other) => {
+function number(current: State): void {
+  if (!current.stale) return;
+  current.stale = false;
+  const inOrder = [...current.made].sort((one, other) => {
     let a: Place = one;
     let b: Place = other;
     while (a.depth > b.depth) a = a.memo!;
@@ -390,7 +390,7 @@ let state = start(null);
 
 /** Run `fn` as part of a server render: hooks on, effects off. */
 function rendering<T>(current: State, fn: () => T): T {
-  const before = [hooks.html, hooks.element, state] as const;
+  const before = [hooks.html, hooks.element, state, serverRender.pending, serverRender.data] as const;
   hooks.html = html;
   hooks.element = element;
   serverRender.pending = current.pending;
@@ -401,9 +401,7 @@ function rendering<T>(current: State, fn: () => T): T {
     return fn();
   } finally {
     setServerRendering(before[0] ? placed : null);
-    [hooks.html, hooks.element, state] = before;
-    serverRender.pending = state.pending;
-    serverRender.data = before[0] ? state.data : null;
+    [hooks.html, hooks.element, state, serverRender.pending, serverRender.data] = before;
   }
 }
 
@@ -411,9 +409,9 @@ function rendering<T>(current: State, fn: () => T): T {
  * Write `view` until it stops changing: writing it reads its slots, which may settle what a boundary
  * shows (an error reaches its `ErrorBoundary`, a value its `Suspense`) and numbers what is new.
  */
-function write(view: unknown): string {
+function write(view: unknown, current: State): string {
   const once = () => {
-    number();
+    number(current);
     return content(view);
   };
   let html = once();
@@ -436,7 +434,7 @@ export function renderToString(fn: () => Renderable, options: RenderOptions = {}
   return rendering(current, () =>
     createRoot((dispose) => {
       try {
-        return write(computeSlot(fn())) + sendData(current.data);
+        return write(computeSlot(fn()), current) + sendData(current.data);
       } finally {
         dispose();
       }
@@ -447,6 +445,8 @@ export function renderToString(fn: () => Renderable, options: RenderOptions = {}
 export interface AsyncOptions extends RenderOptions {
   /** Stop waiting after this many milliseconds and render what is there (default 10 000). */
   timeout?: number;
+  /** Optional CSP nonce emitted on the inline swap `<script>` tag in `renderToStream`. */
+  nonce?: string | undefined;
 }
 
 /**
@@ -468,7 +468,7 @@ export async function renderToStringAsync(fn: () => Renderable, options: AsyncOp
   try {
     for (;;) {
       // Reading the view makes what is ready, which may start more requests.
-      const html = rendering(current, () => write(view));
+      const html = rendering(current, () => write(view, current));
       const left = deadline - Date.now();
       if (pending.size === 0 || left <= 0) return html + sendData(current.data);
       const waiting = [...pending];
@@ -512,7 +512,7 @@ export function renderToStream(fn: () => Renderable, options: AsyncOptions = {})
         }),
       );
       try {
-        const shell = rendering(current, () => write(view));
+        const shell = rendering(current, () => write(view, current));
         if (pending.size === 0) {
           if (!cancelled) controller.enqueue(shell + sendData(current.data));
           return;
@@ -535,12 +535,14 @@ export function renderToStream(fn: () => Renderable, options: AsyncOptions = {})
           ]);
           clearTimeout(timer);
           await Promise.resolve();
-          settledHtml = rendering(current, () => write(view));
+          if (cancelled) return;
+          settledHtml = rendering(current, () => write(view, current));
         }
         if (!cancelled) {
+          const nonceAttr = options.nonce ? ` nonce="${escapeHtml(options.nonce, true)}"` : '';
           const script =
             `<template data-bs-stream="${id}">${settledHtml}</template>` +
-            `<script>(function(){var s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128),a,b,n;` +
+            `<script${nonceAttr}>(function(){var s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128),a,b,n;` +
             `while((n=w.nextNode())){if(n.data==='bs:s:${id}')a=n;else if(n.data==='bs:e:${id}')b=n;}` +
             `if(a&&b){while(a.nextSibling&&a.nextSibling!==b)a.nextSibling.remove();b.parentNode.insertBefore(t.content.cloneNode(true),b);a.remove();b.remove();}` +
             `t.remove();s.remove();})()</script>`;

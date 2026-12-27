@@ -1,6 +1,4 @@
-import { indexArray, mapArray } from '@brishstack/signals';
-import { children } from '../props.js';
-import { untrack } from '@brishstack/signals';
+import { indexArray, mapArray, untrack } from '@brishstack/signals';
 import type { Accessor } from '@brishstack/signals';
 import type { Renderable } from '../types.js';
 import { checkValue, live } from './show.js';
@@ -12,7 +10,7 @@ type Each<T> = readonly T[] | null | undefined | false;
  * they create has its context and is disposed with it.
  */
 function settle(row: Renderable): Renderable {
-  return typeof row === 'function' || Array.isArray(row) ? (children(() => row) as Accessor<Renderable>) : row;
+  return typeof row === 'function' || Array.isArray(row) ? live(() => row) : row;
 }
 
 /**

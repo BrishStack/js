@@ -82,3 +82,31 @@ test('a spread cannot turn a harmless link into a script URL through its protoco
   spread(link, { 'prop:protocol': 'https' });
   expect(link.href).toBe('https://example.test/');
 });
+
+test('executable data: URLs are neutralised and run nothing', async () => {
+  const htmlUrl = `data:text/html,<script>parent.__bsRan=(parent.__bsRan||0)+1</script>`;
+  const svgUrl = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" onload="parent.__bsRan=(parent.__bsRan||0)+1"/>`;
+  const jsUrl = `data:text/javascript,${encodeURIComponent(RUN)}`;
+  const host = add('div');
+  render(
+    () => html`
+      <iframe src=${htmlUrl}></iframe>
+      <object data=${svgUrl}></object>
+      <a href=${htmlUrl}>link</a>
+      <a ...=${{ href: 'x:text/html,<script>alert(1)</script>', 'prop:protocol': 'data' }}>proto</a>
+    `,
+    host,
+  );
+  render(() => Dynamic({ component: 'iframe', src: svgUrl }), host);
+  render(() => Dynamic({ component: 'a', href: jsUrl, children: 'js' }), host);
+  await settled();
+  await settled();
+  expect(W.__bsRan).toBeUndefined();
+  const iframes = [...host.querySelectorAll('iframe')];
+  expect(iframes.map((f) => f.getAttribute('src'))).toEqual(['#', '#']);
+  expect(host.querySelector('object')?.getAttribute('data')).toBe('#');
+  const anchors = [...host.querySelectorAll('a')];
+  expect(anchors[0]?.getAttribute('href')).toBe('#');
+  expect(anchors[1]?.getAttribute('href')).toBe('x:text/html,<script>alert(1)</script>');
+  expect(anchors[2]?.getAttribute('href')).toBe('#');
+});

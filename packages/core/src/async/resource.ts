@@ -12,7 +12,7 @@ import {
   useContext,
   type Accessor,
 } from '@brishstack/signals';
-import { serverRender } from './server.js';
+import { captureServerRender, withServerRender } from './server.js';
 import { BoundaryContext, type Boundary } from './suspense-context.js';
 
 export type ResourceState = 'unresolved' | 'pending' | 'ready' | 'refreshing' | 'errored';
@@ -81,8 +81,12 @@ export function resource(
     : (_: unknown, info: FetchInfo) => (first as (info: FetchInfo) => unknown)(info);
   const options = (sourced ? third : second) as (ResourceOptions & { initialValue?: unknown }) | undefined;
   const key = options?.key;
+  // Capture the originating render's `{ pending, data }` bag at creation time so async
+  // resolutions and chained/dependent resources stay isolated to their own render.
+  const render = captureServerRender();
   // Where the server writes the value, or where hydration finds it.
-  const data = key === undefined ? null : serverRender.data;
+  const data = key === undefined || !render ? null : render.data;
+  const pending = render ? render.pending : null;
   const sent = data !== null && Object.hasOwn(data, key!);
 
   const [value, setValue] = signal<unknown>(sent ? data[key!] : options?.initialValue);
@@ -124,20 +128,24 @@ export function resource(
     controller = undefined;
     has = true;
     if (data) data[key!] = result;
-    batch(() => {
-      setValue(() => result);
-      setError(() => undefined);
-      setState('ready');
-      release();
-    });
+    withServerRender(render, () =>
+      batch(() => {
+        setValue(() => result);
+        setError(() => undefined);
+        setState('ready');
+        release();
+      }),
+    );
   };
   const fail = (failure: unknown) => {
     controller = undefined;
-    batch(() => {
-      setError(() => failure);
-      setState('errored');
-      release();
-    });
+    withServerRender(render, () =>
+      batch(() => {
+        setError(() => failure);
+        setState('errored');
+        release();
+      }),
+    );
   };
 
   const load = (from: unknown) => {
@@ -152,14 +160,15 @@ export function resource(
       return;
     }
     const current = request;
-    controller = new AbortController();
+    const abort = new AbortController();
+    controller = abort;
     batch(() => {
       setError(() => undefined);
       setState(has ? 'refreshing' : 'pending');
     });
     let result: unknown;
     try {
-      result = fetcher(from, { signal: controller.signal });
+      result = withServerRender(render, () => fetcher(from, { signal: abort.signal }));
     } catch (failure) {
       fail(failure);
       return;
@@ -168,7 +177,7 @@ export function resource(
       succeed(result);
       return;
     }
-    serverRender.pending?.add(result as PromiseLike<unknown>);
+    pending?.add(result as PromiseLike<unknown>);
     (result as PromiseLike<unknown>).then(
       (done) => current === request && succeed(done),
       (failure) => current === request && fail(failure),

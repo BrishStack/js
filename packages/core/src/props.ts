@@ -25,8 +25,14 @@ export type MergeProps<T extends readonly Source[]> = T extends readonly [infer 
   : // biome-ignore lint/complexity/noBannedTypes: an empty merge is the empty props type `{}`, as in Solid.
     {};
 
+const isArray = Array.isArray;
+
 function enumerableKeys(source: object): (string | symbol)[] {
   return Reflect.ownKeys(source).filter((key) => Object.getOwnPropertyDescriptor(source, key)?.enumerable);
+}
+
+function defineGetter(target: object, key: PropertyKey, get: () => unknown): void {
+  Object.defineProperty(target, key, { enumerable: true, configurable: true, get });
 }
 
 /**
@@ -35,24 +41,20 @@ function enumerableKeys(source: object): (string | symbol)[] {
  * reactive and an `undefined` value falls through to an earlier source.
  */
 export function mergeProps<T extends readonly Source[]>(...sources: T): MergeProps<T> {
-  const live = sources.filter((s): s is object => typeof s === 'object' && s !== null);
+  const live = sources.filter((s): s is object => !!s && typeof s === 'object');
   const merged = {};
   const keys = new Set<string | symbol>();
   for (const source of live) for (const key of enumerableKeys(source)) keys.add(key);
   for (const key of keys) {
-    Object.defineProperty(merged, key, {
-      enumerable: true,
-      configurable: true,
-      get() {
-        for (let i = live.length - 1; i >= 0; i--) {
-          const source = live[i] as Record<string | symbol, unknown>;
-          // `in` first: on a store it subscribes to the key appearing; `hasOwn` drops inherited values.
-          if (!(key in source) || !Object.hasOwn(source, key)) continue;
+    defineGetter(merged, key, () => {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const source = live[i] as Record<string | symbol, unknown>;
+        // `in` first: on a store it subscribes to the key appearing; `hasOwn` drops inherited values.
+        if (key in source && Object.hasOwn(source, key)) {
           const value = source[key];
           if (value !== undefined) return value;
         }
-        return undefined;
-      },
+      }
     });
   }
   return merged as MergeProps<T>;
@@ -74,48 +76,35 @@ export function splitProps<T extends object, const G extends readonly (readonly 
 ): SplitResult<T, G> {
   // Own enumerable keys only, for the groups and for rest alike: an inherited or
   // non-enumerable key is in neither.
-  const own = enumerableKeys(props);
-  const ownSet = new Set(own);
-  const claimed = new Set<string | symbol>();
-  const forward = (target: object, key: string | symbol): void => {
-    Object.defineProperty(target, key, {
-      enumerable: true,
-      configurable: true,
-      get: () => (props as Record<string | symbol, unknown>)[key],
-    });
-  };
+  const remaining = new Set(enumerableKeys(props));
+  const forward = (target: object, key: string | symbol): void =>
+    defineGetter(target, key, () => (props as Record<string | symbol, unknown>)[key]);
   const result: object[] = keys.map((group) => {
     const picked = {};
     for (const key of group as readonly (string | symbol)[]) {
-      if (claimed.has(key) || !ownSet.has(key)) continue;
-      claimed.add(key);
-      forward(picked, key);
+      if (remaining.delete(key)) forward(picked, key);
     }
     return picked;
   });
   const rest = {};
-  for (const key of own) if (!claimed.has(key)) forward(rest, key);
+  for (const key of remaining) forward(rest, key);
   result.push(rest);
   return result as unknown as SplitResult<T, G>;
 }
 
 function resolve(value: unknown): unknown {
   while (typeof value === 'function') value = (value as () => unknown)();
-  return Array.isArray(value) ? value.map(resolve) : value;
+  return isArray(value) ? value.map(resolve) : value;
 }
 
 function flatten(value: unknown, out: unknown[]): unknown[] {
-  if (Array.isArray(value)) for (const item of value) flatten(item, out);
+  if (isArray(value)) for (const item of value) flatten(item, out);
   else if (value != null && typeof value !== 'boolean') out.push(value);
   return out;
 }
 
 export function hasAccessor(items: readonly unknown[]): boolean {
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    if (typeof item === 'function' || (Array.isArray(item) && hasAccessor(item))) return true;
-  }
-  return false;
+  return items.some((item) => typeof item === 'function' || (isArray(item) && hasAccessor(item)));
 }
 
 /**
@@ -125,7 +114,7 @@ export function hasAccessor(items: readonly unknown[]): boolean {
  */
 export function isolate(value: unknown): unknown {
   if (typeof value === 'function') return memo(() => isolate(value()));
-  return Array.isArray(value) && hasAccessor(value) ? value.map(isolate) : value;
+  return isArray(value) && hasAccessor(value) ? value.map(isolate) : value;
 }
 
 /**

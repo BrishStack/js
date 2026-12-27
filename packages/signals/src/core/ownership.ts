@@ -74,14 +74,12 @@ function disposeChildren(node: Owner): Failure | null {
   let child = children.first;
   while (child !== null) {
     const next: Owner | null = child.nextSibling;
-    child.prevSibling = null;
-    child.nextSibling = null;
+    child.prevSibling = child.nextSibling = null;
     const childFailure = disposeChild(child);
     failure ??= childFailure;
     child = next;
   }
-  children.first = null;
-  children.last = null;
+  children.first = children.last = null;
   children.size = 0;
   // Reuse the emptied list unless a child was created meanwhile.
   if (node.children === NO_CHILDREN) node.children = children;
@@ -119,8 +117,7 @@ function detach(node: Owner): void {
   if (next !== null) next.prevSibling = prev;
   else children.last = prev;
   children.size--;
-  node.prevSibling = null;
-  node.nextSibling = null;
+  node.prevSibling = node.nextSibling = null;
 }
 
 /**
@@ -158,8 +155,7 @@ export function disposeNode(node: OwnerNode): void {
   owner.disposed = true;
   if ((owner.flags & COMPUTATION) !== 0) unsubscribeAll(owner as Computation);
   try {
-    const failure = cleanInner(owner);
-    if (failure && !dispatchError(owner, failure.err)) throw failure.err;
+    cleanNode(owner);
   } finally {
     detach(owner);
   }

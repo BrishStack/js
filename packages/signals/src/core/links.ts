@@ -73,13 +73,6 @@ export function trimDeps(node: Computation): void {
 
 /** Remove `node` from every source it reads. */
 export function unsubscribeAll(node: Computation): void {
-  let link = node.depsHead;
-  node.depsHead = null;
   node.depsTail = null;
-  while (link !== null) {
-    const next: Link | null = link.nextDep;
-    unlinkSub(link);
-    link.nextDep = null;
-    link = next;
-  }
+  trimDeps(node);
 }

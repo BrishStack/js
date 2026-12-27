@@ -1,6 +1,7 @@
 import { catchError, createRoot, effect, signal } from '@brishstack/signals';
 import { expect, expectTypeOf, test } from 'vitest';
 import { resource } from '../src/async/resource.js';
+import { serverRender } from '../src/async/server.js';
 
 function deferred<T = string>() {
   let resolve!: (value: T) => void;
@@ -173,4 +174,81 @@ test('does nothing once its owner is disposed', () => {
   made.actions.refetch();
   made.actions.mutate('x');
   expect([calls, made.data.state]).toEqual([1, 'unresolved']);
+});
+
+test('keyed resource outside SSR/hydration works normally with no serverRender active', async () => {
+  const req = deferred<string>();
+  const [data] = createRoot(() => resource(() => req.promise, { key: 'plain' }));
+  req.resolve('value');
+  await settle();
+  expect(data()).toBe('value');
+});
+
+test('captures per-render pending and data bags so chained resources stay isolated across renders', async () => {
+  const pendingA = new Set<PromiseLike<unknown>>();
+  const dataA: Record<string, unknown> = {};
+  const pendingB = new Set<PromiseLike<unknown>>();
+  const dataB: Record<string, unknown> = {};
+
+  const a1 = deferred<string>();
+  const a2 = deferred<string>();
+  const b1 = deferred<string>();
+  const b2 = deferred<string>();
+
+  let disposeA!: () => void;
+  let disposeB!: () => void;
+
+  try {
+    serverRender.pending = pendingA;
+    serverRender.data = dataA;
+    createRoot((dispose) => {
+      disposeA = dispose;
+      const [r1] = resource(() => a1.promise, { key: 'first' });
+      resource(r1, (v) => a2.promise.then((w) => `${v}:${w}`), { key: 'second' });
+    });
+
+    serverRender.pending = pendingB;
+    serverRender.data = dataB;
+    createRoot((dispose) => {
+      disposeB = dispose;
+      const [r1] = resource(() => b1.promise, { key: 'first' });
+      resource(r1, (v) => b2.promise.then((w) => `${v}:${w}`), { key: 'second' });
+    });
+
+    // Clear active serverRender as happens outside synchronous rendering().
+    serverRender.pending = null;
+    serverRender.data = null;
+    expect(pendingA.size).toBe(1);
+    expect(pendingB.size).toBe(1);
+    pendingA.clear();
+    pendingB.clear();
+
+    // Resolving A's first resource while serverRender is null registers A's second resource ONLY in pendingA.
+    a1.resolve('A1');
+    await settle();
+    expect(pendingA.size).toBe(1);
+    expect(pendingB.size).toBe(0);
+
+    // Even if another render is active on serverRender when B's first resource resolves, B stays in pendingB.
+    serverRender.pending = pendingA;
+    serverRender.data = dataA;
+    b1.resolve('B1');
+    await settle();
+    serverRender.pending = null;
+    serverRender.data = null;
+    expect(pendingA.size).toBe(1);
+    expect(pendingB.size).toBe(1);
+
+    a2.resolve('A2');
+    b2.resolve('B2');
+    await settle();
+
+    expect(dataA).toEqual({ first: 'A1', second: 'A1:A2' });
+    expect(dataB).toEqual({ first: 'B1', second: 'B1:B2' });
+  } finally {
+    serverRender.pending = null;
+    serverRender.data = null;
+    disposeA?.();
+    disposeB?.();
+  }
 });

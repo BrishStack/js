@@ -1,6 +1,6 @@
 # BrishStack reactive library
 
-A fine-grained reactive UI library for the BrishStack frontend stack, as four packages:
+A fine-grained reactive UI library for the BrishStack frontend stack, as five packages:
 
 | Package | What it is | Needs |
 |---|---|---|

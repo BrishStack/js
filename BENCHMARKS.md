@@ -8,7 +8,7 @@ Numbers from one machine are indications, not guarantees. Run the benchmarks on 
 
 1. **The reactive engine is faster than SolidJS 2 on graph operations.** On the micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs) the geometric mean of our time divided by solid-js's is **0.23** (about four times faster), and the worst scenario is **0.39**.
 2. **DOM updates are on par with SolidJS 2.** On the table benchmark in [`bench/dom`](bench/dom), `html` templates and JSX output are within a few percent of SolidJS 2's compiled output, and the slowest scenario is about 10% behind.
-3. **The runtime is small and its size is held to a limit.** Core plus DOM is 10,115 bytes min+gzip, against a limit of 10,240.
+3. **The runtime is small and its size is held to a limit.** Core plus DOM is 9,968 bytes min+gzip, against a limit of 10,240.
 
 These are gated in CI, so a change that breaks one fails the build.
 
@@ -63,16 +63,16 @@ Minified and gzipped, level 9.
 
 | Bundle | Size | Limit |
 | --- | ---: | ---: |
-| Core + DOM (every export of `@brishstack/js` and `@brishstack/web`) | 10,115 B | 10,240 B |
-| Store, on top of core + DOM | 2,620 B | 3,072 B |
-| `html` templates, on top of core + DOM | 2,589 B | 3,072 B |
-| `store/persist`, on top of the store | 556 B | 1,536 B |
-| `store/define`, on top of the store | 550 B | 1,536 B |
-| `store/devtools`, on top of the store | 387 B | 1,536 B |
-| `js/async`, on top of core + DOM | 1,006 B | 1,536 B |
-| `web/hydrate`, on top of core + DOM | 362 B | 1,536 B |
+| Core + DOM (every export of `@brishstack/js` and `@brishstack/web`) | 9,968 B | 10,240 B |
+| Store, on top of core + DOM | 2,635 B | 3,072 B |
+| `html` templates, on top of core + DOM | 2,580 B | 3,072 B |
+| `store/persist`, on top of the store | 549 B | 1,536 B |
+| `store/define`, on top of the store | 548 B | 1,536 B |
+| `store/devtools`, on top of the store | 377 B | 1,536 B |
+| `js/async`, on top of core + DOM | 1,106 B | 1,536 B |
+| `web/hydrate`, on top of core + DOM | 1,073 B | 1,536 B |
 
-Core plus DOM is 125 bytes under its limit. Limits are not raised to make a change fit.
+Core plus DOM is 272 bytes under its limit. Limits are not raised to make a change fit.
 
 ## How to reproduce
 

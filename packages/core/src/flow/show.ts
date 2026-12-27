@@ -15,9 +15,7 @@ export interface Case {
 /** Warn when a component gets a signal where it expects the value (an easy mistake without a compiler). */
 export function checkValue<T>(value: T, name: string): T {
   if (DEV && typeof value === 'function' && !value.length) {
-    console.warn(
-      `@brishstack/js: <${name}> got a function. Pass its value: when={count()}, each={list()}. In html: live({ when: count }).`,
-    );
+    console.warn(`@brishstack/js: <${name}> got a function; pass its value`);
   }
   return value;
 }
@@ -26,9 +24,9 @@ export function checkValue<T>(value: T, name: string): T {
  * A live view of what `read` returns. It is read and its nested accessors are resolved in memos of
  * the current owner, so what they create has that owner's context and is disposed with it.
  */
-export function live(read: () => unknown): Accessor<Renderable> {
-  return children(read) as Accessor<Renderable>;
-}
+export const live: (read: () => unknown) => Accessor<Renderable> = children as (
+  read: () => unknown,
+) => Accessor<Renderable>;
 
 /** Render the case `pick` returns, or `props.fallback`; only a change of case renders again. */
 export function choose(pick: () => Case | undefined, props: { readonly fallback?: Renderable }): Renderable {
@@ -38,11 +36,7 @@ export function choose(pick: () => Case | undefined, props: { readonly fallback?
     if (!match) return live(() => props.fallback);
     // The last truthy value: a branch on its way out, or its event handler, still reads one.
     let last = untrack(() => match.when);
-    const value = () => {
-      const next = match.when;
-      if (next) last = next;
-      return last;
-    };
+    const value = () => (last = match.when || last);
     return live(() => {
       const child = match.children;
       // A function with a parameter is the callback form; one without is a live renderable.

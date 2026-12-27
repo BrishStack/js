@@ -683,6 +683,139 @@ describe('mapArray', () => {
     expect(t.created).toEqual([a, b, c, a]);
   });
 
+  test('mapArray: NaN items hit prefix/suffix/swap fast paths with stable array reference and row reuse', () => {
+    const t = setupMap<number>([Number.NaN, 1, Number.NaN], { withIndex: true });
+    let effectRuns = 0;
+    const stop = createRoot((d) => {
+      effect(() => {
+        t.mapped();
+        effectRuns++;
+      });
+      return d;
+    });
+    const first = t.mapped();
+    expect(effectRuns).toBe(1);
+    expect(t.created).toHaveLength(3);
+
+    // Identical list containing NaN returns the exact previous array (no notification).
+    t.setList([Number.NaN, 1, Number.NaN]);
+    expect(t.mapped()).toBe(first);
+    expect(effectRuns).toBe(1);
+    expect(t.created).toHaveLength(3);
+    expect(t.cleaned).toEqual([]);
+
+    // Middle replacement preserves NaN prefix and suffix rows.
+    t.setList([Number.NaN, 2, Number.NaN]);
+    const afterMiddle = t.mapped();
+    expect(afterMiddle[0]).toBe(first[0]);
+    expect(afterMiddle[2]).toBe(first[2]);
+    expect(afterMiddle.map((row) => row.index!())).toEqual([0, 1, 2]);
+    expect(t.created).toHaveLength(4);
+    expect(t.cleaned).toEqual([1]);
+
+    // Swap involving NaN reuses all rows and updates indices.
+    t.setList([Number.NaN, 2, 3]);
+    const beforeSwap = t.mapped();
+    t.setList([3, 2, Number.NaN]);
+    const afterSwap = t.mapped();
+    expect(afterSwap[0]).toBe(beforeSwap[2]);
+    expect(afterSwap[1]).toBe(beforeSwap[1]);
+    expect(afterSwap[2]).toBe(beforeSwap[0]);
+    expect(afterSwap.map((row) => row.index!())).toEqual([0, 1, 2]);
+    expect(t.cleaned).toEqual([1, Number.NaN]);
+
+    stop();
+    t.dispose();
+  });
+
+  test('mapArray: NaN keys via options.key hit prefix/suffix fast paths and keep array stability', () => {
+    const t = setupMap<{ k: unknown; v: number }>(
+      [
+        { k: Number.NaN, v: 1 },
+        { k: 'a', v: 1 },
+        { k: Number.NaN, v: 2 },
+      ],
+      { key: (item) => item.k, withIndex: true },
+    );
+    const first = t.mapped();
+    // New objects with identical NaN keys hit prefix fast path and return the exact previous array.
+    t.setList([
+      { k: Number.NaN, v: 10 },
+      { k: 'a', v: 10 },
+      { k: Number.NaN, v: 20 },
+    ]);
+    expect(t.mapped()).toBe(first);
+    expect(t.created).toHaveLength(3);
+    expect(t.cleaned).toEqual([]);
+
+    // Middle key replacement preserves NaN-keyed prefix and suffix rows.
+    t.setList([
+      { k: Number.NaN, v: 30 },
+      { k: 'b', v: 30 },
+      { k: Number.NaN, v: 40 },
+    ]);
+    const after = t.mapped();
+    expect(after[0]).toBe(first[0]);
+    expect(after[2]).toBe(first[2]);
+    expect(after[1]!.item).toEqual({ k: 'b', v: 30 });
+    expect(after.map((row) => row.index!())).toEqual([0, 1, 2]);
+    expect(t.created).toHaveLength(4);
+    expect(t.cleaned.map((item) => item.k)).toEqual(['a']);
+    t.dispose();
+  });
+
+  test('mapArray: owner cleanup after middle reorders/removals disposes rows and fallback cleanly', () => {
+    const [list, setList] = signal<List<{ id: number }>>([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+    const cleaned: string[] = [];
+    let dispose!: () => void;
+    const mapped = createRoot((d) => {
+      dispose = d;
+      return mapArray(
+        list,
+        (item, index) => {
+          onCleanup(() => cleaned.push(`row:${item.id}`));
+          return { id: item.id, index };
+        },
+        {
+          key: (item) => item.id,
+          fallback: () => {
+            onCleanup(() => cleaned.push('fallback'));
+            return { id: -1, index: () => -1 };
+          },
+        },
+      );
+    });
+    expect(mapped().map((r) => r.id)).toEqual([1, 2, 3, 4]);
+    // Exercise middle-section Map/sources/removed/chain buffers.
+    setList([{ id: 4 }, { id: 5 }, { id: 2 }, { id: 1 }]);
+    expect(mapped().map((r) => r.id)).toEqual([4, 5, 2, 1]);
+    expect(cleaned).toEqual(['row:3']);
+    // Dispose the enclosing owner: every remaining row cleans up once and further updates stop.
+    dispose();
+    expect(cleaned).toEqual(['row:3', 'row:1', 'row:2', 'row:4', 'row:5']);
+    setList([{ id: 6 }]);
+    expect(mapped().map((r) => r.id)).toEqual([4, 5, 2, 1]);
+    expect(cleaned).toEqual(['row:3', 'row:1', 'row:2', 'row:4', 'row:5']);
+
+    // Also verify disposing while fallback is active cleans up the fallback once.
+    const fbCleaned: string[] = [];
+    const [empty, setEmpty] = signal<List<number>>([]);
+    const stopFb = createRoot((d) => {
+      const m = mapArray(empty, (n) => n, {
+        fallback: () => {
+          onCleanup(() => fbCleaned.push('fallback'));
+          return 0;
+        },
+      });
+      expect(m()).toEqual([0]);
+      return d;
+    });
+    stopFb();
+    expect(fbCleaned).toEqual(['fallback']);
+    setEmpty([1]);
+    expect(fbCleaned).toEqual(['fallback']);
+  });
+
   test('mapArray handles 10,000 items: reorder and append stay under 200 ms', () => {
     const items = Array.from({ length: 10000 }, (_, i) => ({ id: i }));
     const t = setupMap(items, { withIndex: true });
