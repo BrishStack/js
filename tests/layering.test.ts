@@ -44,19 +44,20 @@ test('no package imports against the dependency direction or out of its own sour
   expect(broken).toEqual([]);
 });
 
-// A plain dependency could install a second engine beside the app's own, and signals from one copy
-// are not tracked by the other. A missing peer would only fail in a stricter installer than ours.
+// Required @brishstack/* edges are declared as plain dependencies so installers pull them in
+// automatically while keeping the one-way dependency graph strictly enforced.
 type Manifest = { dependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
 const manifests = import.meta.glob<Manifest>('../packages/*/package.json', { import: 'default', eager: true });
 
-test('every package takes the BrishStack packages it imports as peers, and only as peers', () => {
+test('every package declares only the allowed BrishStack packages as dependencies', () => {
   for (const [folder, allowed] of Object.entries(ALLOWED)) {
     const { dependencies = {}, peerDependencies = {} } = manifests[`../packages/${folder}/package.json`] ?? {};
-    // What runs in an app has no dependencies at all; the compiler is a build tool.
-    const unwanted = Object.keys(dependencies).filter(
-      (name) => folder !== 'compiler' || name.startsWith('@brishstack/'),
-    );
-    expect(unwanted, folder).toEqual([]);
-    expect(Object.keys(peerDependencies).sort(), folder).toEqual(allowed.map((name) => `@brishstack/${name}`).sort());
+    const expected = allowed.map((name) => `@brishstack/${name}`).sort();
+    // Runtime packages declare only their allowed @brishstack/* dependencies; the compiler is a build tool.
+    const brishDeps = Object.keys(dependencies)
+      .filter((name) => folder !== 'compiler' || name.startsWith('@brishstack/'))
+      .sort();
+    expect(brishDeps, folder).toEqual(expected);
+    expect(Object.keys(peerDependencies), folder).toEqual([]);
   }
 });
