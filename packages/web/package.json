@@ -46,7 +46,7 @@
     "src",
     "!dist/.tsbuildinfo"
   ],
-  "peerDependencies": {
+  "dependencies": {
     "@brishstack/js": "0.0.0",
     "@brishstack/signals": "0.0.0"
   },
