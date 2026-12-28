@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // `bsc <src> --out-dir <dir>`: compile a library's sources, one output file for each.
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { transform } from './transform.js';
 
@@ -17,26 +18,46 @@ function sources(path: string): string[] {
   });
 }
 
-try {
-  const { values, positionals } = parseArgs({ options: { 'out-dir': { type: 'string' } }, allowPositionals: true });
-  const [from] = positionals;
-  const out = values['out-dir'];
-  if (!from || !out || positionals.length > 1) throw new Error(usage);
-  const root = statSync(from).isDirectory() ? from : dirname(from);
-  for (const file of sources(from)) {
-    // The output is ES modules: CommonJS sources would be written as something they are not.
-    if (/\.c[jt]sx?$/.test(file)) throw new Error(`${file}: CommonJS sources are not supported`);
-    const target = join(out, relative(root, file).replace(/\.([cm]?)[jt]sx?$/, '.$1js'));
-    const { code, map } = transform(readFileSync(file, 'utf8'), {
-      filename: resolve(file),
-      sourceFileName: relative(dirname(target), file),
-      stripTypes: true,
+/** Programmatic entry point for `bsc` and `@brishstack/cli` forwarding. */
+export async function runCli(
+  argv: string[],
+  options: { cwd?: string; print?: (text: string) => void } = {},
+): Promise<number> {
+  const cwd = options.cwd ?? process.cwd();
+  const print = options.print ?? ((text: string) => console.error(text));
+  try {
+    const { values, positionals } = parseArgs({
+      args: argv,
+      options: { 'out-dir': { type: 'string' } },
+      allowPositionals: true,
     });
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, `${code}\n//# sourceMappingURL=${basename(target)}.map\n`);
-    writeFileSync(`${target}.map`, JSON.stringify(map));
+    const [rawFrom] = positionals;
+    const rawOut = values['out-dir'];
+    if (!rawFrom || !rawOut || positionals.length > 1) throw new Error(usage);
+    const from = resolve(cwd, rawFrom);
+    const out = resolve(cwd, rawOut);
+    const root = statSync(from).isDirectory() ? from : dirname(from);
+    for (const file of sources(from)) {
+      // The output is ES modules: CommonJS sources would be written as something they are not.
+      if (/\.c[jt]sx?$/.test(file)) throw new Error(`${file}: CommonJS sources are not supported`);
+      const target = join(out, relative(root, file).replace(/\.([cm]?)[jt]sx?$/, '.$1js'));
+      const { code, map } = transform(readFileSync(file, 'utf8'), {
+        filename: resolve(file),
+        sourceFileName: relative(dirname(target), file),
+        stripTypes: true,
+      });
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, `${code}\n//# sourceMappingURL=${basename(target)}.map\n`);
+      writeFileSync(`${target}.map`, JSON.stringify(map));
+    }
+    return 0;
+  } catch (error) {
+    print(error instanceof Error ? error.message : String(error));
+    return 1;
   }
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
+}
+
+const script = process.argv[1];
+if (script && existsSync(script) && realpathSync(script) === realpathSync(fileURLToPath(import.meta.url))) {
+  process.exitCode = await runCli(process.argv.slice(2));
 }
