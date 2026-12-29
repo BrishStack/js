@@ -46,7 +46,7 @@ export default () => {
     <div class="grid gap-3">
       <label class="grid gap-1">
         Tea
-        <select class="input" value={tea()} onChange={(e) => setTea(e.currentTarget.value)}>
+        <select class="select" value={tea()} onChange={(e) => setTea(e.currentTarget.value)}>
           <For each={teas}>{(name) => <option>{name}</option>}</For>
         </select>
       </label>
@@ -54,15 +54,15 @@ export default () => {
         <legend class="sr-only">Size</legend>
         <For each={['small', 'large']}>
           {(each) => (
-            <label class="flex gap-2">
-              <input type="radio" name="size" checked={size() === each} onChange={() => setSize(each)} />
+            <label class="flex items-center gap-2">
+              <input class="radio" type="radio" name="size" checked={size() === each} onChange={() => setSize(each)} />
               {each}
             </label>
           )}
         </For>
       </fieldset>
-      <label class="flex gap-2">
-        <input type="checkbox" checked={milk()} onChange={(e) => setMilk(e.currentTarget.checked)} />
+      <label class="flex items-center gap-2">
+        <input class="checkbox" type="checkbox" checked={milk()} onChange={(e) => setMilk(e.currentTarget.checked)} />
         With milk
       </label>
       <p>

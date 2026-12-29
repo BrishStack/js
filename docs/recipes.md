@@ -48,7 +48,7 @@ Use it like a signal: `const [tea, setTea] = kept('tea', 'Assam')`. For whole ob
 
 ## Listen to the window
 
-```tsx live
+```tsx live=frame height=200
 import { onCleanup, onMount, signal } from '@brishstack/js';
 
 function windowWidth() {
