@@ -16,6 +16,7 @@ interface Manifest {
   publishConfig?: { access: string; provenance: boolean };
   files: string[];
   exports: Record<string, unknown>;
+  dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
 }
 
@@ -55,7 +56,11 @@ test('all five share one version, and ask for exactly that of each other', () =>
   expect(versions.size).toBe(1);
   const [version] = [...versions];
   for (const folder of folders) {
-    for (const [name, range] of Object.entries(manifest(folder).peerDependencies ?? {})) {
+    for (const [name, range] of Object.entries({
+      ...manifest(folder).dependencies,
+      ...manifest(folder).peerDependencies,
+    })) {
+      if (!name.startsWith('@brishstack/')) continue;
       expect(range, `${folder} -> ${name}`).toBe(version);
     }
   }

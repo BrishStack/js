@@ -46,18 +46,37 @@ test('no package imports against the dependency direction or out of its own sour
 
 // Required @brishstack/* edges are declared as plain dependencies so installers pull them in
 // automatically while keeping the one-way dependency graph strictly enforced.
-type Manifest = { dependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
+type Manifest = {
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+};
+/** What a package works with when the project has it. Each is optional: nobody has to install it. */
+const PEERS: Record<string, string[]> = {
+  core: ['typescript'],
+  web: ['@brishstack/compiler', 'typescript'],
+  compiler: ['esbuild', 'rollup', 'vite'],
+};
 const manifests = import.meta.glob<Manifest>('../packages/*/package.json', { import: 'default', eager: true });
 
 test('every package declares only the allowed BrishStack packages as dependencies', () => {
   for (const [folder, allowed] of Object.entries(ALLOWED)) {
-    const { dependencies = {}, peerDependencies = {} } = manifests[`../packages/${folder}/package.json`] ?? {};
+    const {
+      dependencies = {},
+      peerDependencies = {},
+      peerDependenciesMeta = {},
+    } = manifests[`../packages/${folder}/package.json`] ?? {};
     const expected = allowed.map((name) => `@brishstack/${name}`).sort();
     // Runtime packages declare only their allowed @brishstack/* dependencies; the compiler is a build tool.
     const brishDeps = Object.keys(dependencies)
       .filter((name) => folder !== 'compiler' || name.startsWith('@brishstack/'))
       .sort();
     expect(brishDeps, folder).toEqual(expected);
-    expect(Object.keys(peerDependencies), folder).toEqual([]);
+    const peers = Object.keys(peerDependencies);
+    expect(peers, folder).toEqual(PEERS[folder] ?? []);
+    expect(
+      peers.filter((name) => !peerDependenciesMeta[name]?.optional),
+      folder,
+    ).toEqual([]);
   }
 });

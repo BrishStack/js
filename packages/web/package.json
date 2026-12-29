@@ -50,6 +50,18 @@
     "@brishstack/js": "0.0.0",
     "@brishstack/signals": "0.0.0"
   },
+  "peerDependencies": {
+    "@brishstack/compiler": "0.0.0",
+    "typescript": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@brishstack/compiler": {
+      "optional": true
+    },
+    "typescript": {
+      "optional": true
+    }
+  },
   "publishConfig": {
     "access": "public",
     "provenance": true
