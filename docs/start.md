@@ -206,6 +206,22 @@ Write [`html` templates](dom.md) in place of JSX, and the browser runs your file
 
 The two `internal` entries are what the packages use themselves. Open the page from a web server, not as a file: browsers load modules only from a server.
 
+## Add what you need
+
+Each is a package of its own, and nothing of it is in your app until you install it.
+
+| You want | Install | Guide |
+| --- | --- | --- |
+| styles by classes, such as `flex` and `p-4` | `npm install @brishstack/css` | [css](https://css.brishstack.com/docs/start) |
+| finished components: dialogs, menus, tables | `npm install @brishstack/ui` | [ui](https://ui.brishstack.com/docs/start) |
+| components that behave right, with a look of your own | `npm install @brishstack/primitives` | [primitives](https://primitives.brishstack.com/docs/start) |
+| icons | `npm install @brishstack/icons` | [icons](https://icons.brishstack.com/docs/start) |
+| more than one page, without a reload | `npm install @brishstack/router` | [router](https://router.brishstack.com/docs/start) |
+| data with levels in one place, also saved in the browser | `npm install @brishstack/store` | [the store](store.md) |
+| mistakes shown in your editor | `npm install --save-dev typescript` | [types](#types-in-your-editor) |
+
+`@brishstack/ui` brings css, icons and primitives along. Do you use pnpm, Yarn or Bun? The Start page of each package has its command.
+
 ## Where to go now
 
 Do you learn best by doing? The [tutorial](https://js.brishstack.com/tutorial) builds a small shop in twelve steps, with the code and its result beside the text.
