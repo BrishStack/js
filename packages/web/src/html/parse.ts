@@ -56,9 +56,19 @@ function fail(where: string, before: string): never {
  * The markup of `strings` with a marker for each slot: a comment `<!--$<key>N$-->` for a node, the
  * text `$<key>N$` in an attribute value or in a textarea or title. An attribute that has a slot or a
  * special name is renamed `$<key>K`, where `names[K]` is its written name. `key` is random for each
- * literal, so static text in the template cannot pass for a marker.
+ * literal, so static text in the template cannot pass for a marker. The browser and the server both
+ * read a literal through here, so what is not a readable template literal is refused here.
  */
 export function markup(strings: readonly string[], names: string[], key: string): string {
+  // Only a template literal's own strings are parsed as markup: a forged or parsed array (from
+  // JSON, or user text) must not reach the parser through the `bs` policy.
+  if (!Array.isArray(strings) || !Object.hasOwn(strings, 'raw') || !Object.isFrozen(strings)) {
+    throw new TypeError('@brishstack/js: html must be called as a tagged template');
+  }
+  // A tagged template gets `undefined` for text with an escape it cannot read.
+  if ((strings as readonly unknown[]).includes(undefined)) {
+    throw new SyntaxError('@brishstack/js: html: invalid escape sequence in the template (such as \\u or \\01)');
+  }
   let out = '';
   let state = DATA;
   let tag = '';

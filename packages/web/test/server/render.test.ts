@@ -374,3 +374,19 @@ test('a template made outside a render is not kept', async () => {
   runInNewContext('gc')();
   expect(made.deref()).toBeUndefined();
 });
+
+test('a literal with an invalid escape gives the same error as in the browser', () => {
+  const error = new SyntaxError('@brishstack/js: html: invalid escape sequence in the template (such as \\u or \\01)');
+  expect(() => renderToString(() => html`<p>\u</p>`)).toThrow(error);
+  expect(() => renderToString(() => html`<p>\01 ${1}</p>`)).toThrow(error);
+});
+
+test('html and svg not called as tagged templates give the same error as in the browser', () => {
+  const error = new TypeError('@brishstack/js: html must be called as a tagged template');
+  const withRaw = Object.assign(['<b>x</b>'], { raw: ['<b>x</b>'] });
+  for (const tag of [html, svg]) {
+    for (const forged of ['<p>', ['<b>x</b>'], withRaw]) {
+      expect(() => renderToString(() => tag(forged as unknown as TemplateStringsArray))).toThrow(error);
+    }
+  }
+});

@@ -40,15 +40,6 @@ interface Template {
 const cache = new WeakMap<TemplateStringsArray, Template>();
 
 function prepare(strings: TemplateStringsArray, namespace: 'svg' | 'mathml' | undefined): Template {
-  // Only a template literal's own strings are parsed as markup: a forged or parsed array (from
-  // JSON, or user text) must not reach the parser through the `bs` policy.
-  if (!Array.isArray(strings) || !Object.hasOwn(strings, 'raw') || !Object.isFrozen(strings)) {
-    throw new TypeError('@brishstack/js: html must be called as a tagged template');
-  }
-  // A tagged template gets `undefined` for text with an escape it cannot read.
-  if ((strings as readonly unknown[]).includes(undefined)) {
-    throw new SyntaxError('@brishstack/js: html: invalid escape sequence in the template (such as \\u or \\01)');
-  }
   const { content, bindings, top } = compile(strings, namespace);
   const prepared = bindings.map(([path, name, parts]): Prepared => {
     let kind = WRITE;

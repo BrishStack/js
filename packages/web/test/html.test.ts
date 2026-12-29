@@ -377,7 +377,9 @@ test('html, svg and mathml must be called as tagged templates', () => {
     expect(() => tag(forged as unknown as TemplateStringsArray)).toThrow(/tagged template/);
     expect(() => tag(withRaw as unknown as TemplateStringsArray)).toThrow(/tagged template/);
     expect(() => tag(JSON.parse('["<b>x</b>"]'))).toThrow(/tagged template/);
-    expect(() => tag('<b>x</b>' as unknown as TemplateStringsArray)).toThrow(/tagged template/);
+    expect(() => tag('<b>x</b>' as unknown as TemplateStringsArray)).toThrow(
+      new TypeError('@brishstack/js: html must be called as a tagged template'),
+    );
   }
   expect((html`<b>ok</b>` as Element).textContent).toBe('ok');
   expect((globalThis as { pwned?: unknown }).pwned).toBeUndefined();
@@ -473,8 +475,10 @@ test('an explicit prop:innerHTML in a literal parses; one inside ... does not', 
 });
 
 test('a literal with an invalid escape throws a SyntaxError that says so', () => {
-  expect(() => html`<p>\u{zz}</p>`).toThrow(SyntaxError);
-  expect(() => html`<p>\01 ${1}</p>`).toThrow(/invalid escape/);
+  // The server's tests expect the same errors.
+  const error = new SyntaxError('@brishstack/js: html: invalid escape sequence in the template (such as \\u or \\01)');
+  expect(() => html`<p>\u{zz}</p>`).toThrow(error);
+  expect(() => html`<p>\01 ${1}</p>`).toThrow(error);
 });
 
 test('a live attribute whose value did not change is not written again', () => {
