@@ -1,8 +1,29 @@
 # The compiler
 
-`@brishstack/compiler` turns JSX into calls to `@brishstack/web`: each tree of elements becomes one
-`<template>` that is cloned, and only the places that can change are touched again. It is a build
-tool; nothing of it reaches the browser.
+The browser does not know JSX. `@brishstack/compiler` turns it into ordinary JavaScript while you build. You set it up once, and then you can forget it. Nothing of it reaches the browser.
+
+You write this:
+
+```tsx
+import { signal } from '@brishstack/js';
+
+export function Cups() {
+  const [cups, setCups] = signal(1);
+  return (
+    <button type="button" onClick={() => setCups(cups() + 1)}>
+      {cups()} cups
+    </button>
+  );
+}
+```
+
+And this is what it does in the browser, in words:
+
+1. It makes the button once, from a piece of HTML: `<button type="button"> cups</button>`.
+2. It puts a listener on it.
+3. It puts `cups()` in its place, and writes only this place again when the signal changes.
+
+There is no step that draws the component again and compares. That is why [a component runs once](signals.md).
 
 ## Setting up
 

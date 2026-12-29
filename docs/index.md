@@ -22,6 +22,8 @@ export default () => {
 };
 ```
 
+Nothing is installed yet? [Start](start.md) goes from an empty folder to an app that runs. Do you want to write code right away? Take the [tutorial](https://js.brishstack.com/tutorial).
+
 ## Which package
 
 | Package | For |

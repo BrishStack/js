@@ -1,8 +1,111 @@
 # The store
 
-`@brishstack/store` keeps nested state whose readers update property by property. `store`, `produce`,
-`reconcile` and `unwrap` are described in the [README](../README.md#store). This guide covers the
-optional entries; an app pays only for the ones it imports.
+A signal holds one value. A store holds many, with levels: a list of teas, each with a name and a number of bags. Change one of them, and only the places that show this one are updated. It is a package of its own:
+
+```sh
+npm install @brishstack/store
+```
+
+```tsx live height=250
+import { For } from '@brishstack/js';
+import { store } from '@brishstack/store';
+
+export default () => {
+  const [state, setState] = store({
+    teas: [
+      { name: 'Assam', bags: 2 },
+      { name: 'Sencha', bags: 1 },
+    ],
+  });
+  const total = () => state.teas.reduce((sum, tea) => sum + tea.bags, 0);
+
+  return (
+    <div class="grid gap-3">
+      <For each={state.teas}>
+        {(tea, at) => (
+          <button class="btn" onClick={() => setState('teas', at(), 'bags', (bags) => bags + 1)}>
+            {tea.name}: {tea.bags}
+          </button>
+        )}
+      </For>
+      <p>Together: {total()} bags</p>
+    </div>
+  );
+};
+```
+
+Two things are not as with a signal:
+
+- **You read it without calling it:** `state.teas[0].bags`. Like a signal, it is live where you read it: in JSX, a `memo` or an effect.
+- **You change it only with `setState`.** `state.teas[0].bags = 3` throws an error.
+
+A single number, text or switch needs no store. Take a signal.
+
+## Changing it
+
+Say the way to the value, then the new value, or a function that makes it from the old one:
+
+```ts
+import { store } from '@brishstack/store';
+
+const [state, setState] = store({
+  shop: { name: 'Leaf', open: false },
+  teas: [
+    { id: 1, name: 'Assam', bags: 2 },
+    { id: 2, name: 'Sencha', bags: 0 },
+  ],
+});
+
+setState('shop', 'open', true); // one value
+setState('shop', { name: 'Leaf & Co', open: true }); // a whole object, in place of the old one
+setState('teas', 0, 'bags', (bags) => bags + 1); // from the old value
+setState('teas', (tea) => tea.bags === 0, 'bags', 10); // all that match
+setState('teas', (teas) => [...teas, { id: 3, name: 'Oolong', bags: 5 }]); // add
+setState('teas', (teas) => teas.filter((tea) => tea.id !== 1)); // take out
+```
+
+An object at the end of the way replaces the old one, so give all of its keys, or go one step further to change one. Only at the top are the keys you leave out kept: `setState({ shop: … })` does not touch `teas`.
+
+### Many changes at once
+
+With `produce` you change a draft as you would a plain object:
+
+```ts
+import { produce, store } from '@brishstack/store';
+
+const [state, setState] = store({ teas: [{ name: 'Assam', bags: 2 }] });
+
+setState(
+  produce((draft) => {
+    draft.teas[0]!.bags = 5;
+    draft.teas.push({ name: 'Sencha', bags: 1 });
+  }),
+);
+```
+
+### New data from a server
+
+A server sends all of it again, also what is the same. `reconcile` finds what is different by `id`, and changes only that. The rows on the page stay:
+
+```ts
+import { reconcile, store } from '@brishstack/store';
+
+interface Tea {
+  id: number;
+  name: string;
+}
+
+const [state, setState] = store({ teas: [] as Tea[] });
+
+export async function load() {
+  const teas: Tea[] = await (await fetch('/teas')).json();
+  setState('teas', reconcile(teas));
+}
+```
+
+Every form of these is in [every store function](https://js.brishstack.com/docs/reference-store).
+
+The rest of this page is about four more entries: saving, actions, devtools and stores on a server. An app pays only for those that it imports.
 
 ## Saving state: `@brishstack/store/persist`
 

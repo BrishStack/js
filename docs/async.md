@@ -1,6 +1,58 @@
-# Async, Suspense and error boundaries
+# Loading data
 
-Everything here comes from `@brishstack/js/async`. An app that does not import it pays nothing.
+`resource` loads something and gives you a signal of it. `Suspense` shows a text while it loads, and `ErrorBoundary` one when it fails. Try all three:
+
+```tsx live height=220
+import { signal } from '@brishstack/js';
+import { ErrorBoundary, resource, Suspense } from '@brishstack/js/async';
+
+// In place of a server. The third tea is not there.
+const fetchTea = (id: number) =>
+  new Promise<string>((done, fail) =>
+    setTimeout(() => (id === 3 ? fail(new Error('This tea is sold out.')) : done(`Tea number ${id}`)), 700),
+  );
+
+function Tea(props: { id: number }) {
+  const [tea] = resource(() => props.id, fetchTea);
+  return <p>{tea()}</p>;
+}
+
+export default () => {
+  const [id, setId] = signal(1);
+
+  return (
+    <ErrorBoundary
+      fallback={(error, reset) => (
+        <div class="grid justify-items-center gap-3">
+          <p role="alert">{(error as Error).message}</p>
+          <button
+            class="btn"
+            onClick={() => {
+              setId(1);
+              reset();
+            }}
+          >
+            Back to the first
+          </button>
+        </div>
+      )}
+    >
+      <div class="grid justify-items-center gap-3">
+        <button class="btn" onClick={() => setId(id() + 1)}>
+          Next tea
+        </button>
+        <Suspense fallback={<p>Loading …</p>}>
+          <Tea id={id()} />
+        </Suspense>
+      </div>
+    </ErrorBoundary>
+  );
+};
+```
+
+After a failure, the boundary keeps its fallback until you call `reset`. That makes what is inside anew, and loads again.
+
+All of this comes from `@brishstack/js/async`. An app that does not import it pays nothing. With a server, it looks like this:
 
 ```tsx
 import { ErrorBoundary, resource, Suspense } from '@brishstack/js/async';

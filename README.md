@@ -423,7 +423,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the gates, tests-first and sign-off r
 
 ## Documentation
 
-- [The DOM layer](docs/dom.md): templates, events, components and safety
+- [Elements and attributes](docs/dom.md): templates, events, components and safety
 - [Examples](examples/): five small apps (each in `html` templates and JSX) plus a server-rendered JSX blog example
 - [The compiler guide](docs/compiler.md)
 - [Async, Suspense and error boundaries](docs/async.md)

@@ -197,4 +197,4 @@ export function Pick(props: { teas: { id: number; name: string }[] }) {
 
 ## In `html` templates
 
-Without JSX the same components take their values through `live`. [The DOM layer](dom.md) shows how. For lists that come from a server, go on with [loading data](async.md).
+Without JSX the same components take their values through `live`. [Elements and attributes](dom.md) shows how. For lists that come from a server, go on with [loading data](async.md).

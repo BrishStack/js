@@ -1,7 +1,31 @@
 # Server rendering
 
-`@brishstack/web/server` renders the same components and `html` templates to an HTML string, on a
-server or anywhere without a DOM (Node.js 22+, Bun, Deno).
+The same components can also give you HTML as a text, on a server or in a script. A visitor then sees the page before any script has run, and search engines can read it.
+
+You do not always need it. An app with a sign-in in front works well as files only, and that is much simpler.
+
+This is all of it, with nothing but `@brishstack/web` installed:
+
+```js page.js
+import { html } from '@brishstack/web/html';
+import { renderToString } from '@brishstack/web/server';
+
+const Shop = (props) => html`<h1>${props.name}</h1>`;
+
+console.log(renderToString(() => Shop({ name: 'Leaf & Co' })));
+// <h1>Leaf &amp; Co</h1>
+```
+
+Run it with `node page.js`. Values are escaped by themselves, so what a visitor wrote cannot become markup.
+
+There are two halves, and you can stop after the first:
+
+1. **Draw** the page on the server. It can be read, but no button works.
+2. **[Hydrate](#hydration)** it in the browser. The script takes over the elements that are there, and the page works.
+
+Do you want to build one from start to finish, with pages and data? [Draw pages on a server](https://docs.brishstack.com/guides/server) does that. The rest of this page is to look things up.
+
+## The functions
 
 ```js
 import { renderToString, renderToStringAsync } from '@brishstack/web/server';

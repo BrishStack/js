@@ -1,10 +1,39 @@
-# The DOM layer
+# Elements and attributes
 
-`@brishstack/web` draws your components in the browser. This guide covers markup, attributes, events, and what is safe.
+What you write in JSX becomes real elements of the browser. This page says how attributes, events and elements work, how to do the same [without a build](#the-same-without-a-build), and what is safe.
 
-## Two ways to write markup
+```tsx live
+import { signal } from '@brishstack/js';
 
-**`html` templates** run as they are, with no build step (and support server rendering and opt-in hydration via `{ hydrate: true }`; see [server rendering](server.md)). **JSX** is compiled by [`@brishstack/compiler`](compiler.md).
+export default () => {
+  const [strong, setStrong] = signal(false);
+
+  return (
+    <button
+      type="button"
+      class="btn"
+      style={{ 'font-weight': strong() ? 700 : 400 }}
+      aria-pressed={strong() ? 'true' : 'false'}
+      onClick={() => setStrong(!strong())}
+    >
+      {strong() ? 'Strong tea' : 'Light tea'}
+    </button>
+  );
+};
+```
+
+Write names as in HTML: `class` and `for`, not `className`. Then there are four things to know:
+
+- **Text in quotes is fixed, and brackets hold a value:** `class="btn"`, `title={name()}`. Only what calls a signal follows it.
+- **`on` and the name of the event** listens to it: `onClick`, `onInput`, `onKeyDown`.
+- **`true` writes an attribute without a value, and `false` or `undefined` leaves it out:** `disabled={busy()}`. Attributes that begin with `aria-` want the words `'true'` and `'false'`.
+- **`ref` gives you the element,** when you need it itself: [an element in your hands](components.md#an-element-in-your-hands).
+
+This is enough for most apps. What follows is to look things up.
+
+## The same without a build
+
+JSX is made ready by [the compiler](compiler.md). `html` templates do the same without one: the browser runs them as they stand. [Start](start.md#without-a-build) has a whole page of it. They work on a [server](server.md) too.
 
 ```js
 import { For, Show, signal } from '@brishstack/js';
