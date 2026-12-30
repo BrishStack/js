@@ -32,6 +32,7 @@ const alias = Object.entries({
   '@brishstack/web/html': 'web/src/html/index.ts',
   '@brishstack/web/server': 'web/src/server/index.ts',
   '@brishstack/web/hydrate': 'web/src/hydrate.ts',
+  '@brishstack/web/tooling': 'web/src/tooling.ts',
 }).map(([name, path]) => ({ find: new RegExp(`^${name}$`), replacement: source(path) }));
 
 // Three projects:

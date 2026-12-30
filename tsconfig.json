@@ -18,7 +18,8 @@
       "@brishstack/store/devtools": ["./packages/store/src/devtools.ts"],
       "@brishstack/js/async": ["./packages/core/src/async/index.ts"],
       "@brishstack/web/server": ["./packages/web/src/server/index.ts"],
-      "@brishstack/web/hydrate": ["./packages/web/src/hydrate.ts"]
+      "@brishstack/web/hydrate": ["./packages/web/src/hydrate.ts"],
+      "@brishstack/web/tooling": ["./packages/web/src/tooling.ts"]
     },
     "jsxImportSource": "@brishstack/js",
     "types": ["node"]

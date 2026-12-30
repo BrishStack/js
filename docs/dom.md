@@ -122,3 +122,5 @@ An unchanged value is not written again. An option list that is rebuilt under an
 ## For tools
 
 `@brishstack/web` holds what compiled code calls: `template`, `insert`, `render`, `createComponent`, `spread`, the attribute, class and style helpers, `addEventListener`, `delegateEvents` and `use`. The names are a contract with the compiler, not with application code. `template(html, namespace, true)` clones with `document.importNode`, which markup with custom elements needs: they are then upgraded before their properties are set.
+
+For editors, `checkTemplate(strings)` from `@brishstack/web/tooling` says which `${…}` of a template `html` would refuse: `{ slot, message }`, or `null`. Give it the texts around the slots. It needs no page. A slot in a `<template>` inside the template is not seen.

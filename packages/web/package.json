@@ -39,6 +39,10 @@
       "types": "./dist/hydrate.d.ts",
       "default": "./dist/hydrate.js"
     },
+    "./tooling": {
+      "types": "./dist/tooling.d.ts",
+      "default": "./dist/tooling.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
