@@ -89,8 +89,8 @@ The same two small apps, written for each library as its own guide does: a butto
 What to read in it:
 
 - **Size is where we stand out.** Only Preact is as small. The size is that of the whole script of the app, compressed with gzip.
-- **In updates, most are close.** Much of each time is the browser's own work, which nobody can save: see the last column. **Solid is faster than we are in five of the nine lines,** by 2 to 10%. Three are level, and we are ahead in choosing a row, where both need less than a quarter of a millisecond.
-- **A difference under 10% says little.** Between two full runs, half of the numbers moved by less than 2%, and the largest by 11%.
+- **In updates, most are close.** Much of each time is the browser's own work, which nobody can save: see the last column. **Solid is faster than we are in five of the nine lines,** by 2 to 10%, and in the same five in both runs. Three are level, and we are ahead in choosing a row, where both need less than a quarter of a millisecond.
+- **A difference under 10% says little** when only one run shows it. Between two full runs, half of the numbers moved by less than 2%, and the largest by 11%.
 - **React needs long for a swap,** because it moves nearly all the rows between the two. It takes about 75% longer than we do for 10,000 rows, and 5 to 35% for most other lines. A person sees none of this in a table of 20 rows.
 - **Preact is behind us in creating rows and in memory,** and gives more of it back after clearing.
 - **"By hand" is not a rival.** It is the same app without any library, to show how much is left to save. Its one odd line is 10,000 rows, where it is not the fastest. We have not looked into why.
