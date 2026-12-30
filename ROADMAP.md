@@ -6,7 +6,7 @@ This is a plan, not a promise. It has no dates, because dates for a small projec
 
 ## Where we are
 
-**Nothing is published yet.** All five packages are at `0.0.0`. The code is public so that it can be read, tried from a clone, and criticised before a first release.
+**Nothing is published yet.** All five packages are at `0.0.0`. This repository becomes public with the first release.
 
 The five packages are feature-complete for a first release:
 
@@ -28,12 +28,12 @@ The code works. What is missing is the evidence and the surroundings a stranger 
 | --- | --- |
 | Policies: governance, versioning, compatibility, security, benchmarks | Written (this repository) |
 | Architecture and rationale documented | Written: [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Documentation site, built with `@brishstack/press` | Not started |
-| Online playground | Not started |
+| Documentation site, built with `@brishstack/press` | Built. It goes online with the release |
+| Online playground | Built, as a part of the documentation. It goes online with it |
 | Benchmarks against React, Vue, Preact, Svelte, Angular and SolidJS, with size, start-up, updates and memory, and the raw results | Done: [BENCHMARKS.md](BENCHMARKS.md#seven-libraries). Hydration is still missing |
-| Larger example applications (a dashboard, a storefront, a feed, an admin panel) | Partial: small examples and a server-rendered blog exist |
+| Larger example applications | Done: a dashboard, a shop and an admin panel, in the documentation. The small ones are in [examples](examples) |
 | Safari on iOS 16 checked on a real device or simulator | Not done |
-| A feedback process for early users | Not started |
+| A way for early users to give feedback | Done: [Help and feedback](https://github.com/BrishStack/.github/blob/main/SUPPORT.md) |
 | First publish of each package to npm | Waiting for the items above |
 
 ## Toward 1.0
@@ -49,7 +49,7 @@ Between `0.1.0` and `1.0.0`, minor releases may break the API, each break listed
 
 ## After 1.0
 
-The rest of the stack is built on these packages, in other repositories and in this order: `@brishstack/css` (public today, pre-release), then headless primitives, icons, styled components, a router, a block editor and the documentation generator. See the package table in [DECISIONS.md](https://github.com/BrishStack/.github/blob/main/DECISIONS.md).
+The rest of the stack is built on these packages, in other repositories: `css`, `primitives`, `icons`, `ui`, `router` and `press` exist and wait for their first release, and a block editor comes after them. See the [roadmap of all packages](https://github.com/BrishStack/.github/blob/main/ROADMAP.md).
 
 Other renderers (native, canvas, terminal) are possible, because `@brishstack/js` contains no DOM code. None is planned.
 
