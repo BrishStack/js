@@ -40,6 +40,17 @@ test.each([
   expect(() => compile(`const x = ${jsx};`)).toThrow(message);
 });
 
+test('writes a name of an imported module once: it cannot react', () => {
+  const start = "import * as look from './look';\n";
+  const once = compile(`${start}const x = <p class={look.title}>{look.text}</p>;`);
+  expect(once).not.toMatch(/renderEffect|=> look/);
+  expect(compile(`${start}const x = <C a={look.title} />;`)).toContain('a: look.title');
+  // Everything else still follows: a call, what is inside, and another thing with the same name.
+  for (const live of ['look.title()', 'look.sizes[props.size]', 'look.theme.name'])
+    expect(compile(`${start}const X = (props) => <p class={${live}} />;`), live).toContain('renderEffect');
+  expect(compile(`${start}const X = (look) => <p class={look.title} />;`)).toContain('renderEffect');
+});
+
 test('keeps types unless asked to strip them', () => {
   const source = "import type { A } from 'a';\nimport { tip } from 'b';\nconst x: A = <p use:tip={1} />;";
   expect(compile(source)).toContain(': A');

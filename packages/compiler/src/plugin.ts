@@ -145,6 +145,15 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
     return false;
   }
 
+  /** `look.title` after `import * as look`: a name of a module, which cannot react. */
+  const fixed = new WeakSet<Types.Node>();
+  function findFixed(program: NodePath<Types.Program>): void {
+    for (const { path, referencePaths } of Object.values(program.scope.bindings)) {
+      if (!path.isImportNamespaceSpecifier()) continue;
+      for (const { key, parent } of referencePaths) if (key === 'object') fixed.add(parent);
+    }
+  }
+
   /** Whether the value can change: it calls something or reads a property, which may be a getter. */
   const isLive = (node: Expression) =>
     !has(node, (each) => t.isAwaitExpression(each) || t.isYieldExpression(each)) &&
@@ -153,7 +162,7 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
       (each) =>
         t.isCallExpression(each) ||
         t.isOptionalCallExpression(each) ||
-        t.isMemberExpression(each) ||
+        (t.isMemberExpression(each) && !fixed.has(each)) ||
         t.isOptionalMemberExpression(each) ||
         t.isTaggedTemplateExpression(each),
     );
@@ -801,6 +810,7 @@ export default function brishstackJsx(babel: { types: typeof Types }): PluginObj
               throw path.buildCodeFrameError('`await` and `yield` inside JSX are not supported: use them before it');
             }
           };
+          findFixed(program);
           program.traverse({ AwaitExpression: refuse, YieldExpression: refuse });
           program.traverse({
             JSXElement(path) {

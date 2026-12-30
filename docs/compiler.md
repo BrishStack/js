@@ -81,7 +81,7 @@ Write reactive code one way: call your signals. The compiler looks at each `{…
 | The expression | Compiled to |
 |---|---|
 | Calls something or reads a property: `{count()}`, `{user.name}`, `{a() + 1}` | Kept live |
-| A name, a literal or a function: `{title}`, `{2}`, `{() => …}` | Read once. A signal passed without calling it is still live as a child |
+| A name, a literal or a function: `{title}`, `{2}`, `{() => …}`. Also a name of a module: `{look.title}` after `import * as look` | Read once. A signal passed without calling it is still live as a child |
 
 For a component, a live prop is a getter: `props.name` reads the current value. Read props where you
 use them; destructuring them reads each once.
