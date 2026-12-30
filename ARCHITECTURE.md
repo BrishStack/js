@@ -74,7 +74,7 @@ CI fails when core plus DOM grows past 10,240 bytes min+gzip, when the engine's 
 | `packages/store/` | `@brishstack/store` and its optional entries |
 | `packages/web/src/` | `dom/`, `html/`, `server/`, hydration |
 | `packages/compiler/src/` | The transform and the Vite, esbuild and `bsc` front ends |
-| `bench/` | The engine and DOM benchmarks |
+| `bench/` | The engine and DOM benchmarks, and the comparison of seven libraries |
 | `examples/` | Small applications and a server-rendered blog, each built and tested in CI |
 | `docs/` | One document per part, and `decisions/` for choices that were measured |
 

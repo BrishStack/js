@@ -12,6 +12,8 @@
       "!!**/dist",
       "!!**/coverage",
       "!**/*.md",
+      // Biome does not see what their templates use.
+      "!bench/libraries/apps/**/*.{svelte,vue}",
       // Written in BrishStack CSS (@base, @components, ...), which Biome cannot parse.
       "!examples/html/expenses/src/styles.css",
       "!examples/jsx/signup/src/styles.css",

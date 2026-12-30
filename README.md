@@ -21,6 +21,7 @@ On the reactive-core micro-benchmarks in [`bench/compare.mjs`](bench/compare.mjs
 These are micro-benchmarks of signals, memos and effects, not a measure of page-level performance.
 In [`bench/dom`](bench/dom), `html` templates take about the same time as SolidJS 2's compiled output or less (ratios of 0.92 to 0.94 on average and at most 1.10 in any scenario, over two runs).
 It times create, update, select, swap, remove and clear on the rows of a table (not replace-all or append), with layout included in the timing, in headless Chromium on an Apple M1.
+Beside React, Preact, Vue, Svelte, Solid and Angular, the same small table app has the smallest script (7.0 kB gzip) and updates about as fast as Solid's, which is a little ahead ([seven libraries](BENCHMARKS.md#seven-libraries)).
 See [the engine decision](docs/decisions/reactive-core-algorithm.md) for the method and numbers.
 
 ## Reactive core

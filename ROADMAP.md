@@ -30,7 +30,7 @@ The code works. What is missing is the evidence and the surroundings a stranger 
 | Architecture and rationale documented | Written: [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Documentation site, built with `@brishstack/press` | Not started |
 | Online playground | Not started |
-| Benchmarks against more than SolidJS (React, Vue, Preact, Svelte, Angular), including memory, start-up and hydration, as a separate repository with published raw results | Not started |
+| Benchmarks against React, Vue, Preact, Svelte, Angular and SolidJS, with size, start-up, updates and memory, and the raw results | Done: [BENCHMARKS.md](BENCHMARKS.md#seven-libraries). Hydration is still missing |
 | Larger example applications (a dashboard, a storefront, a feed, an admin panel) | Partial: small examples and a server-rendered blog exist |
 | Safari on iOS 16 checked on a real device or simulator | Not done |
 | A feedback process for early users | Not started |

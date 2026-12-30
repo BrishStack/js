@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "counter": {
+      "projectType": "application",
+      "root": "",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/counter.ts",
+            "index": false,
+            "tsConfig": "tsconfig.json",
+            "outputPath": "dist/counter",
+            "outputHashing": "none"
+          }
+        }
+      }
+    },
+    "table": {
+      "projectType": "application",
+      "root": "",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/table.ts",
+            "index": false,
+            "tsConfig": "tsconfig.json",
+            "outputPath": "dist/table",
+            "outputHashing": "none"
+          }
+        }
+      }
+    }
+  }
+}
