@@ -11,7 +11,7 @@ The packages follow [Semantic Versioning 2.0](https://semver.org/).
 | `@brishstack/signals`, `@brishstack/js`, `@brishstack/store`, `@brishstack/web`, `@brishstack/compiler` | **Together**: all five always have the same version number and are released at the same time |
 | `@brishstack/css`, `@brishstack/tsconfig` | Each on its own, from its own repository |
 
-Use the same version of all five `js` packages. The compiler generates code that calls helpers in `@brishstack/web`, and `web`, `js` and `store` share one copy of the reactive engine, so mixed versions are not supported. `@brishstack/signals` is a peer dependency of the packages that use it, so an application holds exactly one copy; loading a second copy prints a warning.
+Use the same version of all five `js` packages. The compiler generates code that calls helpers in `@brishstack/web`, and `web`, `js` and `store` share one copy of the reactive engine, so mixed versions are not supported. Each of them asks for exactly its own version of `@brishstack/signals`, so with equal versions an application holds one copy; loading a second copy prints a warning.
 
 ## Before 1.0
 

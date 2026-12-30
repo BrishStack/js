@@ -36,9 +36,9 @@ An arrow means "depends on". Dependencies point one way, and `tests/layering.tes
 
 A virtual DOM trades work for simplicity: render everything, diff, patch. Fine-grained signals do only the work that changed. The cost is a rule to learn: read signals by calling them (`count()`), and let the compiler or an `html` function keep those places live. We accept the rule for the speed and the small size. How it compares is measured, not claimed: [BENCHMARKS.md](BENCHMARKS.md).
 
-### One engine, shared as a peer dependency
+### One shared engine
 
-A signal written through one copy of the engine is invisible to effects created by another. Two copies in one page would break reactivity without any error. So `@brishstack/signals` is a **peer dependency** of every package that uses it, so an application resolves exactly one copy, and the engine **warns at load time** if it finds a second.
+A signal written through one copy of the engine is invisible to effects created by another. Two copies in one page would break reactivity without any error. So `js`, `store` and `web` depend on exactly their own version of `@brishstack/signals`, and packages outside this repository accept a wide range, so that a package manager can settle on one copy. The engine **warns at load time** if it finds a second.
 
 ### The engine is a linked graph
 
