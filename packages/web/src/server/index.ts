@@ -5,7 +5,7 @@
  */
 import { createRoot, memo, onCleanup, untrack } from '@brishstack/signals';
 import { setServerRendering } from '@brishstack/signals/internal';
-import type { Renderable } from '@brishstack/js';
+import { type Renderable, splitProps } from '@brishstack/js';
 import { serverRender } from '@brishstack/js/internal';
 import { sanitizeUrl } from '../dom/attributes.js';
 import { markup } from '../html/parse.js';
@@ -160,7 +160,10 @@ function attributes(props: Record<string, unknown>): string {
   let out = '';
   for (const key of Object.keys(props)) {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
-    out += attribute(key, props[key]);
+    // A field starts from the attribute of the same name.
+    const name = key === 'prop:value' || key === 'prop:checked' ? key.slice(5) : key;
+    // What is left out is not even read: reading the children makes them again.
+    if (!LEFT_OUT.test(name)) out += attribute(name, props[key]);
   }
   return out;
 }
@@ -285,12 +288,24 @@ function html(strings: TemplateStringsArray, given: unknown[]): Markup {
 function element(tag: string, props: Record<string, unknown>): Markup {
   // As in the browser: never a script, whatever the name says.
   if (/^(\w+:)?script$/i.test(tag)) return new Markup(() => '');
-  // Computed now, as the browser inserts them: inside the boundaries around the element.
-  const children = computeSlot(() => props.children);
-  return new Markup(() => {
-    const open = `<${tag}${attributes(props)}>`;
-    return VOID.test(tag) ? open : `${open}${content(children)}</${tag}>`;
+  // A template like any other, made before its children, so that `hydrate` finds the element again.
+  let children: unknown;
+  const isText = /^textarea$/i.test(tag);
+  const { hydrateHtml } = state;
+  const result = template(() => {
+    const key = hydrateHtml === false ? '' : ` data-hk="${result.key}"`;
+    const own = isText ? splitProps(props, ['value', 'prop:value'])[1] : props;
+    const open = `<${tag}${key}${attributes(own)}`;
+    if (VOID.test(tag)) return `${open}>`;
+    const inside = isText
+      ? escapeHtml(String(read(props['prop:value'] ?? props.value ?? children) ?? ''))
+      : content(children);
+    // What the browser fills in is marked, and `hydrate` takes it out first.
+    return `${open}${key && inside ? ' data-ht' : ''}>${inside}</${tag}>`;
   });
+  // Computed now, as the browser inserts them: inside the boundaries around the element.
+  children = computeSlot(() => props.children);
+  return result;
 }
 
 // ---- What JSX compiled for the server calls ----------------------------------------------------
@@ -424,7 +439,10 @@ function write(view: unknown, current: State): string {
 }
 
 export interface RenderOptions {
-  /** Emit `data-hk` markers on `html` templates so `hydrate()` can reuse their server elements. */
+  /**
+   * Emit `data-hk` markers on `html` templates so `hydrate()` can reuse their server elements. `false` leaves them
+   * out of the elements of `Dynamic` too, for a page that no script takes over.
+   */
   hydrate?: boolean | undefined;
 }
 

@@ -1,11 +1,16 @@
 // The Vite plugin, which is a Rollup plugin too.
-import { transform } from './transform.js';
+import { SERVER_CONDITION, transform } from './transform.js';
 import type { PluginOptions } from './plugin.js';
+
+interface Config {
+  server?: { port?: number };
+  ssr?: { target?: string; noExternal?: unknown; resolve?: { conditions?: string[] } };
+}
 
 export interface BrishstackPlugin {
   name: string;
   enforce: 'pre';
-  config(user?: { server?: { port?: number } }): { server: { port: number } } | undefined;
+  config(user?: Config): Config;
   transform(code: string, id: string, options?: { ssr?: boolean }): { code: string; map: never } | null;
 }
 
@@ -19,7 +24,13 @@ export default function brishstack(options: PluginOptions = {}): BrishstackPlugi
     config(user) {
       vite = true;
       // A default only: a port the user chose (in the config or with --port) wins.
-      return user?.server?.port === undefined ? { server: { port: 2747 } } : undefined;
+      const config: Config = user?.server?.port === undefined ? { server: { port: 2747 } } : {};
+      // On a server, the files of `ui` that make HTML. Node reads no conditions of ours, so Vite must take them in.
+      // Naming one condition puts Vite's own list aside.
+      const own = ['module', ...(user?.ssr?.target === 'webworker' ? ['browser'] : ['node']), 'development|production'];
+      config.ssr = { resolve: { conditions: [SERVER_CONDITION, ...(user?.ssr?.resolve?.conditions ? [] : own)] } };
+      if (user?.ssr?.noExternal !== true) config.ssr.noExternal = ['@brishstack/ui'];
+      return config;
     },
     // A server build (Vite's `ssr`) writes HTML, unless the options say which to make.
     transform(code, id, build) {

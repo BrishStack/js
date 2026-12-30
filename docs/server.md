@@ -46,7 +46,7 @@ const full = await renderToStringAsync(() => App()); // after every resource has
 
 Compiled for the server, each element becomes its HTML as strings, with holes for what is known only
 when the code runs. Components compile as for the browser. Vite does this in a server build; with
-esbuild, Bun or `bsc`, pass `generate: 'server'`:
+esbuild or Bun, pass `generate: 'server'`, and to `bsc`, `--generate server`:
 
 ```js
 // vite.config.js: `vite build --ssr src/server.tsx` compiles for the server
@@ -65,6 +65,15 @@ On the server, `innerHTML` is written as it is, `textContent` and a textarea's `
 text, and the text of `<style>` and `<script>` unescaped, with an end tag in it broken up. A
 `<select>`'s `value` is not written: mark the `<option>` with `selected`.
 
+## Libraries with components
+
+A library compiled for the browser cannot make HTML. So it brings a second set of files, and names them
+`brishstack-server` in the `exports` of its package. `@brishstack/ui` does. The Vite plugin takes them for `ui` by
+itself, and esbuild with `generate: 'server'`. Anywhere else, run `node --conditions=brishstack-server server.js`.
+
+For another library, tell Vite to take it into the build, where that name is known:
+`ssr: { noExternal: ['their-library'] }`. [Make such a library](compiler.md#a-library).
+
 ## What runs on the server
 
 - **Memos, render effects, context, control flow, `Suspense`, `ErrorBoundary`, `lazy` and
@@ -75,7 +84,9 @@ text, and the text of `<style>` and `<script>` unescaped, with an end tag in it 
   `class` and `style`, `true` writes a bare attribute and `false` or `null` none.
 - **Text is escaped**; markup comes only from the literal text of templates.
 - **`Portal` renders nothing**: its content belongs elsewhere on the page.
-- **`Dynamic` renders its element or component**, and never a `<script>`.
+- **`Dynamic` renders its element or component**, and never a `<script>`. Its elements are marked for `hydrate`, as those
+  of JSX are. For a page that no script takes over, `{ hydrate: false }` leaves the marks out.
+- **A field given `prop:value` or `prop:checked` in a spread or by `Dynamic`** starts with that value in its attribute.
 - Concurrent async renders do not share state.
 
 ## Hydration
@@ -121,7 +132,6 @@ ends as `render` would make it.
   (`createUniqueId`) can lose what was typed in it when content arrived late.
 - Not kept: text of the page that is selected, and what was typed in a `contenteditable` element.
 - An `ErrorBoundary` that shows its fallback can move the count as well.
-- The element of a `Dynamic` with a tag name is made again. What is inside it stays.
 - A `<details>` stays open if someone opened it.
 - A resource with a `key` is sent with the page (see below). One without a key fetches again in the
   browser: after `renderToStringAsync` its `Suspense` shows the fallback until that request settles.

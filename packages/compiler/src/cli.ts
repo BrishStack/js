@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// `bsc <src> --out-dir <dir>`: compile a library's sources, one output file for each.
+// `bsc <src> --out-dir <dir>`: compile a library's sources, one output file for each. A library with elements of its
+// own is compiled twice: with `--generate server` into another folder too.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { transform } from './transform.js';
 
-const usage = 'usage: bsc <src> --out-dir <dir>';
+const usage = 'usage: bsc <src> --out-dir <dir> [--generate dom|server]';
 
 function sources(path: string): string[] {
   if (!statSync(path).isDirectory()) return [path];
@@ -28,12 +29,14 @@ export async function runCli(
   try {
     const { values, positionals } = parseArgs({
       args: argv,
-      options: { 'out-dir': { type: 'string' } },
+      options: { 'out-dir': { type: 'string' }, generate: { type: 'string', default: 'dom' } },
       allowPositionals: true,
     });
     const [rawFrom] = positionals;
     const rawOut = values['out-dir'];
-    if (!rawFrom || !rawOut || positionals.length > 1) throw new Error(usage);
+    const { generate } = values;
+    if (!rawFrom || !rawOut || positionals.length > 1 || (generate !== 'dom' && generate !== 'server'))
+      throw new Error(usage);
     const from = resolve(cwd, rawFrom);
     const out = resolve(cwd, rawOut);
     const root = statSync(from).isDirectory() ? from : dirname(from);
@@ -43,6 +46,7 @@ export async function runCli(
       const target = join(out, relative(root, file).replace(/\.([cm]?)[jt]sx?$/, '.$1js'));
       const { code, map } = transform(readFileSync(file, 'utf8'), {
         filename: resolve(file),
+        generate,
         sourceFileName: relative(dirname(target), file),
         stripTypes: true,
       });

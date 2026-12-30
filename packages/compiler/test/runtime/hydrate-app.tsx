@@ -129,13 +129,14 @@ export function Opened() {
 export type Part =
   | { kind: 'text'; text: string }
   | {
-      kind: 'wrap' | 'mixed' | 'spread' | 'frame' | 'fragment' | 'list' | 'wait' | 'bare' | 'scope';
+      kind: 'wrap' | 'tag' | 'mixed' | 'spread' | 'frame' | 'fragment' | 'list' | 'wait' | 'bare' | 'scope';
       id: string;
       parts: Part[];
     }
   | { kind: 'show'; id: string; on: boolean; parts: Part[]; other: Part[] }
   | { kind: 'field'; id: string; title: string | undefined }
   | { kind: 'leaf'; id: string; title: string | undefined }
+  | { kind: 'tagField'; id: string; title: string | undefined }
   | { kind: 'held'; id: string; title: string | undefined };
 
 function Frame(props: { id: string; children: Renderable }) {
@@ -158,6 +159,7 @@ function One(props: { part: Part; load?: Load | undefined }): Renderable {
   const load = props.load;
   if (part.kind === 'text') return part.text;
   if (part.kind === 'field') return <input id={part.id} name={part.id} title={part.title} />;
+  if (part.kind === 'tagField') return <Dynamic component="input" id={part.id} name={part.id} title={part.title} />;
   if (part.kind === 'leaf')
     return (
       <i id={part.id} title={part.title} class={part.title} classList={{ on: !!part.title }}>
@@ -189,6 +191,12 @@ function One(props: { part: Part; load?: Load | undefined }): Renderable {
       <div id={part.id}>
         <Parts parts={part.parts} load={load} />
       </div>
+    );
+  if (part.kind === 'tag')
+    return (
+      <Dynamic component="div" id={part.id} class="made">
+        <Parts parts={part.parts} load={load} />
+      </Dynamic>
     );
   if (part.kind === 'spread')
     return (

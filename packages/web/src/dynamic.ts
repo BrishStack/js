@@ -75,6 +75,8 @@ export function Dynamic<P extends object>(
         if (DEV) console.warn('@brishstack/js: <Dynamic> does not create <script> elements.');
         return null;
       }
+      // While hydrating, the server's own element.
+      el = (ssr.claim?.(el) as Element | undefined) ?? el;
       spread(el, rest as Record<string, unknown>);
       return el;
     });

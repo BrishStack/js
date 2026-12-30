@@ -109,8 +109,28 @@ test('a portal renders nothing on the server; Dynamic renders its element or com
       ${Dynamic({ component: Label, text: 'hi' })}
       ${Dynamic({ component: 'br' })}
     </div>`,
+    { hydrate: false },
   );
   expect(out.replace(/\s+/g, '')).toBe('<div><sectionid="s">inside</section><b>hi</b><br></div>');
+});
+
+test('Dynamic makes its children once, marks its element, and writes what a field holds', () => {
+  let made = 0;
+  const Child = () => html`<i>${++made}</i>`;
+  const draw = (component: string, props: object) =>
+    renderToString(() => Dynamic(Object.assign(props, { component }) as never));
+  expect(
+    draw('p', {
+      get children() {
+        return Child();
+      },
+    }),
+  ).toBe('<p data-hk="0" data-ht><i>1</i></p>');
+  expect(made).toBe(1);
+  expect(draw('input', { type: 'checkbox', 'prop:value': 'a"b', 'prop:checked': true, 'prop:x': 1 })).toBe(
+    '<input data-hk="0" type="checkbox" value="a&quot;b" checked>',
+  );
+  expect(draw('textarea', { value: '</textarea>' })).toBe('<textarea data-hk="0" data-ht>&lt;/textarea&gt;</textarea>');
 });
 
 test('the async render waits for resources, also lazy ones, and shows what they loaded', async () => {

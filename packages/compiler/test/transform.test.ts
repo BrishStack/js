@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from '@babel/core';
 import { build } from 'esbuild';
+import { build as viteBuild } from 'vite';
 import { expect, test } from 'vitest';
 import brishstackEsbuild from '../src/esbuild.js';
 import { transform } from '../src/index.js';
@@ -81,6 +82,35 @@ test('the esbuild plugin and the bsc command build a project', async () => {
     });
     expect(bundled.outputFiles[0]!.text).toContain('@brishstack/web');
 
+    // A library with a build for each side: the one for the server is taken only there.
+    const lib = join(dir, 'node_modules/@brishstack/ui');
+    mkdirSync(lib, { recursive: true });
+    writeFileSync(
+      join(lib, 'package.json'),
+      '{"type":"module","exports":{"brishstack-server":"./server.js","default":"./page.js"}}',
+    );
+    writeFileSync(join(lib, 'server.js'), 'export const side = "for a server";');
+    writeFileSync(join(lib, 'page.js'), 'export const side = "for a page";');
+    writeFileSync(join(dir, 'app.js'), 'export { side } from "@brishstack/ui";');
+    for (const generate of ['server', 'dom'] as const) {
+      const expected = generate === 'server' ? 'for a server' : 'for a page';
+      const made = await build({
+        ...{ entryPoints: [join(dir, 'app.js')], bundle: true, write: false, format: 'esm' },
+        plugins: [brishstackEsbuild({ generate })],
+      });
+      expect(made.outputFiles[0]!.text).toContain(expected);
+      const ssr = generate === 'server';
+      const vite = await viteBuild({
+        ...{ root: dir, configFile: false, logLevel: 'silent', plugins: [brishstackVite()] },
+        build: {
+          write: false,
+          ssr,
+          rolldownOptions: { input: join(dir, 'app.js'), preserveEntrySignatures: 'strict' },
+        },
+      });
+      expect(JSON.stringify(vite)).toContain(expected);
+    }
+
     // Bundled from the source, so the test needs no build; in the repository, to find Babel.
     const cli = fileURLToPath(new URL('../../../node_modules/.cache/bsc-test.mjs', import.meta.url));
     await build({
@@ -92,6 +122,8 @@ test('the esbuild plugin and the bsc command build a project', async () => {
       outfile: cli,
     });
     execFileSync(process.execPath, [cli, join(dir, 'src'), '--out-dir', join(dir, 'out')]);
+    execFileSync(process.execPath, [cli, join(dir, 'src'), '--out-dir', join(dir, 'server'), '--generate', 'server']);
+    expect(readFileSync(join(dir, 'server/sub/view.js'), 'utf8')).toContain('@brishstack/web/server');
     const out = readFileSync(join(dir, 'out/sub/view.js'), 'utf8');
     expect(out).toContain('@brishstack/web');
     expect(out).not.toContain(': () => number');
@@ -224,6 +256,6 @@ test('everything server code imports, @brishstack/web/server exports', async () 
 });
 
 test('the Vite plugin offers a port, and keeps the one the user chose', () => {
-  expect(brishstackVite().config({})).toEqual({ server: { port: 2747 } });
-  expect(brishstackVite().config({ server: { port: 5555 } })).toBeUndefined();
+  expect(brishstackVite().config({}).server).toEqual({ port: 2747 });
+  expect(brishstackVite().config({ server: { port: 5555 } }).server).toBeUndefined();
 });

@@ -2,6 +2,9 @@ import { transformSync } from '@babel/core';
 import typescript from '@babel/plugin-transform-typescript';
 import brishstackJsx, { type PluginOptions } from './plugin.js';
 
+/** What a library names its files compiled for a server by, in the `exports` of its package.json. */
+export const SERVER_CONDITION = 'brishstack-server';
+
 export interface TransformOptions extends PluginOptions {
   /** The file's path: its extension says whether it holds TypeScript, and it names the source map. */
   filename: string;

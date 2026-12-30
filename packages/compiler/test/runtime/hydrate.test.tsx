@@ -1,6 +1,6 @@
 // The same app compiled for the server (imported with `?server`) and for the browser: the browser
 // takes over the server's HTML instead of building it again.
-import { render, type Renderable } from '@brishstack/web';
+import { Dynamic, render, type Renderable } from '@brishstack/web';
 import { hydrate } from '@brishstack/web/hydrate';
 import { renderToString, renderToStringAsync } from '@brishstack/web/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -76,6 +76,19 @@ test('what a user did before it ran stays: a typed value and the focus', () => {
   expect(host.querySelector('input')).toBe(input);
   expect(input.value).toBe('typed');
   expect(document.activeElement).toBe(input);
+});
+
+test('the element of a Dynamic stays too, with the focus and what was typed', () => {
+  host.innerHTML = renderToString(() => <Dynamic component="input" name="tea" value="a" />);
+  const input = host.querySelector('input')!;
+  expect(input.value).toBe('a');
+  input.focus();
+  input.value = 'typed';
+  dispose = hydrate(() => <Dynamic component="input" name="tea" value="a" />, host);
+  expect(host.querySelector('input')).toBe(input);
+  expect(input.value).toBe('typed');
+  expect(document.activeElement).toBe(input);
+  expect(host.querySelector('[data-hk]')).toBeNull();
 });
 
 test('HTML from other data still ends as the browser would render it', () => {
@@ -327,7 +340,10 @@ function random(seed: number) {
     return (n >> 8) % max;
   };
 }
-const KINDS = ['text', 'field', 'leaf', 'held', 'show', 'wrap', 'mixed', 'spread', 'fragment', 'list', 'frame'];
+const KINDS = [
+  ...['text', 'field', 'leaf', 'held', 'show', 'wrap', 'mixed', 'spread', 'fragment', 'list', 'frame'],
+  ...['tag', 'tagField'],
+];
 function parts(pick: (max: number) => number, kinds = KINDS) {
   let id = 0;
   const some = (depth: number): Part[] =>

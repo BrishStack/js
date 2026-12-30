@@ -53,6 +53,27 @@ names another module to take the helpers from.
 TypeScript only checks the types: `@brishstack/tsconfig` sets it up. An app needs `@brishstack/js`,
 `@brishstack/web` and `@brishstack/signals`.
 
+### A library
+
+A library with elements in its JSX is compiled twice, so that it works on a [server](server.md) too:
+
+```sh
+bsc src --out-dir dist
+bsc src --out-dir dist/server --generate server
+```
+
+```json package.json
+"exports": {
+  ".": {
+    "types": "./dist/index.d.ts",
+    "brishstack-server": "./dist/server/index.js",
+    "default": "./dist/index.js"
+  }
+}
+```
+
+With only components in its JSX, such as `<Dynamic component="div">`, once is enough.
+
 ## What is live
 
 Write reactive code one way: call your signals. The compiler looks at each `{…}`:
