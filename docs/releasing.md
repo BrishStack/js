@@ -41,4 +41,4 @@ published by hand, from a terminal, with your security key.
 
 1. Each pull request that changes a package adds a changeset (`npm run changeset`).
 2. `npm run version-packages`, commit with sign-off, push to `main`.
-3. When CI passes, the release workflow publishes what is new and tags it.
+3. When CI passes, the release workflow publishes what is new and tags it. The changelog becomes the release notes on GitHub.
