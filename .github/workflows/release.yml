@@ -24,7 +24,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
       && !github.event.repository.private
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,6 +59,12 @@ jobs:
               continue
             fi
             npm publish --workspace "packages/$folder" --provenance --access public
+            # npm shows a new version minutes later. The next package needs this one, so wait: whoever installs
+            # in between would get an error.
+            for try in $(seq 60); do
+              npm view "$name@$version" version --prefer-online >/dev/null 2>&1 && break
+              sleep 15
+            done
             published="$version"
           done
           # The five share a version, so one tag names the release.
