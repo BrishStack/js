@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { html } from '../../src/html/index.js';
 import { createRoot } from '@brishstack/signals';
 import { Dynamic, render } from '../../src/index.js';
@@ -87,6 +87,10 @@ test('executable data: URLs are neutralised and run nothing', async () => {
   const htmlUrl = `data:text/html,<script>parent.__bsRan=(parent.__bsRan||0)+1</script>`;
   const svgUrl = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" onload="parent.__bsRan=(parent.__bsRan||0)+1"/>`;
   const jsUrl = `data:text/javascript,${encodeURIComponent(RUN)}`;
+  // `#` in a frame is this page: a second copy of the test runner. Under this base it is an empty one.
+  const base = document.head.appendChild(document.createElement('base'));
+  base.href = URL.createObjectURL(new Blob([], { type: 'text/html' }));
+  onTestFinished(() => base.remove());
   const host = add('div');
   render(
     () => html`
