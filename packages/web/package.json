@@ -1,6 +1,6 @@
 {
   "name": "@brishstack/web",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The DOM renderer: render, html templates and JSX element types.",
   "keywords": [
     "brishstack",
@@ -51,11 +51,11 @@
     "!dist/.tsbuildinfo"
   ],
   "dependencies": {
-    "@brishstack/js": "0.1.1",
-    "@brishstack/signals": "0.1.1"
+    "@brishstack/js": "0.1.2",
+    "@brishstack/signals": "0.1.2"
   },
   "peerDependencies": {
-    "@brishstack/compiler": "0.1.1",
+    "@brishstack/compiler": "0.1.2",
     "typescript": ">=5.0.0"
   },
   "peerDependenciesMeta": {

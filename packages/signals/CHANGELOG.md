@@ -1,5 +1,11 @@
 # @brishstack/signals
 
+## 0.1.2
+
+### Patch Changes
+
+- 1e8c75e: A shorter README, with the guides at https://js.brishstack.com.
+
 ## 0.1.1
 
 No changes in this release.

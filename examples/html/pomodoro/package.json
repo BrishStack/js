@@ -10,10 +10,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@brishstack/js": "0.1.1",
-    "@brishstack/signals": "0.1.1",
-    "@brishstack/store": "0.1.1",
-    "@brishstack/web": "0.1.1"
+    "@brishstack/js": "0.1.2",
+    "@brishstack/signals": "0.1.2",
+    "@brishstack/store": "0.1.2",
+    "@brishstack/web": "0.1.2"
   },
   "devDependencies": {
     "happy-dom": "21.0.4",

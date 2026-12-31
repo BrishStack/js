@@ -11,13 +11,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@brishstack/js": "0.1.1",
-    "@brishstack/signals": "0.1.1",
-    "@brishstack/store": "0.1.1",
-    "@brishstack/web": "0.1.1"
+    "@brishstack/js": "0.1.2",
+    "@brishstack/signals": "0.1.2",
+    "@brishstack/store": "0.1.2",
+    "@brishstack/web": "0.1.2"
   },
   "devDependencies": {
-    "@brishstack/compiler": "0.1.1",
+    "@brishstack/compiler": "0.1.2",
     "@brishstack/tsconfig": "^0.1.1",
     "happy-dom": "21.0.4",
     "typescript": "^7.0.2",

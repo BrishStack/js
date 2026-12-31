@@ -1,5 +1,13 @@
 # @brishstack/js
 
+## 0.1.2
+
+### Patch Changes
+
+- 1e8c75e: A shorter README, with the guides at https://js.brishstack.com.
+- Updated dependencies [1e8c75e]
+  - @brishstack/signals@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes

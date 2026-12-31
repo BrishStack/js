@@ -1,6 +1,6 @@
 {
   "name": "@brishstack/js",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Components and control flow for any renderer.",
   "keywords": [
     "brishstack",
@@ -50,7 +50,7 @@
     "!dist/.tsbuildinfo"
   ],
   "dependencies": {
-    "@brishstack/signals": "0.1.1"
+    "@brishstack/signals": "0.1.2"
   },
   "peerDependencies": {
     "typescript": ">=5.0.0"
