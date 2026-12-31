@@ -59,10 +59,11 @@ jobs:
               continue
             fi
             npm publish --workspace "packages/$folder" --provenance --access public
-            # npm shows a new version minutes later. The next package needs this one, so wait: whoever installs
-            # in between would get an error.
+            # npm shows a new version minutes later, and its file later still. The next package needs this one,
+            # so wait: whoever installs in between would get an error.
             for try in $(seq 60); do
-              npm view "$name@$version" version --prefer-online >/dev/null 2>&1 && break
+              file="$(npm view "$name@$version" dist.tarball --prefer-online 2>/dev/null || true)"
+              [ -n "$file" ] && curl -fsS -o /dev/null "$file" 2>/dev/null && break
               sleep 15
             done
             published="$version"
