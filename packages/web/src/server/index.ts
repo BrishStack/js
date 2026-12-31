@@ -7,7 +7,7 @@ import { createRoot, memo, onCleanup, untrack } from '@brishstack/signals';
 import { setServerRendering } from '@brishstack/signals/internal';
 import { type Renderable, splitProps } from '@brishstack/js';
 import { serverRender } from '@brishstack/js/internal';
-import { sanitizeUrl } from '../dom/attributes.js';
+import { safeUrl, sanitizeUrl } from '../dom/attributes.js';
 import { markup } from '../html/parse.js';
 import { ssr as hooks } from '../ssr.js';
 
@@ -150,7 +150,7 @@ function attribute(name: string, value: unknown): string {
   const written = lower === 'classname' ? 'class' : name;
   if (value === true) return ` ${written}`;
   let text = String(value);
-  if (URL_NAMES.test(lower)) text = sanitizeUrl(text);
+  if (URL_NAMES.test(lower)) text = safeUrl(lower, text);
   else if (ANIMATION_NAMES.test(lower) && text.split(';').some((part) => sanitizeUrl(part) !== part)) text = '#';
   return ` ${written}="${escapeHtml(text, true)}"`;
 }

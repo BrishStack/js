@@ -193,7 +193,8 @@ test('URL attributes neutralise javascript:, JaVaScRiPt:, leading spaces, tabs a
     for (const url of DANGEROUS) {
       const node = el(tag);
       setAttribute(node, name, url);
-      expect(node.getAttribute(name), JSON.stringify(url)).toBe('#');
+      const instead = name === 'src' || name === 'data' ? 'about:blank' : '#';
+      expect(node.getAttribute(name), JSON.stringify(url)).toBe(instead);
     }
   }
   for (const url of DANGEROUS) expect(sanitizeUrl(url)).toBe('#');
@@ -248,10 +249,11 @@ test('URL properties are sanitised too', () => {
     ['button', 'formAction'],
   ] as const) {
     const node = el(tag);
+    const instead = name === 'src' ? 'about:blank' : '#';
     setProp(node, name, 'JavaScript:alert(1)');
-    expect(node.getAttribute(name)).toBe('#');
+    expect(node.getAttribute(name)).toBe(instead);
     setAttribute(node, `prop:${name}`, 'java\nscript:alert(1)');
-    expect(node.getAttribute(name)).toBe('#');
+    expect(node.getAttribute(name)).toBe(instead);
   }
 });
 

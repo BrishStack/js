@@ -69,12 +69,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      # The examples that use @brishstack/css reach it as file:../../../../css, a sibling of this
-      # repository, until that package is on npm.
-      - name: Check out and build @brishstack/css beside this repository
-        run: |
-          git clone --depth 1 --branch main https://github.com/BrishStack/css.git ../css
-          cd ../css && npm ci && npm run build
       - run: npm ci
       - run: npm run build
       # Each example runs its own scripts, against the built packages, as it would anywhere else.

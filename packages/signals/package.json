@@ -1,6 +1,6 @@
 {
   "name": "@brishstack/signals",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Fine-grained reactivity: signals, memos, effects and ownership.",
   "keywords": [
     "brishstack",

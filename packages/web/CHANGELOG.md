@@ -1,5 +1,14 @@
 # @brishstack/web
 
+## 0.1.1
+
+### Patch Changes
+
+- A blocked address in `src` or `data`, such as `<iframe src>`, becomes `about:blank` and no longer `#`, which loaded the page inside itself.
+- @brishstack/compiler@0.1.1
+  - @brishstack/js@0.1.1
+  - @brishstack/signals@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes

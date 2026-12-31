@@ -33,6 +33,12 @@ export function sanitizeUrl(raw: string): string {
   return raw;
 }
 
+/** `raw` as the value of `name`. A blocked `src` or `data` is an empty page: `#` would load the page inside itself. */
+export function safeUrl(name: string, raw: string): string {
+  const url = sanitizeUrl(raw);
+  return url !== raw && /^(src|data)$/.test(name) ? 'about:blank' : url;
+}
+
 /**
  * Set the attribute `name`. `null`, `undefined` and `false` remove it and `true` sets it empty.
  * URL attributes (and `data`) are sanitised; `to`, `from` and `values` become `#` if any `;`-separated part is a
@@ -62,7 +68,7 @@ export function setAttribute(el: Element, name: string, value: unknown): void {
   }
   let text = value === true ? '' : String(value);
   // `data` too (`<object data>`); only as an attribute, so `prop:data` of a custom element keeps its object.
-  if (URL_NAMES.test(lower) || lower === 'data') text = sanitizeUrl(text);
+  if (URL_NAMES.test(lower) || lower === 'data') text = safeUrl(lower, text);
   else if (ANIMATION_NAMES.test(lower) && text.split(';').some((part) => sanitizeUrl(part) !== part)) text = '#';
   if (xlink) el.setAttributeNS(XLINK, name, text);
   else el.setAttribute(name, text);
@@ -75,7 +81,7 @@ export function setAttribute(el: Element, name: string, value: unknown): void {
 export function setProp(el: Element, name: string, value: unknown): void {
   const lower = name.toLowerCase();
   if (lower.startsWith('on') && typeof value === 'string') return;
-  let next = value != null && URL_NAMES.test(lower) ? sanitizeUrl(String(value)) : value;
+  let next = value != null && URL_NAMES.test(lower) ? safeUrl(lower, String(value)) : value;
   // A link's `protocol` rewrites the scheme of a URL that has already passed the check.
   if (name === 'protocol' && next != null) {
     next = String(next);

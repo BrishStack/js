@@ -85,7 +85,7 @@ The delegated events are `beforeinput`, `click`, `contextmenu`, `dblclick`, `foc
 
 Safety rules, the same for `html`, `spread` and compiled JSX:
 
-- `href`, `src`, `action`, `formaction`, `xlink:href`, `data`, and SVG animation values neutralise `javascript:` and `vbscript:` URLs to `#`. A link's `protocol` property cannot be set to either scheme.
+- `href`, `src`, `action`, `formaction`, `xlink:href`, `data`, and SVG animation values neutralise `javascript:` and `vbscript:` URLs to `#`, or to `about:blank` for `src` and `data`. A link's `protocol` property cannot be set to either scheme.
 - No `on…` attribute is ever set from a string, and `srcdoc` is ignored unless written as `prop:srcdoc`.
 - Markup is parsed only where your code names the property: `prop:innerHTML=${…}` (or `prop:outerHTML`, `prop:srcdoc`) written in an `html` literal, `innerHTML={…}` in compiled JSX, or a call to `setProp`. Never pass user input to these.
 - A spread (`...=`, `spread`, and so `Dynamic`) never parses markup: it ignores `prop:innerHTML`, `prop:outerHTML` and `prop:srcdoc`, in any case, because the object may come from data. A plain `innerHTML` key is only an attribute.

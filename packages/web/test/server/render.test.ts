@@ -49,6 +49,12 @@ test('writes attributes as the browser helpers would', () => {
   expect(out).toBe('<a href="#" hidden data-n="3" aria-label="Close" class="on" style="color:red;--gap:2px">x</a>');
 });
 
+test('a blocked address of a frame or an object loads nothing, not the page itself', () => {
+  const url = 'javascript:alert(1)';
+  const out = renderToString(() => html`<iframe src=${url}></iframe><object data=${url}></object>`);
+  expect(out).toBe('<iframe src="about:blank"></iframe><object data="about:blank"></object>');
+});
+
 test('spreads an object of props, leaving out handlers and markup sinks', () => {
   const props = { id: 'x', class: 'c', onClick: () => {}, 'prop:innerHTML': '<b>no</b>', disabled: true };
   expect(renderToString(() => html`<button ...=${props}>go</button>`)).toBe(

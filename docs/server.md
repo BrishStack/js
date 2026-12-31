@@ -79,7 +79,7 @@ For another library, tell Vite to take it into the build, where that name is kno
 - **Memos, render effects, context, control flow, `Suspense`, `ErrorBoundary`, `lazy` and
   resources** run as in the browser.
 - **`effect` and `onMount` do not run**: there is no page to act on yet.
-- **Attributes are written as the browser helpers would**: `javascript:` URLs become `#`, listeners
+- **Attributes are written as the browser helpers would**: `javascript:` URLs become `#` or `about:blank`, listeners
   (`onClick`, `on:name`), `ref`, `use:` and `prop:` are left out, `classList` and style objects become
   `class` and `style`, `true` writes a bare attribute and `false` or `null` none.
 - **Text is escaped**; markup comes only from the literal text of templates.
