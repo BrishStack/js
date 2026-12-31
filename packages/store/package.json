@@ -1,6 +1,6 @@
 {
   "name": "@brishstack/store",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Nested reactive stores for state management.",
   "keywords": [
     "brishstack",
@@ -47,7 +47,7 @@
     "!dist/.tsbuildinfo"
   ],
   "dependencies": {
-    "@brishstack/signals": "0.0.0"
+    "@brishstack/signals": "0.1.0"
   },
   "publishConfig": {
     "access": "public",

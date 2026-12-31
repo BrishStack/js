@@ -6,9 +6,7 @@ This is a plan, not a promise. It has no dates, because dates for a small projec
 
 ## Where we are
 
-**Nothing is published yet.** All five packages are at `0.0.0`. This repository becomes public with the first release.
-
-The five packages are feature-complete for a first release:
+The first release is `0.1.0`, the same version for all five packages. What it holds:
 
 | Milestone | State |
 | --- | --- |
@@ -20,9 +18,9 @@ The five packages are feature-complete for a first release:
 
 Checks run on every pull request: unit and browser tests (about 800 runs across Chromium, Firefox and WebKit), coverage thresholds, a size gate, speed gates against SolidJS 2, Node.js 22, 24 and 26 with TypeScript 5 and 7, and server rendering in Node.js, Bun and Deno. See [COMPATIBILITY.md](COMPATIBILITY.md) and [BENCHMARKS.md](BENCHMARKS.md).
 
-## Before the first release (0.1.0)
+## Around the first release (0.1.0)
 
-The code works. What is missing is the evidence and the surroundings a stranger needs to decide to trust it.
+The evidence and the surroundings a stranger needs to decide to trust the code.
 
 | Item | State |
 | --- | --- |
@@ -34,7 +32,6 @@ The code works. What is missing is the evidence and the surroundings a stranger 
 | Larger example applications | Done: a dashboard, a shop and an admin panel, in the documentation. The small ones are in [examples](examples) |
 | Safari on iOS 16 checked on a real device or simulator | Not done |
 | A way for early users to give feedback | Done: [Help and feedback](https://github.com/BrishStack/.github/blob/main/SUPPORT.md) |
-| First publish of each package to npm | Waiting for the items above |
 
 ## Toward 1.0
 

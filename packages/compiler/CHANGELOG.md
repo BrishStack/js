@@ -1,0 +1,9 @@
+# @brishstack/compiler
+
+## 0.1.0
+
+### Minor Changes
+
+- dee8ea6: First release: the reactive engine, components and control flow, async resources with `Suspense` and error boundaries, stores with persistence and devtools, the DOM renderer with `html` templates, and the JSX compiler. Server rendering to HTML (`@brishstack/web/server`, for `html` templates and JSX), streaming SSR (`renderToStream`), hydration of JSX and opt-in `html` templates (`{ hydrate: true }`) that keeps what was typed, chosen and focused before it ran, and resource values sent with the page (`resource(fetcher, { key })`). For editors, `checkTemplate` from `@brishstack/web/tooling` finds the `${…}` that `html` would refuse.
+  
+  Libraries can bring files for a server (`brishstack-server` in `exports`, made with `bsc --generate server`), and `hydrate` keeps the elements of `Dynamic`.

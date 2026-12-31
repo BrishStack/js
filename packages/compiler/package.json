@@ -1,6 +1,6 @@
 {
   "name": "@brishstack/compiler",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Compiles JSX to direct DOM code for @brishstack/web: build plugins and a command-line tool.",
   "keywords": [
     "brishstack",

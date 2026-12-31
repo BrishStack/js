@@ -13,12 +13,12 @@
     "test:runtimes": "node test/render.mjs && bun test/render.mjs && deno run --allow-read --allow-env test/render.mjs"
   },
   "dependencies": {
-    "@brishstack/js": "0.0.0",
-    "@brishstack/signals": "0.0.0",
-    "@brishstack/web": "0.0.0"
+    "@brishstack/js": "0.1.0",
+    "@brishstack/signals": "0.1.0",
+    "@brishstack/web": "0.1.0"
   },
   "devDependencies": {
-    "@brishstack/compiler": "0.0.0",
+    "@brishstack/compiler": "0.1.0",
     "@brishstack/tsconfig": "^0.1.1",
     "happy-dom": "21.0.4",
     "playwright": "1.66.0",

@@ -12,7 +12,7 @@ A fine-grained reactive UI library for the BrishStack frontend stack, as five pa
 
 ## Status
 
-Milestones 1 (the reactive core and the store), 2 (the DOM layer), 3 (the compiler) and 4 (async) are done. The packages are **not released yet**.
+Milestones 1 (the reactive core and the store), 2 (the DOM layer), 3 (the compiler) and 4 (async) are done. The first release is `0.1.0`: until `1.0.0`, a minor release may change the API ([VERSIONING.md](VERSIONING.md)).
 In development, add the `development` export condition for warnings about common mistakes (Vite does
 that in its dev server); without it, builds hold none.
 Server rendering of `html` templates and JSX (`renderToString`, `renderToStringAsync`, `renderToStream`), hydration of JSX and `html` templates, and resource serialization are available ([guide](docs/server.md)).

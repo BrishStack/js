@@ -2,9 +2,6 @@
 
 From an empty folder to an app that runs, in about five minutes. To only have a look, open the [playground](https://docs.brishstack.com/playground): there is nothing to install.
 
-> [!NOTE]
-> The packages are not on npm yet. Until the first release, build them yourself: [Start with a small app](https://docs.brishstack.com/start#get-the-packages) shows how for js and css, and the others go the same way. All else on this page stays the same.
-
 ## 1. Make a project
 
 You need Node 22.12 or newer.
