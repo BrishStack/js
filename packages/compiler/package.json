@@ -10,7 +10,7 @@
     "esbuild-plugin",
     "rollup-plugin"
   ],
-  "homepage": "https://github.com/BrishStack/js/tree/main/packages/compiler#readme",
+  "homepage": "https://js.brishstack.com",
   "bugs": "https://github.com/BrishStack/js/issues",
   "repository": {
     "type": "git",

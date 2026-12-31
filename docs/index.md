@@ -34,7 +34,7 @@ Nothing is installed yet? [Start](start.md) goes from an empty folder to an app 
 | `@brishstack/compiler` | [JSX](compiler.md), while you build |
 | `@brishstack/store` | [state for a whole app](store.md) |
 
-None of them is on npm yet. The [README](../README.md#development) says how to build them from this repository.
+[Start](start.md) says which of them to install.
 
 ## Signals, memos and effects
 

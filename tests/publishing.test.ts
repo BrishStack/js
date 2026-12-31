@@ -38,7 +38,7 @@ test.each(folders)('%s has what npm and its page need', (folder) => {
     license: 'MIT',
     author: 'BrishStack',
     bugs: 'https://github.com/BrishStack/js/issues',
-    homepage: `https://github.com/BrishStack/js/tree/main/packages/${folder}#readme`,
+    homepage: 'https://js.brishstack.com',
     repository: { type: 'git', url: 'git+https://github.com/BrishStack/js.git', directory: `packages/${folder}` },
     publishConfig: { access: 'public', provenance: true },
   });
