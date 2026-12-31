@@ -5,6 +5,7 @@ Each logo is there as `.svg` and, to edit it in Illustrator, as `.ai`.
 | File | Use it for |
 | --- | --- |
 | `js` | Most places, on light and dark |
+| `js-icon` | On a tile, for lists of packages, READMEs and pictures of links |
 | `js-mono` | One colour. Inside a page, the SVG takes the colour of the text |
 | `js-stroke` | Lines, on a light background, from 48 px |
 | `js-stroke-dark` | Lines, on a dark background, from 48 px |

@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/BrishStack/js/main/logo/js.svg" alt="" width="72" height="72">
+<img src="https://raw.githubusercontent.com/BrishStack/js/main/logo/js-icon.svg" alt="" width="72" height="72">
 
 # @brishstack/compiler
 
